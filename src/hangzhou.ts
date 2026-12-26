@@ -53,13 +53,15 @@ const skins:Record<string,[string,string,number,number]>={
  HZ_Lift:['pressure','ivory',1.94,.31], HZ_Railcar:['traction','chalk',3.29,.37],
  HZ_Nose:['fairing','chalk',3.09,.38], HZ_Terminal:['console','shell',1.22,.37],
  HZ_DisplayArmor:['armature','coal',1.17,.73], HZ_GateMotor:['coupler','ivory',.88,.42],
- HZ_Switchgear:['switchgear','ivory',1.72,.32], HZ_ControlRoom:['cabinet','shade',2.55,.53],
+ HZ_Switchgear:['switchgear','ivory',1.72,.32], HZ_ControlRoom:['cabinet','shade',2.55,.27],
  HZ_Impeller:['intake','coal',1.52,.61], HZ_Cargo:['vessel','ivory',2.25,.44],
  Old_Seat:['upholstery','duck',.61,.035],Old_Coach:['enamel','green',2.6,.296],Old_Door:['enamel','green',1.7,.32],
  HZ_Skiff:['vessel','ivory',.933,.51], HZ_Bridge:['fairing','ivory',2.37,.45],
- HZ_Textile:['upholstery','twilled',.419,.013], HZ_Mechanic:['armature','ivory',.69,.48],
- HZ_Upper:['traction','ivory',1.418,.38],
- HZ_Dock:['dock','shade',1.58,.63]
+ HZ_Textile:['upholstery','twilled',.419,.013], HZ_Mechanic:['armature','ivory',.69,.27],
+ HZ_Upper:['traction','ivory',1.418,.38], HZ_Panel:['console','porcelaincoat',.86,.22],
+ HZ_Structure:['traction','shade',1.64,.23], HZ_Frame:['armature','coal',1.02,.34],
+ HZ_SeatShell:['fairing','graphite',1.36,.16],
+ HZ_Dock:['dock','shade',1.58,.27]
 }
 const coated=new Map<string,T.MeshStandardMaterial>()
 function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
@@ -73,8 +75,24 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
    skin.normalScale.setScalar(.42)
   }
   if(key==='Old_Seat'){skin.color.setHex(0x81e6ea);skin.roughness=.753}
-  if(key==='HZ_Textile'){skin.color.setHex(0x8e825e);skin.roughness=1.07;skin.normalScale.setScalar(.39)}
-  if(key==='HZ_CoachRow')skin.color.setHex(0xb99871)
+  if(key==='HZ_Panel'){
+   skin.color.multiplyScalar(1.44)
+   skin.roughness=.81
+   skin.normalScale.setScalar(.28)
+  }
+  if(key==='HZ_Textile'||key==='HZ_CoachRow'){
+   // Compensate for the blue dye in the shared weave without losing the fibre pattern.
+   skin.color.setRGB(5.94,3.13,1.64)
+   skin.roughness=1.07
+   skin.normalScale.setScalar(.39)
+  }
+  if(key==='HZ_SeatShell'||key==='HZ_Structure'||key==='HZ_Frame'){
+   skin.color.multiplyScalar(key==='HZ_Frame'?1.46:1.09)
+   skin.normalScale.setScalar(.31)
+  }
+  if(key==='HZ_Mechanic'||key==='HZ_ControlRoom'||key==='HZ_Dock'){
+   skin.color.multiplyScalar(1.78)
+  }
   if(key==='CoachRow')skin.color.setHex(0xb4bbcc)
   if(key.startsWith('HZ_')&&finish==='ivory')skin.color.multiplyScalar(1.39)
   skin.metalness=metalness
@@ -114,6 +132,18 @@ async function loadKit(era:number){
   const mat=o.material as T.MeshStandardMaterial
   if(mat.name==='mineral'||mat.name==='agedcast')o.material=mineral
   if(mat.name==='twilled'||mat.name==='seatweave'&&o.parent?.name==='HZ_Upper')skinPart(o,mat.name==='twilled'?'HZ_Textile':'HZ_CoachRow',mat)
+  if(era===1&&o.parent?.name.startsWith('HZ_')){
+   const kit=o.parent.name
+   // Keep black seals and recessed controls distinct from painted structural panels.
+   if(mat.name==='porcelaincoat')skinPart(o,'HZ_Panel',mat)
+   if(mat.name==='shade'&&skins[kit]?.[1]!=='shade')skinPart(o,'HZ_Structure',mat)
+   if(mat.name==='coal'&&skins[kit]?.[1]!=='coal')skinPart(o,'HZ_Frame',mat)
+   // Upper seat backs share a mesh with the lower rows. Desk keys sit entirely above the upper floor.
+   const seatBank=kit==='HZ_CoachRow'||(kit==='HZ_Upper'&&(o.geometry.boundingBox?.min.y??Infinity)<1)
+   if(mat.name==='graphite'&&seatBank){
+    skinPart(o,'HZ_SeatShell',mat)
+   }
+  }
   if(mat.name==='duck')skinPart(o,'Old_Seat',mat)
   if(mat.name==='linen'&&o.parent?.name.endsWith('PlugDoor'))skinPart(o,'DoorLiner',mat)
   if(mat.name==='ceiling'&&o.parent?.name==='Coach')skinPart(o,'CoachLiner',mat)
@@ -762,7 +792,7 @@ function orbital(g:T.Group,wreck:boolean){
  }
 
  const mark=(n:number)=>label(512,256,c=>{c.fillStyle='#41515a';c.fillRect(0,0,512,256);text(c,'L 0'+n,230,93,146,'#ccd0c9',900);const r=random(407);for(let i=0;i<2200;i++){c.fillStyle='#3d424997';c.fillRect(r()*512,r()*256,1+r()*8,1+r()*3)};for(let j=0;j<12;j++){c.fillStyle=j<4?'#daa22f':'#dedace';c.fillRect(j*43,210,28,31)}})
- const casing=wreck?rust:steel
+ const casing=wreck?rust:silver
  for(const z of displays){
   const sign=board(g,label(1536,384,c=>screen(c,0,wreck),wreck?0:.48),0,wreck?3.43:4.085,z,4.16,1.04,7.16,wreck?.27:0)
   place(sign,wreck?'DisplayArmor':'HZ_DisplayArmor',0,0,0)
@@ -1097,9 +1127,9 @@ export async function futureModel(_raw:T.Group){return batchScene(await buildMod
 // Power distribution, service access and docking indicators share the same
 // anchor points in both industrial eras so every ruin has a former purpose.
 function machinery(g:T.Group,dead:boolean){
- const iron=dead?rust:paint(0x253a49,.37,.68)
+ const iron=dead?rust:paint(0xadb3b4,.43,.36)
  const line=dead?steel:paint(0x9fd5fa,.27,.17,1.52)
- const shell=dead?paint(0x837865,.86,.21):paint(0xccd2ce,.34,.56)
+ const shell=dead?paint(0x837865,.86,.21):paint(0xe0e2dc,.38,.23)
  const active=dead?black:signal
  const r=random(401)
  const warning=label(512,88,c=>{

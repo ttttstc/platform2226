@@ -76,6 +76,12 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
           for(let r=38;r<=152;r+=38){
             c.strokeStyle=dim;c.beginPath();c.arc(229,246,r,0,2*Math.PI);c.stroke()
           }
+          for(let k=0;k<72;k++){
+            const angle=k*Math.PI/36,dx=Math.sin(angle),dy=-Math.cos(angle)
+            const inner=k%6===0?139:147
+            line(229+inner*dx,246+inner*dy,229+152*dx,246+152*dy,k%6===0?ice:dim)
+          }
+          text('TRK   /   ALT',435,108,18)
           for(let a=0;a<6;a++)line(229,246,229+152*Math.cos(a*1.047),246+152*Math.sin(a*1.047))
           line(229,246,338,139,ice,3)
           for(const [j,[x,y]] of [[173,134],[282,207],[190,314]].entries()){
@@ -88,6 +94,7 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
           for(let k=0;k<19;k++)line(33+k*39,104,33+k*39,386)
           for(let k=0;k<8;k++)line(33,104+k*40,735,104+k*40)
           for(let j=0;j<3;j++){
+            text(['BUS A   1.50 kV','BUS B   1.48 kV','AUX     0.40 kV'][j],43,119+j*88,18,j===1?amber:ice)
             c.strokeStyle=j===1?amber:ice;c.lineWidth=4;c.beginPath()
             for(let k=0;k<700;k++)c.lineTo(33+k,153+j*88+Math.cos(k*.04+j)*12+22*Math.sin(k*.073+j)*Math.sin(k*.011))
             c.stroke()
@@ -480,7 +487,7 @@ export async function operations(tech:T.Scene,techField:T.Data3DTexture,era:numb
     }
     for(let k=0;k<9;k++)box(cab,paint(0xb6daef,.28,.16,1.88),-.847+k*.213,.371,s*.977,.167,.032,.044)
   }
-  const frame=paint(0x454a4d,.48,.63),seam=paint(0x181917,.62,.21),nickel=paint(0xafb2b0,.35,.75)
+  const frame=paint(0xc7ccc9,.42,.34),seam=paint(0x181917,.62,.21),nickel=paint(0xafb2b0,.35,.75)
   const plate=document.createElement('canvas')
   plate.width=2048;plate.height=128
   const ctx=plate.getContext('2d')!

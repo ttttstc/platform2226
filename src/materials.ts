@@ -608,8 +608,13 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.106,.056,.027),pitting.mul(.26).mul(float(1).sub(metalVar.mul(.6)))))
       roughVar.assign(clamp(roughVar.add(pitting.mul(.25)).add(cracks.oneMinus().mul(.22)),.08,.98))
       if(moving){
-        const cabin=smoothstep(1.44,1.57,abs(positionWorld.x.add(5.99))).oneMinus()
-          .mul(smoothstep(-.09,.04,positionWorld.y)).mul(smoothstep(2.12,2.22,positionWorld.y).oneMinus())
+        // Keep the exterior oxide and rain streaks outside the upper control deck.
+        const height=positionWorld.y
+        const side=abs(positionWorld.x.add(5.99))
+        const lower=smoothstep(1.44,1.57,side).oneMinus()
+          .mul(smoothstep(-.09,.04,height)).mul(smoothstep(2.12,2.22,height).oneMinus())
+        const cabin=orbital?max(lower,smoothstep(1.4,1.54,side).oneMinus()
+          .mul(smoothstep(2.51,2.62,height)).mul(smoothstep(4.76,4.84,height).oneMinus())):lower
         diffuseColor.rgb.assign(mix(diffuseColor.rgb,clean.mul(fine.mul(.23).add(.944)),cabin))
         roughVar.assign(mix(roughVar,cleanRough.add(stains.mul(.09)),cabin))
         metalVar.assign(mix(metalVar,cleanMetal,cabin))
@@ -618,7 +623,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     if(this.opts.field.userData.orbital){
       const neutral=dot(diffuseColor.rgb,vec3(.213,.715,.072))
       const safety=smoothstep(.17,.49,diffuseColor.r.sub(diffuseColor.b))
-      diffuseColor.rgb.assign(mix(vec3(neutral),diffuseColor.rgb,safety.mul(.21).add(.18)))
+      diffuseColor.rgb.assign(mix(vec3(neutral),diffuseColor.rgb,safety.mul(.56).add(.12)))
     }
     if(moving){
       // Soft occlusion at the seat bases, rack undersides and floor returns.

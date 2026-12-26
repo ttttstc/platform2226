@@ -91,6 +91,9 @@ def outline(w,h,radii,inset=0,n=6):
 def pad(m,w,h,thick,radii,place,edge=.026,puff=.012,flip=False,welt=None,taper=1,corner=4):
  # A stuffed panel: rolled edges, slightly domed faces. place(u,v,n)->(x,y,z).
  bm=be(m,0)
+ # place() may mirror the panel; keep its faces pointing outwards either way.
+ o,a,b,c=[Vector(place(*q)) for q in [(0,0,0),(.001,0,0),(0,.001,0),(0,0,.001)]]
+ flip=(a-o).cross(b-o).dot(c-o)<0
  rows=[(edge*3.2+.03,-.5,-puff),(edge*1.5,-.5,-puff*.55),(edge*.45,-.42,0),(0,-.2,0),(0,.2,0),(edge*.45,.42,0),(edge*1.5,.5,puff*.55),(edge*3.2+.03,.5,puff)]
  last=None;first=None
  for inset,at,dome in rows:
@@ -237,8 +240,8 @@ for k in range(-7,8):
  z=k*1.79
  tube('oldroof',[(1.592*sin((j-12)*pi/24),3.21+.602*cos((j-12)*pi/24),z) for j in range(25)],.006,5)
 # Vault with wide coves, brown battens and the joints between boards.
-arch(1.42,2.735,.43,-10.06,10.06,'cabinceil',True,.62,36)
-for z in [-11.35,11.35]:box('cabinceil',0,3.05,z,2.96,.05,2.5,.01)
+arch(1.42,2.735,.43,-10.6,10.6,'cabinceil',True,.62,36)
+for z in [-11.6,11.6]:box('cabinceil',0,3.05,z,2.96,.05,2.0,.01)
 for a in [-1,1]:
  box('batten',a*.455,3.146,0,.035,.012,20.1,.003)
  for k in range(-6,7):
@@ -289,7 +292,7 @@ for d in [-1,1]:
   box('sashmetal',q*.974,.93,d*10.578,.88,.2,.006)
   box('batten',q*.527,1.9,d*10.612,.03,2.18,.1,.008)
   tube('gasket',bend([(q*.62,.56,d*12.42),(q*.62,.44,d*12.6),(q*.62,.1,d*12.7),(q*.62,.13,d*12.8)],.12),.028,8)
- box('cabinwall',0,3.0,d*10.616,1.1,.3,.07,.01)
+ box('cabinwall',0,3.02,d*10.616,1.1,.36,.07,.01)
 for a in [-1,1]:
  for z,l in [(0,21.798),(-12.235,.64),(12.235,.64)]:
   box('oldgreen',a*1.499,1.131,z,.148,.981,l,.019)
@@ -456,7 +459,7 @@ for j in range(13):
    # Water, noodles, sunflower seeds and an enamel mug.
    n=rng.randint(1,3)
    for i in range(n):
-    x,zz=a*rng.uniform(1.06,1.3),z+rng.uniform(-.22,.22)
+    x,zz=a*rng.uniform(1.06,1.3),z+(i-(n-1)/2)*.17+rng.uniform(-.02,.02)
     c=rng.random()
     if c<.45:
      for m,y,r,R,h in [('bottle',1.526,.031,.033,.135),('bottle',1.661,.033,.013,.045),('nylonred',1.706,.015,.015,.02),('wovenwhite',1.571,.0335,.0335,.05)]:pipe(m,(x,y,zz),(x,y+h,zz),r,12,R)

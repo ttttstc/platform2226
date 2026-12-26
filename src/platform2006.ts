@@ -20,7 +20,7 @@ const finishes:Record<string,string>={
   dustiron:'brakeDust',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
   dirtyglass:'dirtyGlass',curtain:'curtain',soffit:'soffit',skyblue:'fascia',redtile:'glaze',binred:'prop',whiteenamel:'prop',lamphouse:'prop',
   // Interior of 2126, see scripts/orbital.py.
-  palepanel:'moulded',spinegrey:'coated',framedark:'coated',barealloy:'brushed',deckplate:'deck',seatdark:'seatFabric'
+  palepanel:'moulded',spinegrey:'coated',framedark:'coated',barealloy:'brushed',deckplate:'deck',seatdark:'seatFabric',gripbar:'seatFabric'
 }
 const weathered=new Map<string,T.MeshStandardMaterial>()
 export function weatheredMaterial(source:T.MeshStandardMaterial){
@@ -153,7 +153,7 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
     sky.addColorStop(0,'#9cc4da');sky.addColorStop(1,'#d9dfd6')
     c.fillStyle=sky;c.fillRect(0,0,1280,420)
     c.fillStyle='#b23527';c.fillRect(0,268,1280,152)
-    text(c,'金　湖　饮　用　水',470,130,112,'#23508a',900,hei)
+    text(c,'金　湖　饮　用　水',482,130,94,'#23508a',900,hei)
     text(c,'茶叶蛋　方便面　卤味　瓜子',640,346,88,'#efe3c2',700,hei)
     c.fillStyle='#e9eee9';c.beginPath();c.ellipse(1096,138,104,104,0,0,7);c.fill()
     c.fillStyle='#4584ac';c.fillRect(1064,64,64,150);c.fillStyle='#a33226';c.fillRect(1078,42,36,24)
@@ -180,7 +180,7 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
     }
   }
   const slogan=label(2048,150,c=>{
-    text(c,'安 全 第 一　　正 点 运 行　　服 务 旅 客',1024,80,104,'#a34638',900,hei)
+    text(c,'安 全 第 一　　正 点 运 行　　服 务 旅 客',1024,80,90,'#a34638',900,hei)
     const p=random(8)
     c.globalCompositeOperation='destination-out'
     for(let i=0;i<1500;i++){c.fillStyle='rgba(0,0,0,'+(.2+p()*.7)+')';c.fillRect(p()*2048,p()*150,p()*20,p()*7)}
@@ -251,6 +251,16 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
     for(const a of [-1,1])face(cart,goods,a*.36,.66,0,1.06,.348,a*Math.PI/2)
   }
   for(const [x,z] of [...oldBags,[-16,3],[16.2,-20]])wovenBag(g,x,z,r)
+  // Soft occlusion where things stand on the paving, under an even grey sky.
+  const pool=label(128,128,c=>{
+    const d=c.createRadialGradient(64,64,8,64,64,63)
+    d.addColorStop(0,'rgba(18,16,14,.62)');d.addColorStop(.5,'rgba(18,16,14,.4)');d.addColorStop(1,'rgba(18,16,14,0)')
+    c.fillStyle=d;c.fillRect(0,0,128,128)
+  })
+  pool.transparent=true;pool.depthWrite=false
+  for(const [x,z] of oldCarts)face(g,pool,x,.0125,z,1.25,1.9,0,-Math.PI/2)
+  for(const [x,z] of oldBins)face(g,pool,x,.0125,z,1.05,1.05,0,-Math.PI/2)
+  for(const [x,z] of oldBags)face(g,pool,x,.0125,z,1.15,.95,0,-Math.PI/2)
   const extinguisher=label(256,320,c=>{
     c.fillStyle='#9e2b20';c.fillRect(0,0,256,320)
     text(c,'消火栓',128,110,72,'#e6dcc6',700,hei);text(c,'火警 119',128,218,50,'#e6dcc6',700,hei)
@@ -294,6 +304,42 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
 }
 
 /** Lettering, plates and bulkhead notices of one green coach. */
+// Car numbers and stock numbers differ along the train, so they are not part
+// of the repeated coach. One atlas row per coach, in train coordinates.
+export function trainNumbers(g:T.Group,face:Face,stencil:(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void)=>T.Material,count:number,centre:(j:number)=>number){
+  const atlas=stencil(1540,200*count,c=>{
+    const p=random(12)
+    for(let j=0;j<count;j++){
+      const y=200*j
+      const put=(s:string,x:number,dy:number,size:number,font=hei)=>{
+        c.strokeStyle='rgba(18,28,22,.75)';c.lineWidth=5;c.font='700 '+size+'px '+font;c.textAlign='left';c.textBaseline='middle'
+        c.strokeText(s,x,y+dy);c.fillStyle='#d8c896';c.fillText(s,x,y+dy)
+        return c.measureText(s).width
+      }
+      const narrow='"Arial Narrow",Arial'
+      put('硬座车',20,68,96);put('YINGZUOCHE',26,154,47,narrow)
+      let x=400
+      x+=put('YZ',x,86,140,narrow)+6
+      x+=put('22B',x,130,66,narrow)+34
+      put(String(990126+[0,7,-3,12,19,4,-9,31,23,15][j%10]),x,86,140,narrow)
+      c.globalCompositeOperation='destination-out'
+      for(let i=0;i<800;i++){c.fillStyle='rgba(0,0,0,'+p()*.75+')';c.fillRect(p()*1340,y+p()*195,p()*9,p()*4)}
+      c.globalCompositeOperation='source-over'
+      c.fillStyle='#dedbd0';c.fillRect(1370,y+4,150,192);text(c,String(count+2-j),1445,y+106,count+2-j>9?118:165,'#9d2a20',700,'Arial')
+      for(let i=0;i<40;i++){c.fillStyle='rgba(80,60,35,'+p()*.3+')';c.fillRect(1370+p()*150,y+4+p()*180,2+p()*5,2+p()*14)}
+    }
+  })
+  atlas.transparent=true;atlas.depthWrite=false
+  const print=(j:number,u:number,w:number,x:number,y:number,z:number,wide:number,high:number,ry:number)=>{
+    const o=face(g,atlas,x,y,z,wide,high,ry),uv=(o.geometry=o.geometry.clone()).attributes.uv
+    for(let k=0;k<uv.count;k++)uv.setXY(k,(u+uv.getX(k)*w)/1540,1-(j+1-uv.getY(k))/count)
+  }
+  for(let j=0;j<count;j++)for(const a of [-1,1])for(const end of [-1,1]){
+    print(j,0,1340,a*1.5745,1.215,centre(j)+end*9.55,1.3,.194,a*Math.PI/2)
+    print(j,1366,158,a*1.579,2.42,centre(j)+end*10.63,.13,.165,a*Math.PI/2)
+  }
+}
+
 export function coachLettering(coach:T.Group,face:Face,stencil:(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void)=>T.Material){
   const plate=stencil(1040,200,c=>{
     c.fillStyle='#dcdacd';c.fillRect(0,0,1040,200)
@@ -304,32 +350,6 @@ export function coachLettering(coach:T.Group,face:Face,stencil:(w:number,h:numbe
     c.beginPath();c.moveTo(470,60);c.lineTo(570,60);c.moveTo(556,44);c.lineTo(572,60);c.lineTo(556,76);c.stroke()
     age(c,1040,200,5,1.3)
   })
-  const stock=stencil(1340,190,c=>{
-    const cream='#d8c896'
-    const put=(s:string,x:number,y:number,size:number,font=hei,weight:string|number=700)=>{
-      c.strokeStyle='rgba(18,28,22,.75)';c.lineWidth=5;c.font=weight+' '+size+'px '+font;c.textAlign='left';c.textBaseline='middle'
-      c.strokeText(s,x,y);c.fillStyle=cream;c.fillText(s,x,y)
-      return c.measureText(s).width
-    }
-    put('硬座车',20,66,96);put('YINGZUOCHE',26,152,47,'"Arial Narrow",Arial')
-    let x=400
-    x+=put('YZ',x,84,140,'"Arial Narrow",Arial')+6
-    x+=put('22B',x,128,66,'"Arial Narrow",Arial')+34
-    put('990126',x,84,140,'"Arial Narrow",Arial')
-    // The stencil has worn thin where hands and brushes pass.
-    const p=random(12)
-    c.globalCompositeOperation='destination-out'
-    for(let i=0;i<800;i++){c.fillStyle='rgba(0,0,0,'+p()*.75+')';c.fillRect(p()*1340,p()*190,p()*9,p()*4)}
-    c.globalCompositeOperation='source-over'
-  })
-  const number=stencil(160,200,c=>{
-    c.fillStyle='#dedbd0';c.fillRect(0,0,160,200);text(c,'7',80,106,170,'#9d2a20',700,'Arial');age(c,160,200,9)
-  })
-  stock.transparent=true;stock.depthWrite=false
-  for(const a of [-1,1])for(const end of [-1,1]){
-    face(coach,stock,a*1.5745,1.215,end*9.55,1.3,.184,a*Math.PI/2)
-    face(coach,number,a*1.579,2.42,end*10.63,.13,.16,a*Math.PI/2)
-  }
   for(const a of [-1,1])face(coach,plate,a*1.592,1.51,a*1.7,.92,.177,a*Math.PI/2).rotateZ(-.012)
   const notice=stencil(420,560,c=>{
     c.fillStyle='#dfdccb';c.fillRect(0,0,420,560);c.strokeStyle='#a8332a';c.lineWidth=16;c.strokeRect(14,14,392,532)

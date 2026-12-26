@@ -1,4 +1,4 @@
-import { coachLettering } from './platform2006'
+import { coachLettering, trainNumbers } from './platform2006'
 import * as T from 'three'
 import {SpriteNodeMaterial} from 'three/webgpu'
 import {attribute} from 'three/tsl'
@@ -408,6 +408,7 @@ export function heritageConsist(count=10){
   place(loco,'Old_Diesel',0,0,-10)
   place(door,'Old_Door',0,0,.507)
   coachLettering(coach,face,stencil)
+  trainNumbers(loco,face,stencil,count,j=>-32.75-25.5*j)
   const engine=stencil(768,154,c=>{
     c.fillStyle='#932720';c.fillRect(0,0,768,154)
     c.fillStyle='#fff1cd';c.font='bold 124px Arial';c.textAlign='center';c.fillText('DF11',384,126)

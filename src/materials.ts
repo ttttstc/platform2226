@@ -335,7 +335,7 @@ class StationLightingModel extends PhysicalLightingModel {
         const bounce=vec3(.075,.072,.064).mul(normalWorld.y.mul(-.28).add(1)).mul(mix(float(1),float(.52),vestibule))
         // Two stops below the platform: exposing for the room burns out the windows.
         soft.assign(light.mul(mix(float(1),float(.4),vestibule)).add(bounce)
-          .mul(float(1).sub(underSeat.mul(.74))).mul(float(1).sub(underRack.mul(.45))).mul(.54))
+          .mul(float(1).sub(underSeat.mul(.74))).mul(float(1).sub(underRack.mul(.45))).mul(.42))
         // Open doors spill daylight into the vestibule.
         const door=vec3(sign(sx).mul(1.5).sub(sx),float(.95).sub(h),doorZ.negate())
         soft.addAssign(vec3(.24,.245,.245).mul(max(0,dot(normalWorld,normalize(door.add(.0001))))).mul(vestibule).div(float(1).add(dot(door,door))))
@@ -343,7 +343,7 @@ class StationLightingModel extends PhysicalLightingModel {
       // Diffuse return from the platform facing the lower car body.
       const bounce=max(0,normalWorld.x).mul(smoothstep(1.51,1.64,abs(positionWorld.x.add(5.99))))
         .mul(smoothstep(-.54,.42,positionWorld.y)).mul(smoothstep(1.92,3.43,positionWorld.y).oneMinus())
-      builder.context.iblIrradiance.assign(mix(builder.context.iblIrradiance,soft,cover.mul(field.userData.legacy?.97:.78)).add((field.userData.legacy?vec3(.045):field.userData.orbital?vec3(.31,.293,.268):vec3(.52,.493,.462)).mul(bounce)))
+      builder.context.iblIrradiance.assign(mix(builder.context.iblIrradiance,soft,cover.mul(field.userData.legacy?.97:.78)).add((field.userData.legacy?vec3(.13,.13,.125):field.userData.orbital?vec3(.31,.293,.268):vec3(.52,.493,.462)).mul(bounce)))
     }
     if(this.opts.finish==='brakeDust'){
       // Pale ballast throws light back up into the running gear.

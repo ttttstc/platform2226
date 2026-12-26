@@ -110,7 +110,7 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
  return true
 }
 const cladding:Record<string,[number,string]>={
- ivory:[0xc4c3bb,'moulded'],shade:[0x7f8788,'coated'],coal:[0x34393c,'coated'],chalk:[0xc9c8c0,'moulded'],charcoal:[0x2d3337,'coated']
+ ivory:[0xd6d5cd,'moulded'],shade:[0x7f8788,'coated'],coal:[0x34393c,'coated'],chalk:[0xc9c8c0,'moulded'],charcoal:[0x2d3337,'coated']
 }
 const clads=new Map<string,T.MeshStandardMaterial>()
 function trainFinish(kit:string,name:string){
@@ -184,7 +184,7 @@ async function loadKit(era:number){
   if(mat.name==='warmsoft')o.material=paint(0xffd9a6,.4,.02,.95)
   if(mat.name==='coldled')o.material=paint(0xbedde7,.29,.09,1.94)
   if(mat.name==='carpane'){
-   mat.transparent=true;mat.opacity=.42;mat.depthWrite=false;mat.roughness=.094;mat.metalness=.29;mat.color.setHex(0x2e4149);mat.side=T.DoubleSide
+   mat.transparent=true;mat.opacity=era===1?.22:.42;mat.depthWrite=false;mat.roughness=.094;mat.metalness=.29;mat.color.setHex(0x2e4149);mat.side=T.DoubleSide
   }
   if(mat.name==='laminate'){
    mat.transparent=true;mat.opacity=.26;mat.depthWrite=false

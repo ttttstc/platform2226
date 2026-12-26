@@ -576,7 +576,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     // The 2006 camera meters for the dim coach, so the windows burn out behind it.
     const indoors=world.era===3&&transit.occupied&&transit.mode===3?1:0
     adapted=resetTAA?indoors:adapted+(indoors-adapted)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
-    exposureU.value=after?1.16:world.era===1?2.05:world.era===3?2.75+4.75*adapted:2.17
+    exposureU.value=after?1.16:world.era===1?2.05:world.era===3?2.75+6.9*adapted:2.17
     toSRGB.value=output===null?1:0
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])

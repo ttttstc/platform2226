@@ -136,7 +136,7 @@ def cradle(x,z,y0):
  prism('spinegrey',B,[(-.075,.2),(.075,.2),(.066,.5),(-.066,.5)],-.03,.006)
  for v in [.25,.315,.38,.445]:tbox('framedark',B,(0,v,.005),(.09,.035,.006))
  tbox('palepanel',B,(.038,.47,.007),(.04,.022,.004))
- cush('seatdark',.19,.17,.072,.036,lambda u,v,n:B(u,.8+v,.036+n+1.1*u*u),.012)
+ cush('seatdark',.19,.17,.072,.036,lambda u,v,n:B(u,.8+v,.036+n+1.1*u*u),.012,.022,6)
  # Moulded headrest shell on a hinge bar.
  cush('framedark',.185,.16,.022,.03,lambda u,v,n:B(u,.8+v,-.014-n+1.1*u*u),.008,.012,3)
  pipe('barealloy',B(-.07,.742,-.022),B(.07,.742,-.022),.0085,10)
@@ -311,7 +311,8 @@ for a in [-1,1]:
    tbox('storageblue',W,(0,1.79-h/2,.01),(1.03,h,.008))
    tbox('barealloy',W,(0,1.79-h,.012),(1.03,.02,.016),.004)
   if seed%2==0 and not stairside:
-   tube('tanbar',bend([W(-.5,1.06,.035),W(-.5,1.06,.085),W(.5,1.06,.085),W(.5,1.06,.035)],.035,3),.013,8)
+   tube('tanbar',bend([W(-.562,1.06,.02),W(-.562,1.06,.085),W(.562,1.06,.085),W(.562,1.06,.02)],.035,3),.013,8)
+   for u in [-.562,.562]:pipe('framedark',W(u,1.06,.02),W(u,1.06,.036),.024,14)
   # Header with air nozzles, reading lamps and a mask hatch.
   if not stairside:
    prism('palepanel',lambda u,v,n,z=z:(a*u,v,z+n),[(1.45,1.835),(1.4,1.835),(1.33,1.985),(1.45,1.985)],-L/2,L/2,.005)
@@ -517,7 +518,9 @@ for d in [-1,1]:
   tbox('framedark',X,(.83,1.18,.004),(.16,.26,.03),.008)
   tbox('signalorange',X,(.83,1.2,.03),(.045,.19,.035),.012)
   tube('rubberblack',[X(.83+.014*cos(i*pi/3),1.08-.006*i,.03+.014*sin(i*pi/3)) for i in range(40)]+[X(.83,.835,.024)],.004,4)
-  pipe('framedark',X(.83,.835,.0),X(.83,.835,.03),.014,12)
+  tbox('framedark',X,(.83,.82,.004),(.09,.08,.026),.006)
+  tbox('barealloy',X,(.83,.835,.02),(.034,.03,.012),.004)
+  for q in [-.034,.034]:pipe('barealloy',X(.83+q,.8,.016),X(.83+q,.8,.02),.005,6)
   tbox('coldled',X,(.89,1.28,.02),(.012,.012,.006))
 # Stair handrails: bent tube down to a flange at either end.
 for x,wall in [(-1.413,1),(-.511,0)]:

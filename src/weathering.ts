@@ -309,7 +309,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     diffuseColor.rgb.mulAssign(float(1).sub(streak.mul(.26)))
     const rust=max(bleed.mul(.72),gutter.mul(.66))
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.18,.083,.036),rust))
-    diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.17,.132,.09),max(dust,roof.mul(.2))))
+    diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.235,.195,.14),max(dust,roof.mul(.2))))
     // Dirt lies on the upper side of every moulding.
     const ledge=smoothstep(.3,.8,up.y).mul(roof.oneMinus())
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.12,.09,.06),ledge.mul(.62)))

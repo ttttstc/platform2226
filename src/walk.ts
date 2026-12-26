@@ -424,6 +424,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     pos.addScaledVector(velocity,dt)
     constrain(pos,last)
     const traveled=pos.distanceTo(last)
+    if(!transit.occupied&&moveScale>0)transit.distance+=Math.min(traveled,runSpeed*dt)
     const speed=traveled/Math.max(.0001,dt)
     if(fixedFacing && traveled>.00001)steps.direction=Math.atan2(pos.x-last.x,pos.y-last.y)-(facing+Math.PI)
     else if(!fixedFacing && moveScale)steps.direction=0
@@ -449,7 +450,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
         capture:avatar.cam.capture,lens:camera.position,blend
       }:undefined)
     }
-    if(time>=0 && blend<1) {
+    if(time>=0 && !transit.manual && blend<1) {
       const kick=(1-blend)*(.51*tremor(time,.68)+tremor(time,reveal)+1.26*tremor(time,collapse))
       const tide=(1-blend)*transit.field.value.z
       camera.rotation.x+=.032*kick+.0026*tide*Math.sin(1.9*time)
@@ -461,6 +462,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   return {
     update,
+    player,steps,get crouch(){return crouch},
     get z(){return pos.y},
     get streaming(){return chase.streaming || chase.blend>0}
   }

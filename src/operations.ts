@@ -196,15 +196,16 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
       const tone=orbital?'#ffbc59':'#403e3d'
       c.textAlign='center';c.fillStyle=tone
       if(!j&&!orbital){
-        c.beginPath();c.moveTo(318,6);c.lineTo(484,6);c.lineTo(443,142);c.lineTo(277,142);c.fill()
+        // CRH380B seat placard. The middle seat uses a sloped, reversed field.
+        c.fillStyle='#72686a';c.beginPath();c.moveTo(318,6);c.lineTo(484,6);c.lineTo(443,142);c.lineTo(277,142);c.fill();c.fillStyle=tone
       }
       for(const [k,word] of (j?['过道','车窗']:['车窗','过道']).entries()){
-        c.font='36px SimHei,sans-serif';c.fillText(word,k?696:72,74)
+        c.font='36px SimHei,"Microsoft YaHei","Noto Sans CJK SC",sans-serif';c.fillText(word,k?696:72,74)
         c.font='24px Arial';c.fillText(word==='过道'?'Aisle':'Window',k?696:72,106)
       }
       const codes=j?['D','F']:orbital?['A','C']:['A','B','C']
-      c.font='84px Arial'
       codes.forEach((letter,k)=>{
+        c.font=(letter==='B'?'bold ':'')+'84px "Arial Narrow",Arial,sans-serif'
         c.fillStyle=letter==='B'?'#f4eedf':tone
         c.fillText(num+letter,codes.length===2?258+k*238:206+k*171,104,151)
       })

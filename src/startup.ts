@@ -43,3 +43,32 @@ export async function gpuReady(renderer:WebGPURenderer) {
   const backend=renderer.backend as unknown as {device?:{queue?:{onSubmittedWorkDone:()=>Promise<void>}}}
   if(backend.device?.queue) await backend.device.queue.onSubmittedWorkDone()
 }
+
+// Pages does not consistently transfer arbitrary binary assets with gzip.
+export const kitsByEra=['hangzhou','orbital','summer','legacy']
+export const probesByEra=['daylight','orbital','afterlight','legacy']
+const queued=new Map<string,Promise<ArrayBuffer>>()
+
+export function prefetchStation(era:number){
+  for(const file of [kitsByEra[era]+'.glb',probesByEra[era]+'.bin']){
+    const job=fetchStation(file,'low')
+    queued.set(file,job)
+    // Defer optional errors until the individual world consumes the request.
+    void job.catch(()=>{})
+  }
+}
+export function stationBytes(file:string){
+  const job=queued.get(file)
+  queued.delete(file)
+  return job??fetchStation(file,'high')
+}
+async function fetchStation(file:string,priority:RequestPriority){
+  const base=import.meta.env.BASE_URL
+  if(import.meta.env.PROD&&globalThis.DecompressionStream){
+    const r=await fetch(base+'textures/start/'+file,{priority})
+    if(r.ok&&r.body)return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  }
+  const raw=await fetch(base+file,{priority})
+  if(!raw.ok)throw Error('Missing station asset '+file)
+  return raw.arrayBuffer()
+}

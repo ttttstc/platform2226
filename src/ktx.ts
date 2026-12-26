@@ -6,6 +6,7 @@ import {
   VK_FORMAT_BC6H_UFLOAT_BLOCK, VK_FORMAT_BC7_SRGB_BLOCK
 } from 'ktx-parse'
 import { decodeBCToGpuTexture } from './bcDecode'
+import { releaseUploadedCpuMemory } from './compress'
 import { forceNoBC, isMobile } from './device'
 
 // Native desktop blocks on BC-capable GPUs; automatic WGSL GPU decode fallback
@@ -27,8 +28,38 @@ export function checkTextureSupport(renderer:WebGPURenderer){
 
 // Fetch and unpack while the browser negotiates the GPU device. Choosing
 // native BC or the mobile conversion path still requires the live adapter.
-export async function readTexture(name:string,adapterReady?:Promise<void>):Promise<T.Texture>{
-  const url=import.meta.env.BASE_URL+'textures/'+name+'.ktx2'
+const upgrades=new Map<string,T.CompressedTexture|T.ExternalTexture>()
+let refining=false
+export async function refineTextures(renderer:WebGPURenderer){
+  if(refining)return
+  refining=true
+  try{
+    for(const [name,target] of upgrades){
+      upgrades.delete(name)
+      try{
+        if(target instanceof T.ExternalTexture){
+          await readTexture(name,undefined,false,target)
+          performance.mark('station-detail-'+name)
+          continue
+        }
+        const full=await readTexture(name)
+        if(!(full instanceof T.CompressedTexture))continue
+        // Update in place. Compiled reflection passes also retain this GPU allocation.
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+        if(full.image.width!==target.image.width)throw Error('Mismatched texture size')
+        target.mipmaps=full.mipmaps
+        target.needsUpdate=true
+        renderer.initTexture(target)
+        releaseUploadedCpuMemory(renderer,[],[target])
+        performance.mark('station-detail-'+name)
+      }catch(error){console.warn('Detail texture unavailable',name,error)}
+    }
+  }finally{refining=false}
+}
+
+export async function readTexture(name:string,adapterReady?:Promise<void>,preview=false,output?:T.ExternalTexture):Promise<T.Texture>{
+  const small=import.meta.env.PROD&&preview&&name!=='sunrise'&&name!=='summer'
+  const url=import.meta.env.BASE_URL+'textures/'+(small?'start/':'')+name+'.ktx2'
   const [bytes]=await Promise.all([
     fetch(url).then(r=>{if(!r.ok)throw Error('読込エラー '+url);return r.arrayBuffer()}),
     decoder.init()
@@ -48,10 +79,27 @@ export async function readTexture(name:string,adapterReady?:Promise<void>):Promi
     return {data,width,height}
   })
 
+  if(small){
+    const fullWidth=Number(new TextDecoder().decode(file.keyValue.stationWidth as Uint8Array).replace(/\0/g,''))
+    // Reserve the complete mip chain. Replicate native 4x4 blocks in the temporary
+    // upper levels, then replace them with the original blocks after first paint.
+    if(![1024,2048,4096].includes(fullWidth))throw Error('Invalid preview size '+name)
+    while(levels[0].width<fullWidth){
+      const parent=levels[0],width=parent.width*2,height=parent.height*2
+      const src=new Uint32Array(parent.data.buffer,parent.data.byteOffset,parent.data.byteLength/4)
+      const dst=new Uint32Array(width*height/4)
+      for(let i=0;i<dst.length;i+=4){
+        const j=(i%width>>3)*4+(Math.floor(i/(width*2))*(width>>1))
+        dst[i]=src[j];dst[i+1]=src[j+1];dst[i+2]=src[j+2];dst[i+3]=src[j+3]
+      }
+      levels.unshift({data:new Uint8Array(dst.buffer),width,height})
+    }
+  }
   if(adapterReady)await adapterReady
   if(!useNativeBC && gpuDevice){
     const kind=vkFormat===VK_FORMAT_BC5_UNORM_BLOCK?'bc5':hdr?'bc6h':'bc7'
-    const decoded=await decodeBCToGpuTexture(gpuDevice,kind,levels,isMobile || !useNativeBC)
+    const decoded=await decodeBCToGpuTexture(gpuDevice,kind,levels,isMobile || !useNativeBC,output?.sourceTexture)
+    if(output)return output
     const map=new T.ExternalTexture(decoded.gpuTexture)
     ;(map as unknown as {image:{width:number,height:number}}).image={width:decoded.width,height:decoded.height}
     map.name=name
@@ -68,12 +116,13 @@ export async function readTexture(name:string,adapterReady?:Promise<void>):Promi
       map.magFilter=T.LinearFilter
       map.anisotropy=isMobile?4:16
     }
+    if(small)upgrades.set(name,map)
     const origDispose=map.dispose.bind(map)
     map.dispose=()=>{decoded.gpuTexture.destroy();origDispose()}
     return map
   }
 
-  const map=new T.CompressedTexture(levels,w,h,format)
+  const map=new T.CompressedTexture(levels,levels[0].width,levels[0].height,format)
   map.name=name
   map.colorSpace=hdr?T.LinearSRGBColorSpace:vkFormat===VK_FORMAT_BC7_SRGB_BLOCK?T.SRGBColorSpace:T.NoColorSpace
   map.wrapS=T.RepeatWrapping
@@ -83,5 +132,6 @@ export async function readTexture(name:string,adapterReady?:Promise<void>):Promi
     map.anisotropy=8
   }
   map.needsUpdate=true
+  if(small)upgrades.set(name,map)
   return map
 }

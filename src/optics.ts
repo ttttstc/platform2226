@@ -14,7 +14,7 @@ import { ripples } from './waterline'
 import { gpuReady, uploadCanvases } from './startup'
 import type { AgeMaps } from './patina'
 import type { createAvatar } from './avatar'
-import { avatarShadowPass } from './avatarShadow'
+import { avatarShadowPass, walkingShadow } from './avatarShadow'
 import { avatarFade } from './avatarFade'
 
 function makeTarget(useRG11B10:boolean, depthBuffer=false, alpha=false) {
@@ -81,7 +81,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const shadowTex=texture(first.sun.shadow.map!.depthTexture!)
   const worldToSun=uniform(first.sun.shadow.matrix.clone())
   const player=avatar?.root
-  const drawAvatarShadow=avatar && avatarShadowPass(renderer,avatar,shadowTex,worldToSun)
+  const proxy=avatar?undefined:walkingShadow()
+  const drawAvatarShadow=avatarShadowPass(renderer,avatar??proxy!,shadowTex,worldToSun)
   const fade=player && avatarFade(renderer,camera,player)
   const abandoned=uniform(0)
   const granite=uniform(0)
@@ -667,6 +668,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       rays.setSize(raysW,raysH)
       blur.forEach((rt,i)=>rt.setSize(Math.max(1,width>>(i+1)),Math.max(1,height>>(i+1))))
     },
+    pose:proxy?.pose,
     async prepare(world:World,progress:(step:number)=>void){
       if(world.era===2)water=makeWater(world)
       const canvases=uploadCanvases(renderer,world.scene)

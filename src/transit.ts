@@ -23,19 +23,19 @@ export const years=[2026,2126,2226,2006]
 export const oldCenters=Array.from({length:6},(_,i)=>stopZ-32.75-25.5*i)
 export const oldDoors=oldCenters.flatMap(z=>[z-11.407,z+11.407]).filter(z=>Math.abs(z)<53.1)
 export const transit={
-  ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:true,
+  ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:false,distance:0,platformTime:0,
   get next(){return (this.mode+1)%years.length},
-  get destination(){return this.pending<0?this.mode:this.pending},
   level:0,mode:0,times:years.map(()=>0),running:true,railSeconds:0,seconds:-1,impactZ:0,
   future:false,manual:false,occupied:false,age:uniform(0),blend:uniform(0),
   field:uniform(new Vector4(-1,0,0,0)).setGroup(renderGroup),
   velocity:uniform(trainSpeed),position:0,open:0,clock:0,
-  select(index:number,manual=true){
+  select(index:number,manual=false){
     if(this.occupied)return
     this.pending=this.ready(index)?-1:index
     this.pendingManual=manual
     if(this.pending>=0)return
     this.level=0
+    this.distance=this.platformTime=0
     this.mode=index
     this.manual=manual
     this.future=index===2
@@ -47,7 +47,11 @@ export const transit={
     this.clock=this.railSeconds%period
     this.sync()
   },
-  travel(){this.select((this.destination+1)%years.length)},
+  travel(){
+    if(this.occupied||this.seconds>=0||this.blend.value>0)return
+    this.pending=this.next
+    this.pendingManual=true
+  },
   restart(){
     this.occupied=false
     this.times.fill(0)
@@ -60,19 +64,37 @@ export const transit={
     this.velocity.value=this.future?0:train.speed
   },
   advance(dt:number,z:number){
-    if(this.occupied)this.pending=-1
-    if(this.pending>=0&&this.ready(this.pending))this.select(this.pending,this.pendingManual)
+    if(this.occupied){
+      this.pending=-1
+      if(this.manual){
+        this.manual=false
+        this.blend.value=0
+        this.seconds=-1
+      }
+      return
+    }
+    if(this.pending>=0&&this.ready(this.pending)){
+      if(this.pendingManual){
+        this.pending=-1
+        this.manual=true
+        this.impactZ=z
+        this.seconds=0
+      }else this.select(this.pending)
+    }
+    if(this.manual&&this.seconds>=0){
+      this.seconds+=dt
+      this.blend.value=smoothstep(this.seconds,0,4.8)
+      if(this.seconds>=4.8)this.select(this.next)
+      return
+    }
     this.times[this.mode]+=dt
     this.railSeconds=this.times[this.mode]
     if(this.future)return
-    if(this.occupied){
-      this.clock=Math.min(this.clock+dt,close-4)
-    }else{
-      this.clock=this.seconds>=0?Math.min(period-.001,this.clock+dt):(this.clock+dt)%period
-    }
+    this.platformTime+=dt
+    this.clock=this.seconds>=0?Math.min(period-.001,this.clock+dt):(this.clock+dt)%period
     this.sync()
-    if(this.manual||this.occupied||this.pending>=0||!this.ready(this.next))return
-    if(this.seconds<0&&this.clock>=54){
+    if(this.pending>=0||!this.ready(this.next))return
+    if(this.seconds<0&&this.distance>=32&&this.platformTime>=48&&this.clock>=43){
       this.impactZ=z
       this.seconds=0
     }

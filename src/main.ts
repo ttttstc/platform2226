@@ -1,0 +1,238 @@
+import * as T from 'three'
+import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
+import { buildModel, preloadKit, boundaries } from './hangzhou'
+import { batchScene, configureWebGPU } from './batch'
+import { isMobile } from './device'
+import { sectionStation } from './visibility'
+import { ageMaps, breeze } from './patina'
+import { stationUI, StartupError } from './ui'
+import { illuminate } from './illumination'
+import { nose,trainSpeed } from './daylight'
+import { checkTextureSupport, readTexture } from './ktx'
+import { coatings,loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
+import { compressCanvases, prewarmCompression, releaseCompression, releaseUploadedCpuMemory } from './compress'
+import { perfMonitor } from './perf'
+import { lightMaterials, loadProbes } from './materials'
+import { optics } from './optics'
+import { walker } from './walk'
+import { operations } from './operations'
+import { dust } from './dust'
+import { windfall } from './windfall'
+import { pondPlants } from './pond'
+import { riverGrass } from './rivergrass'
+import { shoals } from './fish'
+import { transit,years } from './transit'
+
+import { yieldPage } from './startup'
+
+const params=new URLSearchParams(location.search)
+const first=Math.max(0,years.indexOf(Number(params.get('year'))))
+transit.select(first,params.has('year'))
+const showPerf=params.get('perf')==='1'
+const ui=stationUI(first===2)
+
+async function boot() {
+  void preloadKit(first)
+  const canvas=document.querySelector('canvas')!
+  const camera=new T.PerspectiveCamera(61,innerWidth/innerHeight,.045,420)
+  camera.coordinateSystem=T.WebGPUCoordinateSystem
+  ;(camera as unknown as {_reversedDepth:boolean})._reversedDepth=true
+  let renderer:WebGPURenderer
+  try {
+    renderer=new WebGPURenderer({canvas,powerPreference:'high-performance',reversedDepthBuffer:true,trackTimestamp:true})
+  } catch(error) {
+    throw new StartupError('webgpu', '', error)
+  }
+  const adapterReady=renderer.init().then(()=>{
+    if(!(renderer.backend as {isWebGPUBackend?:boolean}).isWebGPUBackend)throw new StartupError('webgpu')
+    checkTextureSupport(renderer)
+  },error=>{throw new StartupError('webgpu','',error)})
+  ui.progress(2)
+  const textures=new Map<string,Promise<T.Texture>>()
+  let loaded=0,initial=true
+  function texture(name:string){
+    if(!textures.has(name))textures.set(name,readTexture(name,adapterReady).then(map=>{
+      if(initial)ui.progress(2+Math.min(32,++loaded*1.4))
+      return map
+    }))
+    return textures.get(name)!
+  }
+  const shared=ageMaps(Promise.resolve())
+  const compressionReady=adapterReady.then(()=>prewarmCompression(renderer))
+  // Post-processing film/crossing passes perform display sRGB encoding and
+  // sRGB-space grain themselves, so write directly to the swapchain.
+  renderer.outputColorSpace=T.LinearSRGBColorSpace
+  // A lost WebGPU device can leave pending startup work unanswered.
+  let lost=false
+  const onLost=()=>{
+    lost=true
+    ui.fail(new StartupError('lost'))
+  }
+  renderer.onDeviceLost=onLost
+  let maxTexDim=4096
+  const filter=new PMREMGenerator(renderer)
+  const stage=()=>initial?yieldPage():new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+  const progress=(value:number)=>{if(initial)ui.progress(value)}
+  async function construct(era:number){
+    const future=era===2,orbital=era===1
+    const [sky,probes,weather]=await Promise.all([
+      texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,preloadKit(era),
+      loadSurfaces(texture,era),
+      loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?['enamel','upholstery']:['porcelain','upholstery','veneer','granite']),adapterReady
+    ])
+    if(initial){
+      maxTexDim=(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096
+      configureWebGPU(isMobile?Math.min(4096,maxTexDim):maxTexDim)
+    }
+    progress(36)
+    await stage()
+    const raw=await buildModel(era)
+    progress(43)
+    await stage()
+    const model=await batchScene(raw)
+    const scene=new T.Scene()
+    let nature:(t:number)=>void=()=>{}
+    if(future){
+      await stage()
+      pondPlants(model)
+      await stage()
+      await riverGrass(model)
+      const fish=shoals(model),leaves=windfall(model)
+      nature=t=>{fish(t);leaves(t)}
+      nature(0)
+    }
+    progress(51)
+    await compressionReady
+    const scuffs=scuffMap()
+    await compressCanvases([model],initial&&scuffs instanceof T.CanvasTexture
+      ? [{texture:scuffs,hint:'singleChannel',colorSpace:'linear',apply:setScuffMap}]:[])
+    progress(56)
+    await stage()
+    probes.userData.orbital=orbital
+    probes.userData.legacy=era===3
+    lightMaterials(model,probes,false,future?weather:undefined)
+    scene.add(model)
+    const view=await sectionStation(model)
+    progress(61)
+    await stage()
+    const sun=await illuminate(scene,renderer,sky,view,filter,i=>progress(62+6*i),future,orbital,era===3)
+    await stage()
+    const traffic=future?undefined:await operations(scene,probes,era)
+    const particles=orbital?undefined:dust(scene,sun)
+    progress(79)
+    return {era,scene,sun,sky,probes,traffic,nature,particles}
+  }
+
+  type Stage=Awaited<ReturnType<typeof construct>>
+  const worlds:Stage[]=[]
+  transit.ready=era=>!!worlds[era]
+  const current=await construct(first),weather=await shared
+  const film=optics(renderer,camera,current,weather)
+  const perf=perfMonitor(renderer,showPerf,layout)
+  ui.bindPerf(()=>perf.toggle())
+  document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
+  ui.syncPerf(showPerf)
+  const walk=walker(canvas,camera,ui)
+  let prevMode=transit.mode
+  boundaries(prevMode)
+  let platformLens=61
+  function layout() {
+    const vw=window.visualViewport?.width??innerWidth
+    const vh=window.visualViewport?.height??innerHeight
+    camera.aspect=vw/vh
+    camera.fov=camera.aspect<1
+      ? T.MathUtils.clamp(68+(1-camera.aspect)*28,67,84)
+      : T.MathUtils.clamp(63-(camera.aspect-1)*10,48,63)
+    platformLens=camera.fov
+    camera.updateProjectionMatrix()
+    const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
+    const scale=(!isMobile && perf.pixelRatio) || auto
+    film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)))
+  }
+  const width=innerWidth,height=innerHeight,dpr=devicePixelRatio
+  layout()
+  // The visitor can walk as soon as the selected year has final-quality light,
+  // shadows, interior, mirrors and post-processing. Keep other kits off its path.
+  async function prepare(world:Stage){
+    await film.prepare(world,i=>progress(80+5*i))
+    releaseUploadedCpuMemory(renderer,[world.scene],[world.sky,world.probes])
+    worlds[world.era]=world
+    performance.mark('station-'+years[world.era]+'-ready')
+  }
+  walk.update(0,0)
+  await prepare(current)
+  initial=false
+  const queue=years.map((_,i)=>(first+i+1)%years.length).filter(i=>i!==first)
+  let warming=false
+  async function warm(){
+    if(warming||lost||!queue.length)return
+    const requested=queue.indexOf(transit.pending>=0?transit.pending:transit.next)
+    if(requested<0)return
+    const [era]=queue.splice(requested,1)
+    warming=true
+    try{
+      await prepare(await construct(era))
+      if(!queue.length){
+        filter.dispose()
+        await releaseCompression()
+      }
+    }catch(error){
+      console.error(error)
+      // A failed optional world must not hide an already usable station or
+      // drain unrelated worlds from the queue on subsequent animation frames.
+      transit.failed.add(era)
+    }finally{
+      warming=false
+    }
+  }
+  if(lost)return
+  if(width!==innerWidth||height!==innerHeight||dpr!==devicePixelRatio)layout()
+  window.addEventListener('resize',layout)
+  window.visualViewport?.addEventListener('resize',layout)
+  let prev=performance.now(),elapsed=0,dustTime=0
+  function frame(now:number) {
+    const dt=Math.max(0,Math.min((now-prev)*.001,.072))
+    prev=now
+    if(document.hidden) {
+      requestAnimationFrame(frame)
+      return
+    }
+    elapsed+=dt
+    transit.advance(dt,walk.z)
+    if(prevMode!==transit.mode)boundaries(prevMode=transit.mode)
+    breeze.value=elapsed
+    ui.display(elapsed,transit.age.value,transit.future)
+    dustTime+=dt*(transit.running?transit.velocity.value/trainSpeed:1)
+    const world=worlds[transit.mode],next=worlds[transit.next]
+    world.particles?.(transit.future?elapsed:dustTime)
+    world.nature(elapsed)
+    if(transit.blend.value>0)next?.nature(elapsed)
+    const lens=transit.occupied?Math.max(70,platformLens):platformLens
+    if(camera.fov!==lens){
+      camera.fov=T.MathUtils.damp(camera.fov,lens,7.5,dt)
+      if(Math.abs(camera.fov-lens)<.005)camera.fov=lens
+      camera.updateProjectionMatrix()
+    }
+    const speed=walk.update(dt,elapsed)
+    nose.value=transit.position
+    world.traffic?.(transit.railSeconds,camera.position)
+    perf.setFuture(transit.age.value>=.5)
+    perf.begin(now)
+    film.draw(elapsed,speed,world,next)
+    perf.end(now)
+    // Leave the arrival and door motion clear of world compilation. Prefer
+    // a stationary moment during the dwell, with time left before the cut.
+    const dwell=transit.clock>=17&&!transit.occupied&&(speed<.1||transit.clock>=30)
+    const prefetch=dwell&&!transit.future&&!transit.manual&&!next&&!transit.failed.has(transit.next)
+    if(queue.length&&!warming&&(transit.pending>=0?!transit.failed.has(transit.pending):prefetch))void warm()
+    requestAnimationFrame(frame)
+  }
+  frame(prev)
+  ui.progress(100)
+  ui.ready()
+}
+boot().catch(error=>{
+  void releaseCompression()
+  console.error(error)
+  ui.fail(error)
+})

@@ -1,0 +1,89 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><script type="module">
+import {heritageConsist,rowLayout} from '../src/operations.ts'
+import {doorOffsets} from '../src/transit.ts'
+import * as T from 'three'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+import { loadCoatings, loadSurfaces } from '../src/surface.ts'
+import { batchScene } from '../src/batch.ts'
+import { buildModel,place } from '../src/hangzhou.ts'
+const loader=new T.TextureLoader()
+await loadSurfaces(async name=>{
+ const key=name.replace('-normal',''), normal=name!==key
+ const size=['metal032','asphalt_02','corrugated_iron'].includes(key)?'1k':'2k'
+ const path=key==='ballast'?'rails/'+(normal?'nor_gl':'Diffuse')+'.jpg':'surfaces/'+key+(normal?'_nor_gl_':'_diff_')+size+'.jpg'
+ const tex=await loader.loadAsync('/texture-sources/'+path)
+ tex.wrapS=tex.wrapT=T.RepeatWrapping
+ if(!normal)tex.colorSpace=T.SRGBColorSpace
+ return tex
+})
+const legacy=location.search==='?legacy'
+const orbital=location.search==='?orbital'
+await loadCoatings(async name=>{
+ const tex=await loader.loadAsync('/.cache/skins/'+name+'.png')
+ tex.wrapS=tex.wrapT=T.RepeatWrapping
+ tex.name=name
+ if(!name.endsWith('-normal'))tex.colorSpace=T.SRGBColorSpace
+ return tex
+})
+const raw=await buildModel(legacy?3:orbital?1:0)
+const main=new T.Group()
+main.name=legacy?'Hangzhou_2006':orbital?'Orbital_2126':'Hangzhoudong_S3'
+const hero=new T.Group()
+hero.name='Station_assets'
+for(const mesh of [...raw.children]){
+ if(mesh.name||mesh.isGroup)hero.add(mesh)
+ if(mesh.isInstancedMesh)raw.remove(mesh)
+}
+const structure=await batchScene(raw)
+structure.name='Architecture'
+main.add(structure,hero)
+const train=new T.Group()
+train.name='Passing_train_still'
+train.position.set(-5.99,0,orbital?19:15.4)
+main.add(train)
+if(legacy){
+ const {assemble,coach,loco,door}=heritageConsist(5)
+ train.add(assemble(coach,loco,door))
+ train.position.z=24
+}else{
+place(train,orbital?'HZ_Nose':'Nose',0,0,-7.39)
+if(!orbital)place(train,'CabEnd',0,0,-7.39)
+else{
+ place(train,'HZ_Bridge',0,0,-7.39)
+ for(const z of [14,-26,39]){
+  const skiff=place(main,'HZ_Skiff',6.31,3.43,z)
+  for(const a of [-1,1])for(const b of [-1,1])place(skiff,'HZ_Rotor',a*.881,0,b*.691)
+ }
+}
+const prefix=orbital?'HZ_':''
+for(let i=0;i<7;i++){
+ const z=-17.25-i*20
+ place(train,prefix+'Coach',0,0,z)
+ for(const t of doorOffsets)for(const a of [-1,1])place(train,prefix+'PlugDoor',a*1.568,0,z+t,a>0?0:Math.PI)
+ if(orbital)place(train,'HZ_Upper',0,0,z)
+ for(const t of rowLayout(orbital))place(train,prefix+'CoachRow',0,0,z+t)
+}
+if(orbital)for(const z of [32,16,0,-16,-32,-48])place(main,'HZ_Lift',0,z===16?1.73:.56,z)
+}
+main.traverse(o=>{
+ if(!o.isMesh)return
+ const g=o.geometry
+ const a=g.getAttribute('normal')
+ if(a&&a.normalized){
+  const normal=new Float32Array(a.count*3)
+  for(let j=0;j<a.count;j++)normal.set([a.getX(j),a.getY(j),a.getZ(j)],3*j)
+  g.setAttribute('normal',new T.BufferAttribute(normal,3))
+ }
+ g.deleteAttribute('emissiveGain')
+ const mat=o.material
+ if(mat.map?.name)mat.name='HZFinish_'+mat.map.name
+ if(mat.roughnessMap===mat.map)mat.roughnessMap=null
+ if(mat.aoMap===mat.map)mat.aoMap=null
+ if(mat.userData.finish==='paint')mat.roughness=.52
+})
+const data=await new GLTFExporter().parseAsync(main,{binary:true,maxTextureSize:2048})
+const link=document.createElement('a')
+link.href=URL.createObjectURL(new Blob([data]))
+link.download='assembly.glb'
+link.click()
+</script>

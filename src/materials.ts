@@ -1,0 +1,705 @@
+import * as T from 'three'
+import { EnvironmentNode, MeshStandardNodeMaterial, PhysicalLightingModel } from 'three/webgpu'
+import {
+  Discard, Fn, If, abs, attribute, cameraViewMatrix, cameraWorldMatrix, clamp, diffuseColor, dot,
+  exp, float, floor, fract, fwidth, mat3, materialEmissive, materialEnvIntensity,
+  materialMetalness, materialReference, materialRoughness, max, min, mix, mod, normalView, normalWorld,
+  normalWorldGeometry, normalize, pmremTexture, positionLocal, positionViewDirection, positionWorld,
+  pow4, roughness, cos, select, sign, sin, smoothstep, step, texture, texture3D, uv, vec2, vec3, vec4
+} from 'three/tsl'
+import { cells, origin, pitch, trainLength, nose, sunDir, summerSun } from './daylight'
+import { reflectionFloor } from './waterline'
+import { undulateTSL } from './fish'
+import { currentTSL } from './rivergrass'
+import { leafDirectScatterTSL, leafOpticalTSL, leafThicknessTSL } from './foliage'
+import { scuffMap, surface } from './surface'
+import { transit, reveal, collapse } from './transit'
+import { avatarVisibility } from './avatarShadow'
+import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
+
+export async function loadProbes(future=false,orbital=false,legacy=false) {
+  const response=await fetch(import.meta.env.BASE_URL+(legacy?'legacy.bin':future?'afterlight.bin':orbital?'orbital.bin':'daylight.bin'))
+  const data=new Uint16Array(await response.arrayBuffer())
+  if(!response.ok||data.length!==cells.x*cells.y*cells.z*24) throw Error('間接光マップを読み込めません')
+  const light=new T.Data3DTexture(data,cells.x*6,cells.y,cells.z)
+  light.format=T.RGBAFormat
+  light.type=T.HalfFloatType
+  light.minFilter=light.magFilter=T.LinearFilter
+  light.needsUpdate=true
+  return light
+}
+
+// Skip PMREM irradiance sampling because StationLightingModel replaces
+// iblIrradiance with the 3D station probe field on every surface.
+class RadianceOnlyEnvironmentNode extends EnvironmentNode {
+  setup(builder:any):any{
+    const envTex=builder.scene?.environment
+    if(!envTex)return null
+    const refDir:any=positionViewDirection.negate().reflect(normalView)
+    const mixed:any=mix(refDir,normalView,pow4(roughness)).normalize()
+    const worldDir=mixed.transformDirection(cameraWorldMatrix)
+    const radiance=pmremTexture(envTex,worldDir,roughness).mul(materialEnvIntensity)
+    builder.context.radiance.addAssign(radiance)
+    return null
+  }
+}
+
+const lod0=float(0)
+const matRef=(name:string,type:string):any=>materialReference(name,type)
+
+function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boolean){
+  const outdoors=smoothstep(6.4,8,abs(p.x)).add(smoothstep(51,56,abs(p.z)))
+    .add(smoothstep(3.9,5,p.y)).add(smoothstep(.3,1.8,p.y.negate())).toVar()
+  const ny=n.y.mul(.5).add(.5)
+  const extFront=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny)
+  const front=extFront.toVar()
+  const extBack=needBack?mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny.oneMinus()):null
+  const back=needBack?extBack!.toVar():null
+  If(outdoors.lessThan(1),()=>{
+    const gridMin=vec3(origin.x,origin.y,origin.z)
+    const gridSize=vec3(cells.x,cells.y,cells.z)
+    const n2=n.mul(n)
+    const fx=select(n.x.greaterThanEqual(0),float(0),float(1))
+    const fy=select(n.y.greaterThanEqual(0),float(2),float(3))
+    const fz=select(n.z.greaterThanEqual(0),float(4),float(5))
+    const qF=p.add(n.mul(.185)).sub(gridMin).div(pitch)
+    const uvF=clamp(qF,vec3(0),gridSize.sub(1)).add(.5).div(gridSize)
+    const sampleF=(face:any)=>texture3D(field,vec3(face.add(uvF.x).div(6),uvF.y,uvF.z)).level(lod0).rgb
+    const radF=sampleF(fx).mul(n2.x).add(sampleF(fy).mul(n2.y)).add(sampleF(fz).mul(n2.z))
+    front.assign(mix(radF,extFront,outdoors))
+    if(needBack){
+      const qB=p.sub(n.mul(.185)).sub(gridMin).div(pitch)
+      const uvB=clamp(qB,vec3(0),gridSize.sub(1)).add(.5).div(gridSize)
+      const sampleB=(face:any)=>texture3D(field,vec3(face.add(uvB.x).div(6),uvB.y,uvB.z)).level(lod0).rgb
+      const radB=sampleB(float(1).sub(fx)).mul(n2.x).add(sampleB(float(5).sub(fy)).mul(n2.y)).add(sampleB(float(9).sub(fz)).mul(n2.z))
+      back!.assign(mix(radB,extBack!,outdoors))
+    }
+  })
+  return {front:front.mul(Math.PI), back:needBack?back!.mul(Math.PI):null}
+}
+
+const eclipseElectricalTSL=Fn(([atStation]:[any])=>{
+  const t=transit.field.x
+  const out=vec3(1).toVar()
+  If(t.greaterThanEqual(0),()=>{
+    const delay=clamp(atStation.z.sub(transit.field.w).mul(.021),-.53,.61)
+    const power=smoothstep(.52,.596,t.sub(delay)).mul(smoothstep(collapse+.28,collapse+.38,t.add(delay.mul(.78))).oneMinus())
+    const corona=transit.field.z
+    const id=mod(floor(atStation.z.mul(.25)),3)
+    const alive=step(1.5,id)
+    const bulb=step(3.14,atStation.y).mul(step(atStation.y,3.25))
+    const electrical=mix(vec3(1),vec3(.061,.118,.18),power)
+    out.assign(electrical.mul(mix(vec3(1),mix(vec3(.045),vec3(1.1,2.77,3.21),alive.mul(corona)),power.mul(bulb))))
+  })
+  return out
+})
+
+type StationMaterialOptions={
+  field:T.Data3DTexture
+  abrasions:T.Texture
+  aggregate:T.Texture
+  sunVec:T.Vector3
+  moving:boolean
+  weather?:AgeMaps
+  finish:string
+  organic:boolean
+  aged:boolean
+  floor:boolean
+  packedRoughness:boolean
+  packedAO:boolean
+  baseRoughness:number
+  baseAOIntensity:number
+  sourceMap:T.Texture|null
+  hasEmissive:boolean
+  clipFloor?:boolean
+  reflection?:boolean
+}
+
+class StationLightingModel extends PhysicalLightingModel {
+  private opts:StationMaterialOptions
+  private sampledMap:any
+  private leafOpt:{opticalDepth:any,transmission:any}|null=null
+
+  constructor(opts:StationMaterialOptions, sampledMap:any=null){
+    super()
+    this.opts=opts
+    this.sampledMap=sampledMap
+  }
+
+  start(builder:any){
+    const {finish,sourceMap,reflection}=this.opts
+    if(reflection){
+      this.leafOpt=null
+    }else{
+      const sampled=this.sampledMap??(sourceMap?texture(sourceMap,uv()):null)
+      const thickness=leafThicknessTSL(finish,sampled)
+      this.leafOpt=thickness?leafOpticalTSL(diffuseColor.rgb,thickness):null
+    }
+    super.start(builder)
+  }
+
+  direct(lightData:any,builder:any){
+    super.direct(lightData,builder)
+    const {reflectedLight,lightDirection,lightColor}=lightData
+    if(this.leafOpt){
+      reflectedLight.directDiffuse.addAssign(
+        leafDirectScatterTSL(normalView,positionViewDirection,lightDirection,lightColor,
+          this.leafOpt.transmission,this.leafOpt.opticalDepth)
+      )
+    }
+    const avatarLight=avatarVisibility(positionWorld)
+    reflectedLight.directDiffuse.mulAssign(avatarLight)
+    reflectedLight.directSpecular.mulAssign(avatarLight)
+    if(this.opts.moving){
+      // The car is excluded from the baked station shadow; test its own roof.
+      const sun=this.opts.sunVec
+      const {orbital,legacy}=this.opts.field.userData
+      const top=legacy?float(3.19):orbital?select(positionWorld.y.greaterThan(2.596),4.81,2.342):float(2.076)
+      const rayX=positionWorld.x.add(5.99).add(top.sub(positionWorld.y).mul(sun.x/sun.y))
+      const roof=smoothstep(1.46,1.61,abs(rayX)).oneMinus().mul(smoothstep(-.04,.04,top.sub(positionWorld.y)))
+      const cabin=smoothstep(1.43,1.57,abs(positionWorld.x.add(5.99))).oneMinus()
+      const cover=roof.mul(.18).add(.82).mul(cabin).mul(smoothstep(-.01,.051,top.sub(positionWorld.y))).oneMinus()
+      reflectedLight.directDiffuse.mulAssign(cover)
+      reflectedLight.directSpecular.mulAssign(cover)
+    }
+    if(!this.opts.moving && !this.opts.weather){
+      // The fixed shadow map excludes the moving train. Intersect the key light
+      // against the occupied span to shade the track and far platform as it passes.
+      const sun=vec3(this.opts.sunVec.x,this.opts.sunVec.y,this.opts.sunVec.z)
+      const a=vec3(-7.42,-.37,nose.sub(trainLength)).sub(positionWorld).div(sun)
+      const b=vec3(-4.56,this.opts.field.userData.orbital?5.24:this.opts.field.userData.legacy?3.65:2.564,nose).sub(positionWorld).div(sun)
+      const lo=min(a,b),hi=max(a,b)
+      const enter=max(0,max(lo.x,max(lo.y,lo.z)))
+      const leave=min(hi.x,min(hi.y,hi.z))
+      const shadeTrain=smoothstep(0,.138,leave.sub(enter)).oneMinus()
+      reflectedLight.directDiffuse.mulAssign(shadeTrain)
+      reflectedLight.directSpecular.mulAssign(shadeTrain)
+    }
+  }
+
+  indirectSpecular(builder:any){
+    const {field,weather}=this.opts
+    const {front:ibl,back:backside}=stationLightPairTSL(field,positionWorld,normalWorld,!!this.leafOpt)
+    builder.context.iblIrradiance.assign(weather?ibl.mul(1.21):ibl.mul(vec3(1.218,1.234,1.277)).add(vec3(.084,.086,.09)))
+    if(!weather&&!field.userData.orbital&&!field.userData.legacy){
+      // Cross-platform soffit starts at z=8. Daylight enters from the west
+      // opening and the transverse gap, with separate pools below the downlights.
+      const p=positionWorld
+      const dx=p.x.sub(floor(p.x.div(17.04).add(.5)).mul(17.04))
+      const dz=p.z.sub(12).sub(floor(p.z.sub(12).div(8).add(.5)).mul(8))
+      const under=smoothstep(6,19,p.z)
+      const aperture=smoothstep(5,27,abs(p.z.sub(8))).oneMinus()
+      const facing=max(0,dot(normalWorld,vec3(.43,.28,-.858)))
+      const lamp=vec3(sign(dx).mul(2.31).sub(dx),float(6.46).sub(p.y),sign(dz).mul(1.89).sub(dz))
+      const incidence=max(0,dot(normalWorld,normalize(lamp.add(.001))))
+      const falloff=float(1).div(float(1).add(dot(lamp,lamp).mul(.13)))
+      const pool=incidence.mul(falloff).mul(under)
+      const edge=smoothstep(1.17,4.45,abs(dx)).mul(under)
+      const ambient=ibl.mul(vec3(1.214,1.236,1.275)).mul(float(1).sub(under.mul(.22)).add(edge.mul(.164)))
+      const spill=vec3(.21,.235,.27).mul(facing.mul(.76).add(.29)).mul(aperture)
+      const light=ambient.add(spill).add(vec3(1.19,1.067,.88).mul(pool)).add(vec3(.033,.037,.041)).toVar()
+      if(!this.opts.moving){
+        // Local contact at the actual cabinet feet, column bases and glass return.
+        const base=smoothstep(.02,.69,p.y).oneMinus()
+        const zCab=p.z.add(45.55).sub(floor(p.z.add(50.55).div(10)).mul(10))
+        const cabinet=vec2(abs(p.x).sub(3.807),zCab)
+        const column=vec2(abs(dx).sub(8.49),p.z.sub(12).sub(floor(p.z.sub(12).div(16).add(.5)).mul(16)))
+        const foot=smoothstep(.04,.96,dot(cabinet,cabinet)).oneMinus().mul(.46)
+          .add(smoothstep(.26,2.55,dot(column,column)).oneMinus().mul(under).mul(.46))
+        const rail=smoothstep(.05,.69,abs(abs(p.x).sub(1.42))).oneMinus()
+          .mul(smoothstep(5.1,5.9,p.z)).mul(smoothstep(15.8,16.65,p.z).oneMinus())
+        light.mulAssign(float(1).sub(base.mul(foot.add(rail.mul(.41)))))
+      }
+      if(this.opts.finish==='pier'){
+        const lateral=max(0,dot(normalWorld,normalize(vec3(-.62,.05,-.82))))
+        const surround=abs(normalWorld.x).mul(.225)
+        light.mulAssign(float(.55).add(lateral.mul(.68)).add(surround))
+      }
+      builder.context.iblIrradiance.assign(light)
+    }
+    if(field.userData.orbital){
+      const p=positionWorld
+      const recess=smoothstep(8,16,abs(p.x)).mul(.29).add(smoothstep(4.5,7.3,p.y).mul(.16))
+      const light=ibl.mul(vec3(1.032,1.082,1.113)).mul(recess.oneMinus()).add(vec3(.058,.062,.071)).toVar()
+      // Warm spill from the guide strips and the long cool work lights above the path.
+      const dz=p.z.sub(floor(p.z.div(16).add(.5)).mul(16))
+      const d=vec3(sign(p.x).mul(1.64).sub(p.x),clamp(p.y,.56,3.92).sub(p.y),dz.negate().add(.98))
+      const beam=max(0,dot(normalWorld,normalize(d.add(.001))))
+      light.addAssign(vec3(1.93,.99,.39).mul(beam).div(float(1).add(dot(d,d).mul(2.36))))
+      const lamp=vec3(sign(p.x).mul(3.695).sub(p.x),float(5.55).sub(p.y),floor(p.z.div(4).add(.5)).mul(4).sub(p.z))
+      light.addAssign(vec3(1.52,1.79,2.06).mul(max(0,dot(normalWorld,normalize(lamp.add(.001))))).div(float(1).add(dot(lamp,lamp).mul(.57))))
+      // Diffuse spill from the carriage light strips inside the recessed glazing.
+      if(this.opts.moving){
+        const inside=smoothstep(1.39,1.64,abs(p.x.add(5.99))).oneMinus()
+        const belt=smoothstep(-.18,.39,p.y).mul(smoothstep(1.95,2.22,p.y).oneMinus())
+        const bay=sin(p.z.sub(nose).mul(5.24)).mul(.18).add(.92)
+        const pool=normalWorld.y.mul(.4).add(.84).mul(bay)
+        light.addAssign(vec3(1.24,1.59,1.77).mul(inside.mul(belt)).mul(pool))
+      }
+      builder.context.iblIrradiance.assign(light)
+    }
+    if(this.opts.moving&&!field.userData.orbital&&!field.userData.legacy){
+      const lateral=abs(positionWorld.x.add(5.99))
+      const inside=smoothstep(1.43,1.595,lateral).oneMinus()
+      const spill=sin(positionWorld.z.sub(nose).mul(4.84)).mul(.085).add(.96)
+      const fill=vec3(1.21,1.16,1.03).mul(inside).mul(normalWorld.y.mul(.42).add(.86)).mul(spill)
+      builder.context.iblIrradiance.addAssign(fill)
+    }
+    if(this.opts.moving){
+      const deck=field.userData.legacy?float(.817):field.userData.orbital?select(positionWorld.y.greaterThan(2.596),2.62,0):float(0)
+      const h=positionWorld.y.sub(deck)
+      const cover=smoothstep(1.513,1.615,abs(positionWorld.x.add(5.99))).oneMinus().mul(smoothstep(field.userData.orbital||field.userData.legacy?2.34:2.074,field.userData.orbital||field.userData.legacy?2.47:2.204,h).oneMinus())
+      // Local metres relative to a moving 20 m coach. Both vestibules have
+      // a ceiling strip, recessed seals and a bright threshold when opened.
+      const sx=positionWorld.x.add(5.99)
+      const legacy=field.userData.legacy
+      const pitch=legacy?25.5:20
+      const local=positionWorld.z.sub(nose).add(legacy?32.75:17.25)
+      const z=local.sub(floor(local.div(pitch).add(.5)).mul(pitch))
+      const end=abs(z.sub(.1)).mul(legacy?.758:1)
+      const vestibule=smoothstep(7.34,8.02,end)
+      const lamp=vec3(sign(sx).mul(mix(.853,1.225,vestibule)).sub(sx),float(legacy?2.319:field.userData.orbital?2.306:2.04).sub(h),
+        end.sub(8.65).mul(vestibule).mul(sign(z)).negate())
+      const top=max(0,dot(normalWorld,normalize(lamp.add(.001)))).mul(float(1).div(float(1).add(dot(lamp,lamp).mul(.74))))
+      const daylight=vec3(sign(sx).mul(1.58).sub(sx),float(1.39).sub(h),clamp(z,-7.26,7.26).sub(z))
+      const side=max(0,dot(normalWorld,normalize(daylight.add(.001))))
+        .mul(float(1).div(float(1).add(dot(daylight,daylight).mul(.9))))
+      const rim=smoothstep(.01,.168,abs(end.sub(8.65).sub(.647))).oneMinus()
+        .mul(smoothstep(1.16,1.43,abs(sx)))
+      const doorZ=z.sub(.1).sub(sign(z).mul(8.65))
+      const grabShadow=smoothstep(.023,.14,abs(abs(doorZ).sub(.697))).oneMinus()
+        .mul(smoothstep(.49,.74,h)).mul(smoothstep(1.71,1.85,h).oneMinus())
+      const key=vec2(doorZ.add(.434),h.sub(.996))
+      const latch=vec2(doorZ.sub(.435),max(0,abs(h.sub(.754)).sub(.13)))
+      const trim=smoothstep(.004,.015,dot(key,key)).oneMinus().mul(.49)
+        .add(smoothstep(.002,.012,dot(latch,latch)).oneMinus().mul(.54))
+      const panel=smoothstep(1.452,1.496,abs(sx)).mul(vestibule)
+      const shade=grabShadow.mul(.47).add(trim.mul(smoothstep(-1.5,-1.42,sx).oneMinus())).mul(panel)
+      const occlusion=float(1).sub(smoothstep(.01,.31,h).oneMinus().mul(.29))
+        .sub(smoothstep(9.24,9.77,end).mul(.28)).sub(rim.mul(.42)).mul(shade.oneMinus())
+      const pool=vec3(.732,.713,.69).mul(normalWorld.y.mul(.32).add(.89))
+        .add(vec3(2.98,2.74,2.37).mul(top)).add(vec3(1.63,1.88,2.01).mul(side).mul(sin(z.mul(4.833)).mul(.25).add(.94))).mul(occlusion)
+      // Project a soft daylight footprint from each real glazing bay. All
+      // coordinates move with the coach, including when it is braking.
+      const soft=(field.userData.orbital?pool.mul(vec3(.91,1.032,1.127)):pool).toVar()
+      if(!legacy){
+        const upstairs=field.userData.orbital?smoothstep(2.59,2.631,positionWorld.y):float(0)
+        const period=mix(1.3,1.931,upstairs)
+        const depth=float(1.52).sub(sx)
+        const projected=z.add(depth.mul(.281)).sub(h.mul(.17))
+        const trimShadow=abs(fract(projected.div(period)).sub(.5))
+        const aperture=smoothstep(.235,.492,trimShadow).oneMinus()
+        const band=smoothstep(.38,.861,h.add(depth.mul(.676))).mul(smoothstep(1.45,1.98,h.add(depth.mul(.676))).oneMinus())
+        const tilt=max(.09,dot(normalWorld,vec3(.761,.606,-.235)))
+        const shade=smoothstep(.51,1.34,abs(sx)).mul(smoothstep(.11,.44,h).oneMinus())
+        const beneath=smoothstep(.81,1.48,abs(sx)).mul(smoothstep(1.52,1.948,h))
+        soft.mulAssign(float(.891).sub(shade.mul(.38)).sub(beneath.mul(.22)))
+        soft.addAssign(vec3(1.68,1.746,1.792).mul(tilt).mul(aperture).mul(band).mul(vestibule.oneMinus()))
+      }
+      if(field.userData.orbital){
+        const upper=smoothstep(2.58,2.69,positionWorld.y)
+        const bay=abs(fract(z.div(1.931)).sub(.5))
+        const mullion=smoothstep(.28,.51,bay)
+        const wall=smoothstep(.34,1.48,abs(sx))
+        const under=smoothstep(.17,.81,h).oneMinus().mul(wall)
+        const bounced=vec3(.39,.338,.261).mul(upper).mul(mullion.oneMinus()).mul(wall)
+        soft.mulAssign(float(1).sub(upper.mul(mullion.mul(.29).add(under.mul(.55)))))
+        soft.addAssign(bounced)
+      }
+      if(legacy){
+        const window=cos(z.mul(3.8265)).mul(.5).add(.5)
+        const distance=abs(sx)
+        const frame=smoothstep(.96,1.49,distance).mul(window.oneMinus())
+        const beneath=smoothstep(1.63,2.36,h).mul(smoothstep(.67,1.32,distance))
+        const underTable=smoothstep(.816,1.36,distance).mul(smoothstep(.42,.813,h).oneMinus())
+        soft.mulAssign(float(.91).sub(frame.mul(.26)).sub(beneath.mul(.37)).sub(underTable.mul(.61)))
+        soft.addAssign(vec3(.16,.181,.204).mul(window).mul(max(.04,normalWorld.x)))
+      }
+      // Diffuse return from the platform facing the lower car body.
+      const bounce=max(0,normalWorld.x).mul(smoothstep(1.51,1.64,abs(positionWorld.x.add(5.99))))
+        .mul(smoothstep(-.54,.42,positionWorld.y)).mul(smoothstep(1.92,3.43,positionWorld.y).oneMinus())
+      builder.context.iblIrradiance.assign(mix(builder.context.iblIrradiance,soft,cover.mul(.78)).add((field.userData.orbital?vec3(.31,.293,.268):vec3(.52,.493,.462)).mul(bounce)))
+    }
+    super.indirectSpecular(builder)
+    if(this.opts.moving){
+      // Local strip-light highlights inside the car; the station cube alone
+      // reflects a canopy even from within an enclosed vestibule.
+      const view=positionViewDirection.transformDirection(cameraWorldMatrix)
+      const reflected=view.negate().reflect(normalWorld)
+      const sx=positionWorld.x.add(5.99)
+      const upper=field.userData.orbital?smoothstep(2.59,2.63,positionWorld.y):float(0)
+      const ceiling=field.userData.legacy?float(3.17):field.userData.orbital?mix(2.307,4.776,upper):float(2.041)
+      const room=smoothstep(1.534,1.608,abs(sx)).oneMinus().mul(smoothstep(.012,.132,ceiling.sub(positionWorld.y)))
+      const toLamp=ceiling.sub(positionWorld.y).div(max(.05,reflected.y))
+      const strip=abs(abs(sx.add(toLamp.mul(reflected.x))).sub(mix(1.08,.827,upper)))
+      const highlight=smoothstep(.045,roughness.mul(.81).add(.09),strip).oneMinus()
+        .mul(smoothstep(.05,.51,reflected.y)).mul(roughness.oneMinus()).mul(room)
+      const tread=upper.mul(smoothstep(.88,.96,normalWorld.y)).mul(smoothstep(.019,.072,abs(positionWorld.y.sub(2.62))).oneMinus())
+      builder.context.reflectedLight.indirectSpecular.addAssign(vec3(.835,.789,.714).mul(highlight).mul(float(1).sub(tread.mul(.753))))
+    }
+    if(this.leafOpt && backside){
+      builder.context.reflectedLight.indirectDiffuse.addAssign(
+        backside.mul(this.leafOpt.transmission).mul(.46/Math.PI)
+      )
+    }
+  }
+
+  finish(builder:any){
+    super.finish(builder)
+    if(this.opts.weather)return
+    const {reflectedLight,outgoingLight}=builder.context
+    const t=transit.field.x
+    If(t.greaterThanEqual(0),()=>{
+      const atStation=positionWorld
+      const delay=clamp(atStation.z.sub(transit.field.w).mul(.021),-.53,.61)
+      const night=smoothstep(.46,1,t.sub(delay)).mul(smoothstep(collapse,collapse+.46,t.add(delay.mul(.46))).oneMinus())
+      const corona=transit.field.z
+      const surge=exp(abs(t.sub(reveal+.21).sub(delay.mul(.75))).mul(-9))
+        .add(exp(abs(t.sub(collapse).sub(delay.mul(.39))).mul(-7)).mul(.84))
+      const key=reflectedLight.directDiffuse.add(reflectedLight.directSpecular)
+      const bounce=reflectedLight.indirectDiffuse.add(reflectedLight.indirectSpecular)
+      const shade=bounce.mul(vec3(.036,.119,.211)).mul(float(.53).add(corona.mul(.62))).toVar()
+      const phase=sin(t.mul(3.04).add(atStation.z.mul(.23)))
+      shade.addAssign(key.mul(vec3(.26,.088,.028).mul(corona).mul(float(1).add(phase.mul(.071))).add(vec3(.012,.035,.058))))
+      // A few emergency tubes retain power. Cool pools under the lights
+      // contrast with the low amber light raking the platform.
+      const lamp=vec3(sign(atStation.x).mul(2.97),3.2,floor(atStation.z.sub(4).div(12)).mul(12).add(10))
+      const rawOffset=lamp.sub(atStation)
+      const offset=vec3(rawOffset.x,rawOffset.y,sign(rawOffset.z).mul(max(0,abs(rawOffset.z).sub(1.28))))
+      const lambert=max(0,dot(normalize(offset.add(.0001)),normalWorld))
+      shade.addAssign(vec3(.057,.238,.385).mul(lambert).mul(diffuseColor.rgb).mul(corona).div(float(1).add(dot(offset,offset).mul(.15))))
+      const lit=mix(bounce.add(key),shade,night)
+      outgoingLight.assign(lit.add(surge.mul(key.mul(vec3(1.4,.96,.72)).add(diffuseColor.rgb.mul(vec3(.63,.45,.26))))))
+    })
+  }
+}
+
+export class StationNodeMaterial extends MeshStandardNodeMaterial {
+  private source:T.MeshStandardMaterial
+  private opts:StationMaterialOptions
+  private cacheKey:string
+  private refl:StationNodeMaterial|null=null
+  private reflClipped:StationNodeMaterial|null=null
+  private sampledMap:any=null
+  private pavingSlope:any=null
+  private agedRelief:any=null
+
+  constructor(source:T.MeshStandardMaterial, opts:StationMaterialOptions){
+    super()
+    this.source=source
+    this.opts=opts
+    this.cacheKey=[
+      opts.moving,!!opts.weather,opts.organic,!!source.userData.sway,!!source.userData.swim,
+      !!opts.field.userData.orbital,!!opts.field.userData.legacy,opts.aged,opts.finish,opts.packedRoughness,opts.packedAO,opts.hasEmissive,!!source.userData.atlasEmissive,!!source.userData.paintEmissive,!!opts.clipFloor,!!opts.reflection
+    ].join('-')
+    this.color.copy(source.color)
+    this.roughness=source.roughness
+    this.metalness=source.metalness
+    this.map=source.map
+    this.normalMap=source.normalMap
+    this.normalScale.copy(source.normalScale)
+    this.roughnessMap=opts.packedRoughness?null:source.roughnessMap
+    this.aoMap=opts.packedAO?null:source.aoMap
+    this.aoMapIntensity=source.aoMapIntensity
+    this.emissive.copy(source.emissive)
+    this.emissiveMap=source.userData.atlasEmissive?null:source.emissiveMap
+    this.emissiveIntensity=source.emissiveIntensity
+    this.alphaTest=source.alphaTest
+    this.alphaToCoverage=source.alphaToCoverage
+    this.transparent=source.transparent
+    this.opacity=source.opacity
+    this.depthWrite=source.depthWrite
+    this.depthTest=source.depthTest
+    this.side=source.side
+    this.vertexColors=source.vertexColors
+    this.polygonOffset=source.polygonOffset
+    this.polygonOffsetFactor=source.polygonOffsetFactor
+    this.polygonOffsetUnits=source.polygonOffsetUnits
+    this.userData={...source.userData}
+
+    if(opts.packedAO && source.map){
+      this.aoNode=mix(float(1),diffuseColor.a,matRef('aoMapIntensity','float'))
+    }
+    if(!opts.weather && opts.hasEmissive && !source.userData.atlasEmissive){
+      const baseEm=source.userData.paintEmissive
+        ? diffuseColor.rgb.mul(attribute('emissiveGain','float'))
+        : materialEmissive
+      this.emissiveNode=baseEm.mul(eclipseElectricalTSL(positionWorld))
+    }
+    if(opts.weather){
+      const motion=source.userData.swim?undulateTSL():opts.finish==='riverGrass'?currentTSL():source.userData.sway?flutterTSL():null
+      if(motion){
+        this.positionNode=motion
+        this.castShadowPositionNode=motion
+      }
+    }
+    if(['groundcover','crown','riverGrass','pond','windfall'].includes(opts.finish)){
+      // Sample visibility on the sunward side of the sheet without normalBias.
+      const sun=vec3(opts.sunVec.x,opts.sunVec.y,opts.sunVec.z)
+      this.receivedShadowPositionNode=positionWorld.add(sun.mul(.019)).sub(normalWorld.mul(.008))
+    }
+  }
+
+  getReflection(clipFloor:boolean){
+    if(clipFloor) return this.reflClipped??=new StationNodeMaterial(this.source,{...this.opts,clipFloor:true,reflection:true})
+    return this.refl??=new StationNodeMaterial(this.source,{...this.opts,clipFloor:false,reflection:true})
+  }
+
+  customProgramCacheKey(){
+    return super.customProgramCacheKey()+'|'+this.cacheKey
+  }
+
+  setupObserver(builder:any){
+    const observer=super.setupObserver(builder)
+    // Dynamic uniforms (breeze, nose, transit.field) live in renderGroup, so
+    // static meshes only need shared-group refreshes instead of full per-object updates.
+    observer.hasNode=false
+    return observer
+  }
+
+  setupEnvironment(builder:any){
+    if(this.opts.reflection && (this.opts.finish==='groundcover' || this.opts.finish==='crown')) return null
+    return builder.scene?.environment ? new RadianceOnlyEnvironmentNode() : null
+  }
+
+  setupLightingModel(){
+    return new StationLightingModel(this.opts,this.sampledMap)
+  }
+
+  setupDiffuseColor(builder:any){
+    if(this.opts.clipFloor){
+      If(positionWorld.y.lessThan(reflectionFloor),()=>{Discard()})
+    }
+    this.sampledMap=null
+    const prevColor=this.colorNode
+    const reuseMap=!!this.opts.sourceMap && (
+      this.opts.packedAO || this.opts.packedRoughness ||
+      this.opts.finish==='groundcover' || this.opts.finish==='crown' ||
+      !!this.userData.atlasEmissive
+    )
+    if(reuseMap){
+      this.sampledMap=matRef('map','texture').toVar()
+      this.colorNode=vec4(matRef('color','color').mul(this.sampledMap.rgb),this.sampledMap.a)
+      if(!this.opts.weather && this.userData.atlasEmissive){
+        this.emissiveNode=this.sampledMap.rgb.mul(attribute('emissiveGain','float')).mul(eclipseElectricalTSL(positionWorld))
+      }
+    }
+    super.setupDiffuseColor(builder)
+    this.colorNode=prevColor
+  }
+
+  setupVariants(builder:any){
+    const {finish,floor:isFloor,aged,moving,weather,organic,abrasions,aggregate,packedRoughness}=this.opts
+    const roughVar=(finish==='paint'?uv().x:packedRoughness&&this.sampledMap?matRef('roughness','float').mul(this.sampledMap.a):materialRoughness).toVar()
+    const metalVar=(finish==='paint'?uv().y:materialMetalness).toVar()
+    this.pavingSlope=null
+    this.agedRelief=null
+
+    if(finish==='oldFloor'){
+      const world=positionWorld
+      const local=world.x.sub(floor(world.x.div(17.04).add(.5)).mul(17.04))
+      const dz=world.z.sub(floor(world.z.div(12).add(.5)).mul(12))
+      const mark=texture(aggregate,world.xz.mul(.47)).r
+      const pore=texture(aggregate,world.xz.mul(1.83)).g
+      const arc=texture(abrasions,world.xz.mul(.096)).r
+      const patches=texture(aggregate,world.xz.mul(vec2(.091,.19))).g
+      const foot=smoothstep(.19,1.27,dz.mul(dz).add(local.mul(local))).oneMinus()
+      const dust=smoothstep(3.24,4.32,abs(local))
+      const joint=abs(fract(world.xz.div(vec2(1.83,2.47))).sub(.5))
+      const wear=smoothstep(.48,.5,max(joint.x,joint.y)).mul(.25)
+      diffuseColor.rgb.mulAssign(float(1).sub(wear).mul(float(.64).add(patches.mul(2.6))))
+      const value=clamp(float(.326).add(patches.mul(1.26)).add(pore.mul(1.59)).add(mark.mul(.916)),.29,1.12)
+      diffuseColor.rgb.mulAssign(value.mul(arc).mul(float(1).sub(foot.mul(.51)).sub(dust.mul(.26))))
+      roughVar.assign(clamp(roughVar.add(.066).sub(patches.mul(.43)),.49,.94))
+    }
+    if(finish==='pier'){
+      // The recess under the soffit, wash marks near the plinth and the
+      // reflected strip of sky each have a different spatial scale.
+      const y=positionWorld.y
+      const lip=smoothstep(4.56,6.59,y)
+      const foot=smoothstep(-.11,.64,y).oneMinus()
+      const band=smoothstep(.04,1.18,y).oneMinus()
+      const a=uv().x.add(positionWorld.z.mul(.0167))
+      const streak=texture(aggregate,vec2(a.mul(1.71),y.mul(.097))).r
+      const mottling=texture(aggregate,vec2(a.mul(.29),y.mul(.25))).r
+      const stain=clamp(streak.sub(.06).mul(3.1),0,1).mul(foot.add(lip.mul(.43)).add(.085))
+      const shade=float(.906).sub(lip.mul(.363)).sub(foot.mul(.194)).sub(stain.mul(.102))
+      diffuseColor.rgb.mulAssign(vec3(1,.991,.973).mul(shade.add(mottling.sub(.1).mul(.21))))
+      diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.986,.978,.952),band))
+      roughVar.assign(clamp(roughVar.add(stain.mul(.22)).add(foot.mul(.1)),.48,.94))
+    }else if(isFloor){
+      const st=positionWorld.xz
+      const tiles=st.div(finish==='edge'?vec2(.32,.45):finish==='machineDeck'?vec2(1,1.5):vec2(.8,.8))
+      const square=floor(tiles)
+      const g=fract(tiles).sub(.5)
+      const dist=float(.5).sub(abs(g))
+      const width=min(fwidth(tiles),vec2(.28))
+      const t=fract(fract(dot(square,vec2(.06711,.5306))).mul(52.982))
+      const grout=smoothstep(vec2(.003,.001).sub(width.mul(.5)),vec2(.009,.005).add(width.mul(.5)),dist).oneMinus()
+      const bevel=smoothstep(vec2(.002),vec2(.019,.012).add(width.mul(.45)),dist).oneMinus()
+        .mul(smoothstep(vec2(.024),vec2(.097),width).oneMinus())
+      const groove=max(grout.x,grout.y)
+      const scuffs=texture(abrasions,st.mul(.126)).r
+      const pits=texture(aggregate,st.mul(.525)).g
+      const dirt=texture(aggregate,st.mul(.089)).g
+      const edgeDirt=smoothstep(0,.43,abs(abs(st.x).sub(3))).oneMinus()
+      const grain=float(.97).add(clamp(pits.sub(.108).mul(1.12),-.13,.21))
+      const abrasion=clamp(scuffs.mul(1.05).sub(.05),.28,1)
+      diffuseColor.rgb.mulAssign(vec3(.96,.99,1).mul(float(.875).add(t.mul(.2))).mul(grain).mul(abrasion))
+      diffuseColor.rgb.mulAssign(mix(.965,1.125,smoothstep(.06,.29,dirt)))
+      diffuseColor.rgb.mulAssign(float(1).sub(edgeDirt.mul(.22)))
+      diffuseColor.rgb.mulAssign(float(1).sub(groove.mul(.71)))
+      roughVar.assign(clamp(
+        roughVar.sub(.105).add(t.mul(.072)).add(groove.mul(.35)).add(abs(pits.sub(.09)).mul(.34)).add(scuffs.oneMinus().mul(.36)),
+        .32,.94
+      ))
+      if(finish==='machineDeck'){
+        // Worn fasteners, grit packed into joints and burnished wheel paths.
+        const corner=abs(dist.mul(vec2(1,1.5)).sub(.061))
+        const r=dot(corner,corner)
+        const detail=smoothstep(.006,.028,max(width.x,width.y)).oneMinus()
+        const recess=smoothstep(.00036,.00066,r).oneMinus().mul(detail)
+        const bolt=smoothstep(.0001,.00023,r).oneMinus().mul(detail)
+        const tracks=abs(abs(st.x).sub(2.22))
+        const buff=smoothstep(.035,.146,abs(tracks.sub(.29))).oneMinus()
+        const grit=texture(aggregate,st.mul(.156)).g
+        const streak=texture(aggregate,st.mul(vec2(1.86,.037))).g
+        const edgeWear=smoothstep(.012,.057,min(dist.x,dist.y)).oneMinus()
+        diffuseColor.rgb.mulAssign(clamp(float(.86).add(grit.mul(1.72)).add(streak.mul(.42)).add(buff.mul(.22)).sub(edgeWear.mul(.29)).sub(recess.mul(.74)).add(bolt.mul(.76)),.18,1.78))
+        roughVar.assign(clamp(roughVar.sub(buff.mul(.14)).add(edgeWear.mul(.11)).sub(bolt.mul(.23)),.24,.86))
+        metalVar.assign(float(.27).add(bolt.mul(.46)))
+      }
+      this.pavingSlope=vec3(sign(g.x).mul(bevel.x),0,sign(g.y).mul(bevel.y)).toVar()
+    }else if(aged){
+      const clean=diffuseColor.rgb.add(0).toVar()
+      const cleanRough=roughVar.add(0).toVar()
+      const cleanMetal=metalVar.add(0).toVar()
+      const absN=abs(normalWorldGeometry)
+      const orbital=this.opts.field.userData.orbital
+      const pt=orbital&&!moving?positionLocal:positionWorld
+      const az=moving?positionWorld.z.sub(nose):pt.z
+      const sideUV=select(absN.x.greaterThan(.7),vec2(az,pt.y),vec2(pt.x,pt.y))
+      const uvPaint=select(absN.y.greaterThan(.62),vec2(pt.x,az),sideUV).toVar()
+      const fine=texture(aggregate,uvPaint.mul(.78)).g
+      const stains=texture(aggregate,uvPaint.mul(vec2(.21,.094))).g
+      const cracks=texture(abrasions,uvPaint.mul(.4)).r
+      const baseGrime=smoothstep(.018,.51,abs(positionWorld.y)).oneMinus()
+      const patina=clamp(float(.86).add(min(.31,fine).mul(.84)).add(stains.sub(.11).mul(.66)),.54,1.23)
+      const pitting=smoothstep(.19,.475,fine.mul(1.29).add(stains.mul(.41)))
+      const runOff=texture(aggregate,uvPaint.mul(vec2(1.39,.064))).g
+      const drip=smoothstep(.129,.342,runOff).mul(smoothstep(.11,.23,stains))
+      diffuseColor.rgb.mulAssign(float(1).sub(drip.mul(.19)))
+      roughVar.addAssign(drip.mul(.21))
+      if(orbital){
+        const scale=texture(surface('metal032'),uvPaint.mul(.68)).toVar()
+        const dirt=texture(surface('concrete_floor_worn_001'),uvPaint.mul(vec2(.57,.29))).toVar()
+        const oxide=texture(surface('rusty_metal_04'),uvPaint.mul(.46)).toVar()
+        const wear=clamp(dirt.g.mul(2.8).add(scale.g.mul(1.52)),.24,1.35)
+        const leak=smoothstep(.04,.24,runOff).mul(smoothstep(.06,.2,stains))
+        diffuseColor.rgb.mulAssign(mix(vec3(.61,.55,.48),vec3(1.24,1.22,1.19),wear.mul(.8)))
+        diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.53,.42,.34),leak))
+        diffuseColor.rgb.assign(mix(diffuseColor.rgb,oxide.rgb,clamp(cracks.oneMinus().mul(.41).add(leak.mul(.112)).add(baseGrime.mul(.15)),0,.72)))
+        roughVar.assign(clamp(roughVar.mul(.77).add(scale.a.mul(.23)).add(leak.mul(.15)),.18,.89))
+        metalVar.mulAssign(float(.75).sub(leak.mul(.34)))
+        this.agedRelief=scale.g.mul(.0019).add(dirt.g.mul(.0012))
+      }
+      diffuseColor.rgb.mulAssign(patina.mul(float(.74).add(cracks.mul(.26))))
+      diffuseColor.rgb.mulAssign(float(1).sub(baseGrime.mul(float(.14).add(stains.mul(.46)))))
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.106,.056,.027),pitting.mul(.26).mul(float(1).sub(metalVar.mul(.6)))))
+      roughVar.assign(clamp(roughVar.add(pitting.mul(.25)).add(cracks.oneMinus().mul(.22)),.08,.98))
+      if(moving){
+        const cabin=smoothstep(1.44,1.57,abs(positionWorld.x.add(5.99))).oneMinus()
+          .mul(smoothstep(-.09,.04,positionWorld.y)).mul(smoothstep(2.12,2.22,positionWorld.y).oneMinus())
+        diffuseColor.rgb.assign(mix(diffuseColor.rgb,clean.mul(fine.mul(.23).add(.944)),cabin))
+        roughVar.assign(mix(roughVar,cleanRough.add(stains.mul(.09)),cabin))
+        metalVar.assign(mix(metalVar,cleanMetal,cabin))
+      }
+    }
+    if(this.opts.field.userData.orbital){
+      const neutral=dot(diffuseColor.rgb,vec3(.213,.715,.072))
+      const safety=smoothstep(.17,.49,diffuseColor.r.sub(diffuseColor.b))
+      diffuseColor.rgb.assign(mix(vec3(neutral),diffuseColor.rgb,safety.mul(.21).add(.18)))
+    }
+    if(moving){
+      // Soft occlusion at the seat bases, rack undersides and floor returns.
+      const sx=positionWorld.x.add(5.99)
+      const legacy=this.opts.field.userData.legacy
+      const y=legacy?positionWorld.y.sub(.817):positionWorld.y
+      const foot=smoothstep(.16,.39,abs(sx.sub(.23))).mul(smoothstep(.01,.65,y).oneMinus())
+      const rack=smoothstep(.86,1.4,abs(sx)).mul(smoothstep(.03,.4,abs(y.sub(legacy||this.opts.field.userData.orbital?1.97:1.704))).oneMinus())
+      diffuseColor.rgb.mulAssign(float(1).sub(foot.mul(.51)).sub(rack.mul(.36)))
+      if(legacy){
+        const z=positionWorld.z.sub(nose).add(32.75)
+        const segment=z.sub(floor(z.div(25.5).add(.5)).mul(25.5))
+        const pitch=abs(segment.sub(floor(segment.div(1.642).add(.5)).mul(1.642)))
+        const seam=smoothstep(.51,.784,pitch).mul(smoothstep(.291,.84,abs(sx)))
+        const low=smoothstep(.52,.93,y).oneMinus()
+        const interior=smoothstep(1.38,1.51,abs(sx)).oneMinus().mul(smoothstep(10.18,10.82,abs(segment)).oneMinus())
+        const contact=seam.mul(.45).mul(low).mul(interior)
+        const d=texture(aggregate,vec2(positionWorld.y.mul(.44),segment.mul(.49))).g
+        const dirt=texture(aggregate,vec2(positionWorld.y.mul(.053),segment.mul(2.1))).g
+        const rub=smoothstep(.021,.177,d).mul(.165).add(dirt.mul(.565)).add(.842)
+        diffuseColor.rgb.mulAssign(contact.oneMinus().mul(rub).mul(float(1).sub(smoothstep(-.19,.42,y).oneMinus().mul(.31))))
+        roughVar.assign(clamp(roughVar.add(dirt.mul(.38)),.14,.963))
+      }
+    }
+
+    if(finish==='pond' && weather){
+      const leaf=texture(weather.erosion,positionWorld.xz.mul(4.47)).rb
+      const speck=smoothstep(.64,.88,leaf.x.add(leaf.y.mul(.09)))
+      diffuseColor.rgb.mulAssign(vec3(float(.69).add(leaf.x.mul(.48)).add(leaf.y.mul(.12))).add(vec3(.37,-.45,-.26).mul(speck)))
+      roughVar.assign(float(.37).add(leaf.x.mul(.26)))
+    }
+
+    if(weather && !organic){
+      this.agedRelief=agedSurfaceTSL(
+        positionWorld,diffuseColor.rgb,roughVar,metalVar,
+        weather,aggregate,isFloor,finish==='enamel'
+      ).toVar()
+    }
+
+    this.roughnessNode=roughVar
+    this.metalnessNode=metalVar
+    super.setupVariants(builder)
+  }
+
+  setupNormal(){
+    let n:any=super.setupNormal()
+    if(this.pavingSlope){
+      const viewRot:any=mat3(cameraViewMatrix)
+      n=normalize(n.add(viewRot.mul(this.pavingSlope).mul(.184)))
+    }
+    if(this.agedRelief && !this.opts.reflection){
+      n=applyReliefNormalTSL(n,this.agedRelief)
+    }
+    return n
+  }
+}
+
+export function lightMaterials(model:T.Group, field:T.Data3DTexture,moving=false,weather?:AgeMaps) {
+  const abrasions=scuffMap()
+  const aggregate=surface('asphalt_02')
+  const sunVec=weather?summerSun:sunDir
+  const converted=new Map<T.MeshStandardMaterial,StationNodeMaterial>()
+  model.traverse(o=>{
+    if(!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial))return
+    const m=o.material
+    let nodeMat=converted.get(m)
+    if(!nodeMat){
+      const finish=(m.userData.finish as string)||''
+      const floor=finish==='floor'||finish==='edge'||finish==='machineDeck'
+      const organic=!!m.userData.organic||(!!m.alphaTest&&m.side===T.DoubleSide)
+      const hasEmissive=!!(m.emissiveIntensity && m.emissive.getHex())
+      const aged=!weather && !m.map && !m.transparent && !hasEmissive
+      const packedRoughness=!!m.map && m.roughnessMap===m.map
+      const packedAO=!!m.map && m.aoMap===m.map
+      nodeMat=new StationNodeMaterial(m,{
+        field,abrasions,aggregate,sunVec,moving,weather,finish,organic,aged,floor,
+        packedRoughness,packedAO,baseRoughness:m.roughness,baseAOIntensity:m.aoMapIntensity,
+        sourceMap:m.map,hasEmissive
+      })
+      converted.set(m,nodeMat)
+    }
+    o.material=nodeMat
+  })
+}

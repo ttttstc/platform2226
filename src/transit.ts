@@ -1,0 +1,97 @@
+import { MathUtils, Vector4 } from 'three'
+import { renderGroup, uniform } from 'three/tsl'
+import { trainSpeed } from './daylight'
+
+export const reveal=2.05, collapse=12.25, duration=14.65
+export const stopZ=94.9
+export const doorOffsets=[8.75,-8.55]
+export const coachCenters=Array.from({length:5},(_,i)=>stopZ-17.25-20*(i+2))
+export const doorPositions=coachCenters.flatMap(z=>doorOffsets.map(t=>z+t))
+export const doorHalf=.42
+const {smoothstep}=MathUtils
+const hold=14,close=36,exit=38,period=68
+// Position and opening are functions of one clock, including the bridge.
+export function schedule(t:number){
+  const brake=9
+  const before=Math.max(0,hold-t),after=Math.max(0,t-exit)
+  const dt=Math.max(before,after)
+  const distance=trainSpeed*(dt>brake?dt-brake/2:dt*dt/(2*brake))
+  return {z:stopZ+(before?-distance:distance),speed:trainSpeed*Math.min(1,dt/brake),
+    open:smoothstep(t,hold+.45,hold+1.95)*(1-smoothstep(t,close,close+1.5))}
+}
+export const years=[2026,2126,2226,2006]
+export const oldCenters=Array.from({length:6},(_,i)=>stopZ-32.75-25.5*i)
+export const oldDoors=oldCenters.flatMap(z=>[z-11.407,z+11.407]).filter(z=>Math.abs(z)<53.1)
+export const transit={
+  ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:true,
+  get next(){return (this.mode+1)%years.length},
+  get destination(){return this.pending<0?this.mode:this.pending},
+  level:0,mode:0,times:years.map(()=>0),running:true,railSeconds:0,seconds:-1,impactZ:0,
+  future:false,manual:false,occupied:false,age:uniform(0),blend:uniform(0),
+  field:uniform(new Vector4(-1,0,0,0)).setGroup(renderGroup),
+  velocity:uniform(trainSpeed),position:0,open:0,clock:0,
+  select(index:number,manual=true){
+    if(this.occupied)return
+    this.pending=this.ready(index)?-1:index
+    this.pendingManual=manual
+    if(this.pending>=0)return
+    this.level=0
+    this.mode=index
+    this.manual=manual
+    this.future=index===2
+    this.age.value=this.future?1:0
+    this.seconds=-1
+    this.field.value.set(-1,0,0,0)
+    this.blend.value=0
+    this.railSeconds=this.times[index]
+    this.clock=this.railSeconds%period
+    this.sync()
+  },
+  travel(){this.select((this.destination+1)%years.length)},
+  restart(){
+    this.occupied=false
+    this.times.fill(0)
+    this.select(this.mode===3?3:0,false)
+  },
+  sync(){
+    const train=schedule(this.clock)
+    this.open=this.future?0:train.open
+    this.position=this.future?-180:train.z
+    this.velocity.value=this.future?0:train.speed
+  },
+  advance(dt:number,z:number){
+    if(this.occupied)this.pending=-1
+    if(this.pending>=0&&this.ready(this.pending))this.select(this.pending,this.pendingManual)
+    this.times[this.mode]+=dt
+    this.railSeconds=this.times[this.mode]
+    if(this.future)return
+    if(this.occupied){
+      this.clock=Math.min(this.clock+dt,close-4)
+    }else{
+      this.clock=this.seconds>=0?Math.min(period-.001,this.clock+dt):(this.clock+dt)%period
+    }
+    this.sync()
+    if(this.manual||this.occupied||this.pending>=0||!this.ready(this.next))return
+    if(this.seconds<0&&this.clock>=54){
+      this.impactZ=z
+      this.seconds=0
+    }
+    if(this.seconds<0)return
+    this.seconds+=dt
+    const t=this.seconds
+    const night=smoothstep(t,.47,1.3)*(1-smoothstep(t,collapse-.08,collapse+.74))
+    const size=smoothstep(t,reveal,reveal+.9)*(1-smoothstep(t,10.94,collapse))
+    this.field.value.set(t,night,size,this.impactZ)
+    this.blend.value=smoothstep(t,collapse-1.7,duration)
+    if(this.mode===1)this.age.value=this.blend.value
+    if(t>=duration){
+      const next=this.next
+      this.times[next]=0
+      this.select(next,false)
+    }
+  }
+}
+export function tremor(t:number,hit:number){
+  const u=t-hit
+  return u>=0?Math.exp(-4.1*u)*Math.sin(22*u):0
+}

@@ -8,7 +8,7 @@ import { ageMaps, breeze } from './patina'
 import { stationUI, StartupError } from './ui'
 import { illuminate } from './illumination'
 import { nose,trainSpeed } from './daylight'
-import { checkTextureSupport, readTexture } from './ktx'
+import { checkTextureSupport, readTexture, refineTextures } from './ktx'
 import { coatings,loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
 import { compressCanvases, prewarmCompression, releaseCompression, releaseUploadedCpuMemory } from './compress'
 import { perfMonitor } from './perf'
@@ -23,11 +23,12 @@ import { riverGrass } from './rivergrass'
 import { shoals } from './fish'
 import { transit,years } from './transit'
 
-import { yieldPage } from './startup'
+import { prefetchStation, yieldPage } from './startup'
 
 const params=new URLSearchParams(location.search)
-const first=Math.max(0,years.indexOf(Number(params.get('year'))))
-transit.select(first,params.has('year'))
+const requestedYear=years.indexOf(Number(params.get('year')))
+const first=requestedYear<0?3:requestedYear
+transit.select(first,false)
 const showPerf=params.get('perf')==='1'
 const ui=stationUI(first===2)
 
@@ -51,7 +52,7 @@ async function boot() {
   const textures=new Map<string,Promise<T.Texture>>()
   let loaded=0,initial=true
   function texture(name:string){
-    if(!textures.has(name))textures.set(name,readTexture(name,adapterReady).then(map=>{
+    if(!textures.has(name))textures.set(name,readTexture(name,adapterReady,true).then(map=>{
       if(initial)ui.progress(2+Math.min(32,++loaded*1.4))
       return map
     }))
@@ -73,6 +74,7 @@ async function boot() {
   const filter=new PMREMGenerator(renderer)
   const stage=()=>initial?yieldPage():new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
   const progress=(value:number)=>{if(initial)ui.progress(value)}
+  const queue=years.map((_,i)=>(first+i+1)%years.length).filter(i=>i!==first)
   async function construct(era:number){
     const future=era===2,orbital=era===1
     const [sky,probes,weather]=await Promise.all([
@@ -81,6 +83,8 @@ async function boot() {
       loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?['enamel','upholstery']:['porcelain','upholstery','veneer','granite']),adapterReady
     ])
     if(initial){
+      // First-year transfers have completed. Overlap the other kits with shader compilation.
+      queue.forEach(prefetchStation)
       maxTexDim=(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096
       configureWebGPU(isMobile?Math.min(4096,maxTexDim):maxTexDim)
     }
@@ -162,16 +166,15 @@ async function boot() {
   walk.update(0,0)
   await prepare(current)
   initial=false
-  const queue=years.map((_,i)=>(first+i+1)%years.length).filter(i=>i!==first)
   let warming=false
   async function warm(){
     if(warming||lost||!queue.length)return
     const requested=queue.indexOf(transit.pending>=0?transit.pending:transit.next)
-    if(requested<0)return
-    const [era]=queue.splice(requested,1)
+    const [era]=queue.splice(Math.max(0,requested),1)
     warming=true
     try{
       await prepare(await construct(era))
+      void refineTextures(renderer)
       if(!queue.length){
         filter.dispose()
         await releaseCompression()
@@ -214,22 +217,21 @@ async function boot() {
       camera.updateProjectionMatrix()
     }
     const speed=walk.update(dt,elapsed)
+    film.pose?.(walk.player,walk.steps.cycle,walk.steps.weight,walk.crouch)
     nose.value=transit.position
     world.traffic?.(transit.railSeconds,camera.position)
     perf.setFuture(transit.age.value>=.5)
     perf.begin(now)
     film.draw(elapsed,speed,world,next)
     perf.end(now)
-    // Leave the arrival and door motion clear of world compilation. Prefer
-    // a stationary moment during the dwell, with time left before the cut.
-    const dwell=transit.clock>=17&&!transit.occupied&&(speed<.1||transit.clock>=30)
-    const prefetch=dwell&&!transit.future&&!transit.manual&&!next&&!transit.failed.has(transit.next)
-    if(queue.length&&!warming&&(transit.pending>=0?!transit.failed.has(transit.pending):prefetch))void warm()
+    // Compile one world at a time, prioritising a requested destination.
+    if(queue.length&&!warming&&transit.seconds<0&&elapsed>.5)void warm()
     requestAnimationFrame(frame)
   }
   frame(prev)
   ui.progress(100)
   ui.ready()
+  void refineTextures(renderer)
 }
 boot().catch(error=>{
   void releaseCompression()

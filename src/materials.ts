@@ -17,10 +17,11 @@ import { transit, reveal, collapse } from './transit'
 import { avatarVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
 
+import { probesByEra, stationBytes } from './startup'
+
 export async function loadProbes(future=false,orbital=false,legacy=false) {
-  const response=await fetch(import.meta.env.BASE_URL+(legacy?'legacy.bin':future?'afterlight.bin':orbital?'orbital.bin':'daylight.bin'))
-  const data=new Uint16Array(await response.arrayBuffer())
-  if(!response.ok||data.length!==cells.x*cells.y*cells.z*24) throw Error('間接光マップを読み込めません')
+  const data=new Uint16Array(await stationBytes(probesByEra[legacy?3:future?2:orbital?1:0]+'.bin'))
+  if(data.length!==cells.x*cells.y*cells.z*24) throw Error('間接光マップを読み込めません')
   const light=new T.Data3DTexture(data,cells.x*6,cells.y,cells.z)
   light.format=T.RGBAFormat
   light.type=T.HalfFloatType
@@ -150,6 +151,7 @@ class StationLightingModel extends PhysicalLightingModel {
     const avatarLight=avatarVisibility(positionWorld)
     reflectedLight.directDiffuse.mulAssign(avatarLight)
     reflectedLight.directSpecular.mulAssign(avatarLight)
+    if(this.opts.finish==='matteSign'||this.opts.finish==='cloth')reflectedLight.directSpecular.mulAssign(this.opts.finish==='cloth'?.08:0)
     if(this.opts.moving){
       // The car is excluded from the baked station shadow; test its own roof.
       const sun=this.opts.sunVec
@@ -320,8 +322,16 @@ class StationLightingModel extends PhysicalLightingModel {
         .mul(smoothstep(-.54,.42,positionWorld.y)).mul(smoothstep(1.92,3.43,positionWorld.y).oneMinus())
       builder.context.iblIrradiance.assign(mix(builder.context.iblIrradiance,soft,cover.mul(.78)).add((field.userData.orbital?vec3(.31,.293,.268):vec3(.52,.493,.462)).mul(bounce)))
     }
+    // The canopy blocks most of the key. Retain the walking silhouette in the
+    // softer directional skylight on horizontal paving, including covered bays.
+    if(this.opts.floor||this.opts.finish==='oldFloor'){
+      const visibility=avatarVisibility(positionWorld)
+      builder.context.iblIrradiance.mulAssign(mix(float(.68),float(1),visibility))
+    }
     super.indirectSpecular(builder)
-    if(this.opts.moving){
+    if(this.opts.finish==='matteSign'||this.opts.finish==='cloth'){
+      builder.context.reflectedLight.indirectSpecular.mulAssign(this.opts.finish==='cloth'?.08:0)
+    }else if(this.opts.moving){
       // Local strip-light highlights inside the car; the station cube alone
       // reflects a canopy even from within an enclosed vestibule.
       const view=positionViewDirection.transformDirection(cameraWorldMatrix)
@@ -495,6 +505,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.pavingSlope=null
     this.agedRelief=null
 
+    if(finish==='cloth')roughVar.assign(clamp(roughVar.mul(.18).add(.81),.86,1))
     if(finish==='oldFloor'){
       const world=positionWorld
       const local=world.x.sub(floor(world.x.div(17.04).add(.5)).mul(17.04))

@@ -84,6 +84,32 @@ try{
     stride(a,.06,0,60)
     if(transit.occupied||transit.level>.001)failures.push(['old exit',d,{...a}])
   }
+  transit.occupied=false
+  transit.restart()
+  const tick=n=>{for(let i=0;i<n;i++)transit.advance(.05,14)}
+  tick(1420)
+  if(transit.mode!==3||transit.seconds>=0)failures.push('idle crossing')
+  for(const year of [0,1,2]){
+    transit.distance=33
+    transit.occupied=true
+    const clock=transit.clock
+    tick(1800);transit.travel();transit.select(year)
+    if(transit.clock!==clock||transit.mode===year||transit.pending>=0)failures.push('onboard crossing')
+    transit.occupied=false
+    tick(990)
+    if(transit.seconds<=0||transit.mode===year)failures.push('missing approach')
+    tick(300)
+    if(transit.mode!==year||transit.distance!==0)failures.push('missed crossing')
+  }
+  transit.select(0)
+  transit.clock=20;transit.sync();transit.travel();tick(18)
+  transit.occupied=true;tick(1)
+  if(transit.blend.value!==0||transit.seconds!==-1||transit.mode!==0)failures.push('blended cabin')
+  transit.occupied=false;transit.select(2)
+  transit.travel();tick(48)
+  if(transit.blend.value<.4||transit.blend.value>.6)failures.push('manual cut')
+  tick(52)
+  if(transit.mode!==3)failures.push('manual destination')
   return failures
  })
  if(errors.length)throw Error(JSON.stringify(errors))

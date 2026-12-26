@@ -52,10 +52,11 @@ with sync_playwright() as w:
   go(152,'KeyW') if 'through' in sys.argv else go(53,'KeyS')
   go(10);go(19,'ArrowLeft');go(10)
   go(65,'KeyS');go(10);shot('exit'+str(era))
-  go(150);shot('depart'+str(era))
+  go(455);shot('depart'+str(era))
  def switch(key,year):
   t=time.time()
   p.keyboard.press(key)
+  if key=='t':go(110)
   p.wait_for_function('document.title.includes("'+str(year)+'")',timeout=48000)
   print('switch',year,round(time.time()-t,2),flush=True)
  def check(tag,year,status):
@@ -72,7 +73,7 @@ with sync_playwright() as w:
   check('oldAisle',2006,'车内停留中')
   go(62,'KeyW');go(10);go(19,'ArrowLeft');go(10);go(67,'KeyS');go(8)
   check('oldExit',2006,'车门已开')
-  p.keyboard.press('r');go(1395)
+  p.keyboard.press('r');go(420,'KeyW');go(975)
   shot('afterOld')
   assert '2026' in p.title()
   # The crossing turned the player's head. Re-establish the boarding heading.
@@ -90,10 +91,13 @@ with sync_playwright() as w:
   check('lowerExit',2126,'车门已开')
   switch('3',2226);switch('t',2006);switch('1',2026)
  if 'both' in sys.argv:
-  move(1);move(2)
+  switch('1',2026);move(1);move(2)
  if 'story' in sys.argv:
-  p.keyboard.press('r');go(1135);shot('eclipse');go(185);shot('transition');go(84);shot('storytech');go(1296);shot('secondcross');go(84);shot('storyruin')
+  switch('1',2026)
+  p.keyboard.press('r');go(420,'KeyW');go(680);shot('eclipse');go(102);shot('transition');go(67);shot('storytech')
+  # Undo the eclipse look-up before following the clear lane back past the lift bays.
+  go(5,'ArrowLeft');go(9);go(420,'KeyS');go(768);shot('secondcross');go(67);shot('storyruin')
  elif 'both' not in sys.argv and 'four' not in sys.argv:
-  move(1)
+  switch('1',2026);move(1)
  b.close()
  assert not errors

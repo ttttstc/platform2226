@@ -67,7 +67,7 @@ export const breeze=uniform(0).setGroup(renderGroup)
 // These seeded fields never change. Rebuild with node scripts/fields.mjs.
 // Keep the original generators for browsers without gzip streams.
 async function fixedFields():Promise<[T.DataTexture,T.DataTexture,T.DataTexture]>{
-  if(!globalThis.DecompressionStream)return Promise.all([decayMap(),bankTexture(),waveTexture()])
+  if(import.meta.env.PROD||!globalThis.DecompressionStream)return Promise.all([decayMap(),bankTexture(),waveTexture()])
   const res=await fetch(import.meta.env.BASE_URL+'fields.bin')
   if(!res.ok||!res.body)return Promise.all([decayMap(),bankTexture(),waveTexture()])
   const raw=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()

@@ -41,7 +41,7 @@ export function avatarVisibility(point:any){
   return visibility
 }
 
-export function avatarShadowPass(renderer:WebGPURenderer,avatar:ReturnType<typeof createAvatar>,
+export function avatarShadowPass(renderer:WebGPURenderer,avatar:ReturnType<typeof createAvatar>|ReturnType<typeof walkingShadow>,
                                  stationDepth:any,worldToSun:any){
   if(!map)return
   const {target,worldToAvatar}=map
@@ -98,6 +98,51 @@ export function avatarShadowPass(renderer:WebGPURenderer,avatar:ReturnType<typeo
     }finally{
       renderer.setRenderObjectFunction(previous)
       player.visible=visible
+    }
+  }
+}
+
+// A depth-only articulated walker. No avatar download, camera or tracking permissions.
+export function walkingShadow(){
+  const root=new T.Group(),key=new T.DirectionalLight()
+  const mesh=new T.MeshBasicMaterial()
+  const joint=(parent:T.Object3D,x:number,y:number,z:number)=>{
+    const node=new T.Group()
+    parent.add(node);node.position.set(x,y,z)
+    return node
+  }
+  const oval=(parent:T.Object3D,x:number,y:number,z:number,w:number,h:number,d:number)=>{
+    const o=new T.Mesh(shape,mesh)
+    o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o)
+  }
+  const shape=new T.SphereGeometry(1,12,8)
+  const hips=joint(root,0,.91,0),body=joint(hips,0,0,0)
+  oval(body,0,.23,0,.202,.364,.133)
+  oval(body,0,.459,0,.243,.119,.128)
+  oval(body,0,.582,.01,.073,.111,.078)
+  oval(body,0,.72,.035,.103,.134,.112)
+  const limbs=[-1,1].map(side=>{
+    const thigh=joint(hips,.093*side,0,0),shin=joint(thigh,0,-.426,0)
+    oval(thigh,0,-.19,0,.1,.281,.109)
+    oval(shin,0,-.198,0,.072,.246,.08)
+    oval(shin,0,-.42,.061,.067,.066,.15)
+    const arm=joint(body,side*.207,.456,0),forearm=joint(arm,0,-.29,0)
+    oval(arm,0,-.125,0,.074,.209,.077)
+    oval(forearm,0,-.163,0,.057,.203,.061)
+    return {side,arm,forearm,thigh,shin}
+  })
+  return {root,key,softenOcclusion:()=>float(0),
+    pose(player:T.Object3D,cycle:number,weight:number,crouch:number){
+      root.position.copy(player.position);root.rotation.copy(player.rotation)
+      hips.position.y=.91-.32*crouch+.024*weight*Math.sin(2*cycle)
+      body.rotation.x=.09+.38*crouch
+      for(const {side,arm,forearm,thigh,shin} of limbs){
+        const step=side*Math.sin(cycle)*weight
+        thigh.rotation.x=-.44*step-.85*crouch
+        shin.rotation.x=1.67*crouch+.67*weight*Math.max(0,side*Math.cos(cycle))
+        arm.rotation.x=.38*step
+        forearm.rotation.x=-.21-.3*weight
+      }
     }
   }
 }

@@ -67,12 +67,13 @@ export function stationUI(startInFuture:boolean){
     shown=transit.mode
     mobileCross.hidden=false
     year.textContent=String(years[shown])
-    if(shown===3){document.querySelector('.badge b')!.textContent='05';document.querySelector('.sign small')!.textContent='普快'}
+    document.querySelector('.badge b')!.textContent=shown===3?'05':'12'
+    document.querySelector('.sign small')!.textContent=shown===3?'普快':'南 3'
     era.textContent=['杭州东站','轨道基地','无人之夏','旧站台'][shown]
     const dest='切换到 '+years[transit.next]
     next.textContent=dest
     mobileCross.textContent=dest
-    document.title='杭州东站 · '+year.textContent
+    document.title='站台 · '+year.textContent
   }
 
   function localize(){

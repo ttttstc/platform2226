@@ -640,7 +640,8 @@ export async function decodeBCToGpuTexture(
   device: any,
   kind: 'bc5' | 'bc7' | 'bc6h',
   levels: { data: Uint8Array, width: number, height: number }[],
-  skipMip0: boolean
+  skipMip0: boolean,
+  output?: any
 ): Promise<{ gpuTexture: any, width: number, height: number, format: string, mipLevelCount: number }> {
   const pipe = await getPipeline(device, kind)
   const layout = pipe.getBindGroupLayout(0)
@@ -691,7 +692,7 @@ export async function decodeBCToGpuTexture(
   // Use rgba8unorm storage format; for BC7 sRGB, request viewFormats ['rgba8unorm-srgb']
   // or return rgba8unorm for ASTC re-encoding / sRGB sampling.
   const srgb = kind === 'bc7'
-  const decodedTex = device.createTexture({
+  const decodedTex = (!srgb && output) || device.createTexture({
     label: `${kind}-decoded-${width}x${height}`,
     size: [width, height, 1],
     mipLevelCount: used.length,
@@ -732,7 +733,7 @@ export async function decodeBCToGpuTexture(
   if (srgb) {
     // Copy decoded sRGB bytes into a native rgba8unorm-srgb texture so hardware
     // sRGB-to-linear decode runs automatically when sampled by Three.js.
-    const srgbTex = device.createTexture({
+    const srgbTex = output || device.createTexture({
       label: `bc7-srgb-${width}x${height}`,
       size: [width, height, 1],
       mipLevelCount: used.length,

@@ -127,6 +127,11 @@
       #stick{width:96px;height:96px}
       #stickKnob{width:38px;height:38px}
     }
+    #journey{position:fixed;right:max(28px,calc(12px + env(safe-area-inset-right)));bottom:max(28px,calc(12px + env(safe-area-inset-bottom)));display:flex;align-items:center;gap:10px;color:#fff9eb;font-size:12px;letter-spacing:.06em;font-variant-numeric:tabular-nums;filter:drop-shadow(0 1px 3px #000a);pointer-events:none;opacity:0;transition:opacity .6s}
+    .ready #journey.show{opacity:.82}
+    #journey .track{width:84px;height:2px;background:#ffffff3d;border-radius:1px;overflow:hidden}
+    #journey .track:after{content:'';display:block;height:100%;background:#ffce91;transform-origin:left;transform:scaleX(var(--walked,0));transition:transform .35s}
+    .mobile #journey,.help #journey,.travel #journey{opacity:0}
     #guide #mode,#guide #centerFace,#guide .zoomHint{display:none!important}
   </style>
 </head>
@@ -172,6 +177,7 @@
       </select>
     </label>
   </div>
+  <div id="journey"><span id="journeyText"></span><span class="track" aria-hidden="true"></span></div>
   <div id="date"><span id="year"></span><span id="era"></span></div>
   <div id="reflections" role="group" aria-labelledby="reflectionTitle" aria-keyshortcuts="F" hidden>
     <span><kbd>F</kbd><span id="reflectionTitle"></span></span>

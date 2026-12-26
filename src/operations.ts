@@ -1,3 +1,4 @@
+import { coachLettering } from './platform2006'
 import * as T from 'three'
 import {SpriteNodeMaterial} from 'three/webgpu'
 import {attribute} from 'three/tsl'
@@ -47,14 +48,41 @@ function carriageRanges(car:T.Group){
  })
  return ranges
 }
+// One seat to the left of the aisle, two to the right.
+const singleAndPair=[-.86,.646,1.155]
+let seatScreen:T.Material|undefined
+// Seats are instanced per coach; only their displays are baked into the shell.
+function seat(g:T.Object3D,spots:T.Vector3[],x:number,y:number,z:number){
+  spots.push(new T.Vector3(x,y,z))
+  seatScreen??=seatScreens()
+  const panel=face(g,seatScreen,x,y+.9,z-.4415,.228,.128,Math.PI)
+  // Four pages share one atlas; neighbours rarely show the same one.
+  const page=Math.abs(Math.round(x*7+z*5+y))%4
+  const uv=(panel.geometry=panel.geometry.clone()).attributes.uv
+  for(let k=0;k<uv.count;k++)uv.setXY(k,(uv.getX(k)+page%2)/2,(uv.getY(k)+1-(page>>1))/2)
+}
 async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean){
   const train=new T.Group(),raw=new T.Group(),end=new T.Group()
+  const spots:T.Vector3[]=[],near=new T.Group(),far=new T.Group()
   const prefix=orbital?'HZ_':''
   place(raw,prefix+'Coach',0,0,0)
   place(end,orbital?'HZ_Nose':'Nose',0,0,0)
   if(!orbital)place(end,'CabEnd',0,0,0)
   else{
-    place(raw,'HZ_Upper',0,0,0)
+    for(const name of ['HZ_Upper','HZ_Cabin']){place(near,name,0,0,0);place(far,name+'Far',0,0,0)}
+    // Right-hand pairs continue past the stair well on the lower deck.
+    for(const z of [-2.83,-1.88,-.93,.02,.97,1.92,2.87])for(const x of [.646,1.155])seat(raw,spots,x,0,z)
+    for(let i=1;i<9;i++)for(const q of [-.481,.481])for(const x of [-.86,.64,1.149]){
+      const z=(i-4.5)*1.931+q
+      if(x<0&&Math.abs(z)<3.1)continue
+      seat(raw,spots,x,2.62,z)
+    }
+    // Schematic displays in the equipment racks beside the stair.
+    for(const z of [-2.98,2.98]){
+      const panel=face(raw,seatScreen!,-1.188,1.11,z,.4,.2,Math.PI/2)
+      const uv=(panel.geometry=panel.geometry.clone()).attributes.uv
+      for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)/2,(uv.getY(k)+1)/2)
+    }
     place(end,'HZ_Bridge',0,0,0)
     // A single atlas for the four stations keeps the whole deck in one batch.
     const instruments=stencil(2304,1296,c=>{
@@ -142,7 +170,10 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   })
   const doorRaw=new T.Group(),rowRaw=new T.Group()
   place(doorRaw,prefix+'PlugDoor',0,0,0)
-  place(rowRaw,prefix+'CoachRow',0,0,0)
+  if(orbital){
+    for(const z of rowLayout(true))for(const x of singleAndPair)seat(raw,spots,x,0,z)
+    place(rowRaw,'HZ_Console',-.505,0,-.1)
+  }else place(rowRaw,'CoachRow',0,0,0)
   const door=await batchScene(doorRaw),row=await batchScene(rowRaw)
   lightMaterials(door,field,true)
   lightMaterials(row,field,true)
@@ -203,11 +234,11 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
         c.font='36px SimHei,"Microsoft YaHei","Noto Sans CJK SC",sans-serif';c.fillText(word,k?696:72,74)
         c.font='24px Arial';c.fillText(word==='过道'?'Aisle':'Window',k?696:72,106)
       }
-      const codes=j?['D','F']:orbital?['A','C']:['A','B','C']
+      const codes=j?['D','F']:orbital?['A']:['A','B','C']
       codes.forEach((letter,k)=>{
         c.font=(letter==='B'?'bold ':'')+'84px "Arial Narrow",Arial,sans-serif'
         c.fillStyle=letter==='B'?'#f4eedf':tone
-        c.fillText(num+letter,codes.length===2?258+k*238:206+k*171,104,151)
+        c.fillText(num+letter,codes.length===1?378:codes.length===2?258+k*238:206+k*171,104,151)
       })
       c.restore()
     }
@@ -245,29 +276,8 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     face(raw,destination,0,displayY,z-.068,1.05,.135,Math.PI)
     for(const a of [-1,1])face(raw,placard,a*1.044,1.246,z+.074,.499,.596)
   }
-  if(orbital){
-    const seatTag=stencil(1024,256,c=>{
-      c.fillStyle='#203438';c.fillRect(0,0,1024,256)
-      c.fillStyle='#b8dad5';c.font='bold 86px monospace';c.fillText('OBS / 02',41,108)
-      c.font='58px "Microsoft YaHei"';c.fillText('上层观测舱',44,201)
-      for(let j=0;j<12;j++)c.fillRect(672+23*j,52,5+j%3*4,148)
-    },.24)
-    for(let i=1;i<9;i++)for(const a of [-1,1]){
-      if(a<0&&i>=3&&i<=6)continue
-      for(const step of [-.481,.481])for(const x of [.691,1.173]){
-        face(raw,seatTag,a*x,3.584,(i-4.5)*1.931+step-.325,.231,.056,Math.PI)
-      }
-    }
-    const display=stencil(1280,452,c=>{
-      c.scale(2,2)
-      c.fillStyle='#111c23';c.fillRect(0,0,640,226)
-      c.fillStyle='#d7b371';c.font='bold 53px monospace';c.fillText('07   /   ORBITAL',22,62)
-      c.fillStyle='#96e0dc';c.font='bold 68px "Microsoft YaHei"';c.fillText('锁定    101 kPa',26,149)
-      for(let j=0;j<18;j++)c.fillRect(23+j*33,179,28,19)
-    },.75)
-    for(const z of rows)for(const x of [-1.155,-.646,.646,1.155])
-      face(raw,display,x,.89,z-.476,.239,.112,Math.PI)
-  }
+  if(orbital)cabinMarkings(near)
+  const fittings=orbital?await cabinDetail(train,near,far,spots,field):undefined
   const car=await batchScene(raw),cab=await batchScene(end)
   lightMaterials(car,field,true)
   lightMaterials(cab,field,true)
@@ -330,8 +340,10 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   train.add(cab,tail)
   train.position.set(-5.99,0,-140)
   scene.add(train)
+  const arm=orbital?await serviceArm(scene,field):undefined
   return (z:number,eye:T.Vector3)=>{
     train.position.z=z
+    arm?.(z,eye);fittings?.(z,eye)
     const open=transit.open
     for(const gate of gates)gate.position.set(-.195*Math.min(1,open*8),0,gate.userData.direction*1.541*open)
     steps.visible=open>.85
@@ -395,26 +407,12 @@ export function heritageConsist(count=10){
   place(coach,'Old_Coach',0,0,0)
   place(loco,'Old_Diesel',0,0,-10)
   place(door,'Old_Door',0,0,.507)
-  const plate=stencil(856,152,c=>{
-    c.fillStyle='#143759';c.fillRect(0,0,856,152)
-    c.fillStyle='#efece1';c.fillRect(6,6,844,140)
-    c.fillStyle='#163454';c.textAlign='center';c.font='bold 89px SimSun,serif'
-    c.fillText('硬　座',428,107)
-  })
-  const stock=stencil(896,192,c=>{
-    c.fillStyle='#d7c898';c.font='bold 72px SimHei,sans-serif'
-    c.fillText('硬座车   YZ 25B',12,83);c.font='49px SimHei,sans-serif';c.fillText('中国铁路　　硬座',14,161)
-  })
-  for(const a of [-1,1])for(const end of [-1,1]){
-   face(coach,stock,a*1.59,1.13,end*9.53,1.36,.296,a*Math.PI/2)
-   face(coach,plate,a*1.59,1.728,end*10.676,.347,.138,a*Math.PI/2)
-  }
+  coachLettering(coach,face,stencil)
   const engine=stencil(768,154,c=>{
     c.fillStyle='#932720';c.fillRect(0,0,768,154)
     c.fillStyle='#fff1cd';c.font='bold 124px Arial';c.textAlign='center';c.fillText('DF11',384,126)
   })
   for(const a of [-1,1]){
-    face(coach,plate,a*1.586,1.201,.004,.826,.164,a*Math.PI/2)
     face(loco,engine,0,1.551,-10+a*9.839,1.116,.258,a<0?Math.PI:0)
   }
   const train=new T.Group()
@@ -624,5 +622,208 @@ export async function operations(tech:T.Scene,techField:T.Data3DTexture,era:numb
       }
       jet.pos.needsUpdate=jet.scale.needsUpdate=jet.alpha.needsUpdate=true
     })
+  }
+}
+
+// Route, body, standby and maintenance pages of the seat-back displays.
+function seatScreens(){
+  const m=stencil(1536,864,c=>{
+    const line='#7fc4e0',text='#d6e6ea',warm='#e0823c',dim='#2c4a59'
+    const put=(s:string,x:number,y:number,size:number,color=text,weight=600)=>{
+      c.font=weight+' '+size+'px "Microsoft YaHei",sans-serif';c.fillStyle=color;c.fillText(s,x,y)
+    }
+    const page=(i:number,draw:()=>void)=>{
+      c.save();c.translate(i%2*768,(i>>1)*432);c.fillStyle='#0b151b';c.fillRect(0,0,768,432)
+      c.strokeStyle=dim;c.lineWidth=2;c.strokeRect(16,16,736,400);draw();c.restore()
+    }
+    page(0,()=>{
+      put('杭州东',40,72,40);put('轨道港',606,72,40);put('HANGZHOU EAST',40,102,17,line);put('ORBITAL PORT',606,102,17,line)
+      c.strokeStyle=dim;c.lineWidth=4;c.beginPath();c.arc(384,860,640,-2.12,-1.02);c.stroke()
+      c.strokeStyle=line;c.lineWidth=6;c.beginPath();c.arc(384,860,640,-2.12,-1.78);c.stroke()
+      const x=384+640*Math.cos(-1.78),y=860+640*Math.sin(-1.78)
+      c.fillStyle=warm;c.beginPath();c.arc(x,y,11,0,7);c.fill()
+      for(let k=0;k<5;k++){const a=-2.12+k*.275;c.fillStyle=k<2?line:dim;c.beginPath();c.arc(384+640*Math.cos(a),860+640*Math.sin(a),7,0,7);c.fill()}
+      put('下一站  天梯基座',40,330,34);put('00:14:20',560,330,38,line)
+      for(let k=0;k<26;k++){c.fillStyle=k<9?line:dim;c.fillRect(40+k*26.6,362,21,14)}
+    })
+    page(1,()=>{
+      put('束缚带  已锁定',40,76,38,line);put('过载',40,150,28);put('1.0 g',150,152,42)
+      for(let k=0;k<20;k++){c.fillStyle=k<5?line:k>15?warm:dim;c.fillRect(300+k*21,122,15,34)}
+      put('舱压',40,232,28);put('101.3 kPa',150,234,42);put('氧浓度',430,232,28);put('20.9 %',560,234,42)
+      c.strokeStyle=line;c.lineWidth=3;c.beginPath()
+      for(let x=0;x<690;x+=3){const p=(x%138)/138;c.lineTo(40+x,320-(p>.4&&p<.44?46:p>=.44&&p<.48?-22:p>.6&&p<.72?9:0)+3*Math.sin(x*.21))}
+      c.stroke();put('72 bpm',40,392,26,line);put('面罩  待命',560,392,26,warm)
+    })
+    page(2,()=>{put('07',318,236,120,'#355768');put('轻触唤醒',318,300,30,'#355768')})
+    page(3,()=>{
+      put('座椅自检',40,76,38,warm);put('S-7 / HZ-07',520,76,30,line)
+      ;['倾角电机','减振支柱','束缚收卷','面罩供气'].forEach((s,k)=>{
+        put(s,40,148+k*66,30);put(k===1?'校准中':'正常',610,148+k*66,30,k===1?warm:line)
+        c.strokeStyle=dim;c.lineWidth=2;c.beginPath();c.moveTo(210,140+k*66);c.lineTo(580,140+k*66);c.stroke()
+        c.fillStyle=k===1?warm:line;c.fillRect(210,137+k*66,k===1?170:370,6)
+      })
+    })
+  },.8)
+  return m
+}
+
+// One numbering system for bays, doors and valves, printed from a single sheet.
+function cabinMarkings(g:T.Object3D){
+  const sheet=stencil(2048,1024,c=>{
+    const put=(s:string,x:number,y:number,size:number,color:string,weight=700,font='"Arial Narrow","Microsoft YaHei",sans-serif')=>{
+      c.font=weight+' '+size+'px '+font;c.fillStyle=color;c.fillText(s,x,y)
+    }
+    c.fillStyle='#8f2f27';c.fillRect(0,0,1024,256)
+    put('气密隔门',48,128,104,'#efe6d6');put('PRESSURE DOOR',512,120,48,'#efe6d6')
+    put('通行前确认两侧压力一致    101.3 / 101.3 kPa',50,212,40,'#efe6d6',600)
+    // Bay numbers 01 to 11, black plates.
+    for(let k=0;k<11;k++){
+      const x=k*170,y=256
+      c.fillStyle='#1b2023';c.fillRect(x,y,170,204)
+      put(String(k+1).padStart(2,'0'),x+22,y+122,126,'#dad8cc')
+      c.fillStyle=k%3===1?'#d5672a':'#7fa8b5';c.fillRect(x+22,y+148,126,10)
+      put('HZ-07',x+42,y+188,30,'#9a9a92')
+    }
+    // Instruction card.
+    c.fillStyle='#d7d3c5';c.fillRect(0,460,620,564);c.strokeStyle='#8f2f27';c.lineWidth=8;c.strokeRect(14,474,592,536)
+    put('紧急释放',44,552,64,'#8f2f27');put('EMERGENCY RELEASE',44,596,34,'#8f2f27')
+    ;['1  确认列车停稳','2  打开护盖，下压手柄','3  等待绿灯，向内拉门','4  沿地面灯带撤离'].forEach((t,k)=>put(t,44,672+k*66,40,'#2b2f31',600))
+    c.fillStyle='#d5672a'
+    for(let k=0;k<12;k++){c.beginPath();c.moveTo(36+k*46,990);c.lineTo(60+k*46,990);c.lineTo(48+k*46,946);c.lineTo(24+k*46,946);c.fill()}
+    // Status panel.
+    c.fillStyle='#0b151b';c.fillRect(620,460,700,564)
+    put('前厅  /  VESTIBULE',650,524,44,'#d6e6ea');c.fillStyle='#2c4a59';c.fillRect(650,544,640,3)
+    ;[['舱压','101.3 kPa'],['氧浓度','20.9 %'],['二氧化碳','612 ppm'],['水回路','1.8 bar'],['外侧门','已锁闭']].forEach(([a,b],k)=>{
+      put(a,650,616+k*78,40,'#7fc4e0',600);put(b,1010,618+k*78,46,k===4?'#e0823c':'#d6e6ea')
+    })
+    // Loose stencils on a transparent ground.
+    const pale='#d9d6c8'
+    put('对接舱口',1360,560,88,'#2b2f31');put('DOCKING HATCH  D-02',1364,610,42,'#2b2f31',600)
+    put('▸▸▸  出口  EXIT',1360,730,84,pale)
+    put('严禁踩踏  NO STEP',1360,840,70,'#8f2f27');put('最大载荷  40 kg',1360,950,70,'#2b2f31',600)
+    // The print has worn off in places.
+    c.globalCompositeOperation='destination-out'
+    for(let k=0;k<900;k++){
+      const h=Math.abs(Math.sin(k*91.7)*43758.5)%1,q=Math.abs(Math.sin(k*47.3)*24634.6)%1
+      c.fillStyle='rgba(0,0,0,'+(.2+.6*((k*37%100)/100))+')';c.fillRect(1330+h*718,470+q*554,2+k%17,1+k%4)
+    }
+    c.globalCompositeOperation='source-over'
+  },.12)
+  const loose=sheet.clone();loose.transparent=true;loose.depthWrite=false
+  const print=(mat:T.Material,[u,v,w,h]:number[],x:number,y:number,z:number,wide:number,ry=0,rx=0)=>{
+    const o=face(g,mat,x,y,z,wide,wide*h/w,ry,rx)
+    const uv=(o.geometry=o.geometry.clone()).attributes.uv
+    for(let k=0;k<uv.count;k++)uv.setXY(k,(u+uv.getX(k)*w)/2048,1-(v+(1-uv.getY(k))*h)/1024)
+  }
+  const half=Math.PI/2
+  for(const d of [-1,1]){
+    const z=d*7.74
+    for(const a of [-1,1])for(const s of [-1,1])print(sheet,[0,0,1024,256],a*1.03,1.86,z+s*.0735,.52,s>0?0:Math.PI)
+    // Vestibule side of each partition: release card and live status.
+    print(sheet,[0,460,620,564],1.18,1.3,z+d*.0665,.36,d>0?0:Math.PI)
+    print(sheet,[620,460,700,564],-1.18,1.3,z+d*.0665,.4,d>0?0:Math.PI)
+    print(loose,[1350,480,690,150],0,2.255,z+d*.42,.44,d>0?Math.PI:0,half)
+    print(loose,[1350,650,690,110],.045,.0245,z-d*1.2,.4,d>0?0:Math.PI,-half)
+  }
+  for(let j=1;j<12;j++)for(const a of [-1,1]){
+    const z=-7.8+1.3*j
+    if(a<0&&Math.abs(z)<2.45)continue
+    print(sheet,[(j-1)*170,256,170,204],a*1.3845,1.53,z,.092,-a*half)
+    if(j%4===2)print(loose,[1350,880,690,90],a*1.18,1.983,z+.65,.3,a>0?half:-half,half)
+  }
+  print(loose,[1350,770,690,90],-1.285,.631,3.25,.17,half,-half)
+}
+
+// Full joinery only where it can be read. A coach further off gets the coarse
+// kit, and so does every seat more than a few metres from the visitor.
+async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.Vector3[],field:T.Data3DTexture){
+  const cars=12,reach=7.5,close=64
+  const make=async(raw:T.Group)=>{const b=await batchScene(raw);lightMaterials(b,field,true);return b}
+  const one=(name:string)=>{const g=new T.Group();place(g,name,0,0,0);return make(g)}
+  const [near,far,fine,coarse]=await Promise.all([make(nearRaw),make(farRaw),one('HZ_Seat'),one('HZ_SeatFar')])
+  const shells=Array.from({length:cars},(_,j)=>{
+    const z=-17.25-20*j,a=near.clone(),b=far.clone()
+    a.position.z=b.position.z=z;a.visible=false
+    train.add(a,b)
+    const seats=coarse.children.filter((o):o is T.Mesh=>o instanceof T.Mesh).map(src=>{
+      const m=new T.InstancedMesh(src.geometry,src.material,spots.length)
+      spots.forEach((p,i)=>m.setMatrixAt(i,new T.Matrix4().makeTranslation(p.x,p.y,p.z)))
+      m.computeBoundingSphere();m.position.z=z;m.receiveShadow=true;train.add(m);return m
+    })
+    return {z,a,b,seats,key:''}
+  })
+  const hero=fine.children.filter((o):o is T.Mesh=>o instanceof T.Mesh).map(src=>{
+    const m=new T.InstancedMesh(src.geometry,src.material,close)
+    m.frustumCulled=false;m.count=0;m.visible=false;m.receiveShadow=true;train.add(m);return m
+  })
+  const at=new T.Matrix4(),last=new T.Vector3(1e9,0,0),local=new T.Vector3()
+  return (trainZ:number,eye:T.Vector3)=>{
+    local.set(eye.x+5.99,eye.y,eye.z-trainZ)
+    if(local.distanceToSquared(last)<.04)return
+    last.copy(local)
+    let used=0
+    for(const car of shells){
+      const dz=Math.abs(local.z-car.z)
+      car.a.visible=dz<13;car.b.visible=!car.a.visible
+      const chosen:number[]=[]
+      if(dz<10+reach)spots.forEach((p,i)=>{
+        // The other deck is only glimpsed through the stair opening.
+        if(used+chosen.length<close&&Math.abs(local.y-1.4-p.y)<1.6&&Math.hypot(local.x-p.x,local.z-car.z-p.z)<reach)chosen.push(i)
+      })
+      for(const i of chosen){
+        const p=spots[i];at.makeTranslation(p.x,p.y,p.z+car.z)
+        for(const m of hero)m.setMatrixAt(used,at)
+        used++
+      }
+      const key=chosen.join()
+      if(key===car.key)continue
+      car.key=key
+      const skip=new Set(chosen);let n=0
+      spots.forEach((p,i)=>{
+        if(skip.has(i))return
+        at.makeTranslation(p.x,p.y,p.z);for(const m of car.seats)m.setMatrixAt(n,at);n++
+      })
+      for(const m of car.seats){m.count=n;m.instanceMatrix.needsUpdate=true}
+    }
+    for(const m of hero){m.count=used;m.visible=used>0;m.instanceMatrix.needsUpdate=true}
+  }
+}
+
+// Inspection arm on the ceiling rails of whichever carriage the visitor is in.
+async function serviceArm(scene:T.Scene,field:T.Data3DTexture){
+  const part=async(name:string)=>{
+    const g=new T.Group();place(g,name,0,0,0)
+    const b=await batchScene(g);lightMaterials(b,field,true);return b
+  }
+  const [base,upper,fore,tool]=await Promise.all(['HZ_ArmBase','HZ_ArmUpper','HZ_ArmFore','HZ_ArmTool'].map(part))
+  const root=new T.Group();root.add(base)
+  const turret=new T.Group();turret.position.y=-.1;base.add(turret);turret.add(upper)
+  upper.position.y=-.035;fore.position.z=.36;upper.add(fore);tool.position.z=.34;fore.add(tool)
+  scene.add(root)
+  const stops=[-6.2,-3.4,-1.1,1.6,4.3,6.3]
+  let at=stops[0],goal=1,reach=0,wait=0,last=performance.now(),yaw=1
+  const ease=(v:number)=>v*v*(3-2*v)
+  return (train:number,eye:T.Vector3)=>{
+    const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now
+    root.visible=transit.occupied&&transit.level<1.3
+    if(!root.visible)return
+    const car=Math.round((-17.25-(eye.z-train))/20),centre=train-17.25-20*car
+    const near=Math.abs(eye.z-centre-at)<1.25
+    // It never opens above a passenger, and never sweeps across one.
+    if(reach<.02&&Math.abs(stops[goal]-at)>.01){
+      const step=stops[goal]-at
+      at+=Math.sign(step)*Math.min(Math.abs(step),.28*dt*Math.min(1,Math.abs(step)*3+.15))
+    }else if(wait<7&&!near){wait+=dt;reach=Math.min(1,reach+dt/1.7)}
+    else{
+      reach=Math.max(0,reach-dt/1.5)
+      if(reach===0){goal=(goal+1+(near?1:0))%stops.length;wait=0;yaw=-yaw}
+    }
+    const r=ease(reach),scan=Math.sin(now*.0011)*r
+    root.position.set(-5.99,2.19,centre+at)
+    turret.rotation.y=yaw*r*(1.35+.16*scan)
+    upper.rotation.x=.05+r*.22
+    fore.rotation.x=(Math.PI-.06)*(1-r)-r*.62
+    tool.rotation.x=r*(.35+.2*scan)
+    tool.rotation.z=r*now*.0004
   }
 }

@@ -20,10 +20,17 @@ export function schedule(t:number){
     open:smoothstep(t,hold+.45,hold+1.95)*(1-smoothstep(t,close,close+1.5))}
 }
 export const years=[2026,2126,2226,2006]
+// Walking is the clock of the journey: footfalls on the platform add up, and the
+// next era arrives only after a full stroll, a minimum stay and a clear track.
+// About 115 m on foot, a little more than one length of the platform.
+export const stepGoal=150
+export const minimumStay=75
+// Give a passenger who has just stepped off the train time to look around.
+export const alightingRest=12
 export const oldCenters=Array.from({length:6},(_,i)=>stopZ-32.75-25.5*i)
 export const oldDoors=oldCenters.flatMap(z=>[z-11.407,z+11.407]).filter(z=>Math.abs(z)<53.1)
 export const transit={
-  ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:false,distance:0,platformTime:0,
+  ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:false,steps:0,platformTime:0,rest:0,
   get next(){return (this.mode+1)%years.length},
   level:0,mode:0,times:years.map(()=>0),running:true,railSeconds:0,seconds:-1,impactZ:0,
   future:false,manual:false,occupied:false,age:uniform(0),blend:uniform(0),
@@ -35,7 +42,7 @@ export const transit={
     this.pendingManual=manual
     if(this.pending>=0)return
     this.level=0
-    this.distance=this.platformTime=0
+    this.steps=this.platformTime=this.rest=0
     this.mode=index
     this.manual=manual
     this.future=index===2
@@ -47,6 +54,12 @@ export const transit={
     this.clock=this.railSeconds%period
     this.sync()
   },
+  // One footfall. Steps inside a carriage never count towards the next era.
+  step(){
+    if(this.occupied||this.seconds>=0||this.pending>=0)return
+    this.steps=Math.min(stepGoal,this.steps+1)
+  },
+  get strolled(){return this.steps>=stepGoal&&this.platformTime>=minimumStay&&this.rest<=0},
   travel(){
     if(this.occupied||this.seconds>=0||this.blend.value>0)return
     this.pending=this.next
@@ -66,6 +79,7 @@ export const transit={
   advance(dt:number,z:number){
     if(this.occupied){
       this.pending=-1
+      this.rest=alightingRest
       if(this.manual){
         this.manual=false
         this.blend.value=0
@@ -89,12 +103,20 @@ export const transit={
     }
     this.times[this.mode]+=dt
     this.railSeconds=this.times[this.mode]
-    if(this.future)return
     this.platformTime+=dt
+    this.rest=Math.max(0,this.rest-dt)
+    if(this.future){
+      // No train runs in the ruins, so the time front sets off as soon as the walk is done.
+      if(this.pending<0&&this.strolled&&this.ready(this.next)){
+        this.pending=this.next
+        this.pendingManual=true
+      }
+      return
+    }
     this.clock=this.seconds>=0?Math.min(period-.001,this.clock+dt):(this.clock+dt)%period
     this.sync()
     if(this.pending>=0||!this.ready(this.next))return
-    if(this.seconds<0&&this.distance>=32&&this.platformTime>=48&&this.clock>=43){
+    if(this.seconds<0&&this.strolled&&this.clock>=43){
       this.impactZ=z
       this.seconds=0
     }

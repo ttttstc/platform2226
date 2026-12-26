@@ -1,189 +1,504 @@
 # Run inside scripts/hangzhou.py, using the same metre convention.
+# Ribbed green coaches of the 22 series, a DF11 and the limewashed platform
+# roof of the 1990s. Dimensions of small parts are read off period photographs.
+import random as _random
 orbital=False
-material('green','1d4430',.41,.32)
-material('lining','e8b337',.37,.23)
-material('duck','265574',.59,.1)
+rng=_random.Random(2006)
+# The names below select a weathered surface in src/weathering.ts.
+material('oldgreen','3f6e52',.38,.03)
+material('oldstripe','d2ac55',.42,.02)
+material('oldroof','6f7472',.7,.04)
+material('locoblue','2c4a7c',.42,.04)
+material('lococream','cfc7a6',.45,.02)
+material('dustiron','4a3b2f',.92,.08)
+material('wornrail','6f5847',.72,.18)
+material('seatvinyl','24513a',.44,0)
+material('cabinwall','cfcec0',.46,0)
+material('cabinceil','d8d2c0',.28,0)
+material('lino','5a3029',.52,0)
+material('dirtyglass','6d6c66',.1,0)
+material('curtain','5f7c90',.96,0)
+material('soffit','c4bfb6',.94,0)
+material('skyblue','4a8cc6',.5,.05)
+material('redtile','8c3b2c',.24,.02)
+# Ordinary painted parts.
+material('sashmetal','7d7a6e',.5,.45)
+material('mint','9fc4b5',.33,.05)
+material('whiteenamel','d6d5cb',.4,.04)
+material('tabletop','dcdac8',.34,.02)
+material('batten','8f7a58',.6,.02)
+material('lamphouse','7fa88c',.55,.12)
 material('biscuit','d7d2ba',.69,.04)
-material('engine','163478',.31,.38)
 material('signalred','9a2115',.35,.32)
 material('agedcast','87857d',.88,.04)
-def trucks(center,axles):
- for s in [-1,1]:
-  box('coal',s*1.075,.128,center,.313,.366,3.119 if len(axles)==2 else 4.321,.044)
-  for q in axles:
-   z=center+q
-   for x,r,d,m in [(.717,.412,.19,'gasket'),(.782,.391,.074,'alloy'),(.83,.336,.032,'shade'),(1.193,.177,.35,'coal'),(1.236,.119,.07,'alloy')]:
-    pipe(m,(s*(x-d),.056,z),(s*x,.056,z),r,28)
-   box('shade',s*1.219,.132,z,.085,.351,.345,.041)
-   for k in [-1,1]:
-    for j in range(6):pipe('ink',(s*1.182,.134+j*.043,z+.299*k),(s*1.182,.161+j*.043,z+.299*k),.081,12)
-    pipe('alloy',(s*1.274,.149,z+k*.108),(s*1.301,.149,z+k*.108),.029,6)
-def roof_arc(half,y,rise,zmax,mat):
- bm=be(mat,0)
- last=[]
- for j in range(33):
-  t=(j-16)*pi/32
-  line=[bm.verts.new(xyz(half*sin(t),y+rise*cos(t),z)) for z in [-zmax,zmax]]
-  if j:bm.faces.new((last[0],last[1],line[1],line[0])).smooth=True
-  last=line
-material('tilewine','75332a',.29,.16)
 material('railcream','c9c6b3',.63,.035)
 material('bottle','7ca9bb',.2,.31)
-material('bin','416c60',.49,.35)
+material('binred','a3281d',.46,.03)
+material('nylonblack','3d4147',.86,0)
+material('nylonnavy','27334d',.84,0)
+material('nylonred','7d2a2a',.82,0)
+material('canvas','5c5f45',.9,0)
+material('wovenblue','4b6c9c',.6,0)
+material('wovenwhite','c9c8c2',.62,0)
+material('cardboard','9c7a52',.9,0)
+material('plasticbag','c9cfcd',.34,0)
+material('eggs','6b4227',.6,0)
+material('steelpot','a3a6a3',.34,.7)
+
+def tube(m,pts,r,n=8,closed=False,r2=None):
+ # Continuous smooth sweep: no gaps at the bends, unlike chained cylinders.
+ bm=be(m,0)
+ p=[xyz(*a) for a in pts]
+ k=len(p);rings=[]
+ side=None
+ for i in range(k):
+  a=p[(i-1)%k] if closed or i else p[0]
+  b=p[(i+1)%k] if closed or i<k-1 else p[-1]
+  t=(b-a).normalized()
+  if side is None:
+   side=t.cross(Vector((0,0,1)) if abs(t.z)<.9 else Vector((1,0,0))).normalized()
+  side=(side-t*side.dot(t)).normalized()
+  up=t.cross(side)
+  q=r if r2 is None else r+(r2-r)*i/(k-1)
+  rings.append([bm.verts.new(p[i]+side*(q*cos(2*pi*j/n))+up*(q*sin(2*pi*j/n))) for j in range(n)])
+ pairs=[(i,(i+1)%k) for i in range(k if closed else k-1)]
+ for i,j in pairs:
+  for s in range(n):
+   bm.faces.new((rings[i][s-1],rings[i][s],rings[j][s],rings[j][s-1])).smooth=True
+ if not closed:
+  bm.faces.new(rings[0]);bm.faces.new(rings[-1][::-1])
+def bend(pts,r=.04,steps=5):
+ # Round the corners of a polyline before sweeping it.
+ out=[pts[0]]
+ for a,b,c in zip(pts,pts[1:],pts[2:]):
+  a,b,c=Vector(a),Vector(b),Vector(c)
+  u=(a-b);v=(c-b)
+  d=min(r,u.length*.48,v.length*.48)
+  s,e=b+u.normalized()*d,b+v.normalized()*d
+  for i in range(steps+1):
+   t=i/steps
+   out.append(tuple((1-t)**2*s+2*t*(1-t)*b+t*t*e))
+ return out+[pts[-1]]
+def outline(w,h,radii,inset=0,n=6):
+ # Counter-clockwise from the upper right; radii are UR, UL, LL, LR.
+ pts=[]
+ for j,(u,v) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
+  r=max(.004,radii[j]-inset)
+  for i in range(n+1):
+   t=(j+i/n)*pi/2
+   pts.append((u*(w/2-inset-r)+r*cos(t),v*(h/2-inset-r)+r*sin(t)))
+ return pts
+def pad(m,w,h,thick,radii,place,edge=.026,puff=.012,flip=False,welt=None,taper=1,corner=4):
+ # A stuffed panel: rolled edges, slightly domed faces. place(u,v,n)->(x,y,z).
+ bm=be(m,0)
+ rows=[(edge*3.2+.03,-.5,-puff),(edge*1.5,-.5,-puff*.55),(edge*.45,-.42,0),(0,-.2,0),(0,.2,0),(edge*.45,.42,0),(edge*1.5,.5,puff*.55),(edge*3.2+.03,.5,puff)]
+ last=None;first=None
+ for inset,at,dome in rows:
+  ring=[]
+  for u,v in outline(w,h,radii,min(inset,min(w,h)*.44),corner):
+   k=1+(taper-1)*(v/h+.5)
+   ring.append(bm.verts.new(xyz(*place(u,v,at*thick*k+dome))))
+  if last:
+   for i in range(len(ring)):
+    f=(last[i-1],last[i],ring[i],ring[i-1])
+    bm.faces.new(f[::-1] if flip else f).smooth=True
+  else:first=ring
+  last=ring
+ for ring,rev in ((first,not flip),(last,flip)):
+  bm.faces.new(ring[::-1] if rev else ring).smooth=True
+ if welt:
+  for s in (-1,1):
+   tube(welt,[place(u,v,s*.36*thick*(1+(taper-1)*(v/h+.5))) for u,v in outline(w,h,radii,edge*.2,corner)],.0042,4,True)
+def arch(half,y,rise,z0,z1,mat,inner=False,power=1.0,n=32):
+ bm=be(mat,0);last=[]
+ for j in range(n+1):
+  t=(j-n/2)*pi/n
+  s=sin(t);c=cos(t)
+  x=half*math.copysign(abs(s)**power,s);h=y+rise*abs(c)**power
+  line=[bm.verts.new(xyz(x,h,z)) for z in (z0,z1)]
+  if j:
+   f=(last[0],last[1],line[1],line[0])
+   bm.faces.new(f[::-1] if inner else f).smooth=True
+  last=line
+def helix(x,y,z,r,h,turns,wire,m):
+ n=turns*12
+ tube(m,[(x+r*cos(2*pi*i/12),y+h*i/n,z+r*sin(2*pi*i/12)) for i in range(n+1)],wire,6)
+def bag(kind,x,y,z,w,h,d,turn=0):
+ # Soft luggage, always sitting on y.
+ c,s=cos(turn),sin(turn)
+ def at(u,v,n):
+  sag=1-.1*(v/h+.5)**2
+  return (x+(u*c+n*s)*sag,y+h/2+v,z+(-u*s+n*c)*sag)
+ pad(kind,w,h,d,[min(w,h)*.24]*2+[min(w,h)*.1]*2,at,min(d,.12)*.3,.018,corner=6)
+ if kind not in ('plasticbag','cardboard'):
+  # Outer pocket, zips and compression webbing on both faces.
+  trimm='nylonnavy' if kind=='nylonblack' else 'nylonblack'
+  for f in (-1,1):
+   e=d*.5+.012
+   pad(kind,w*.66,h*.5,.05,[.03]*4,lambda u,v,n:at(u*f,v-h*.12,f*(e+n)),.014,.008)
+   tube('sashmetal',[at(-w*.3,h*.17,f*(e+.012)),at(w*.3,h*.17,f*(e+.012))],.0035,4)
+   for q in (-1,1):
+    tube(trimm,bend([at(q*w*.27,-h*.44,f*(e-.02)),at(q*w*.27,-h*.3,f*(e+.036)),at(q*w*.27,h*.2,f*(e+.03)),at(q*w*.25,h*.47,f*d*.3)],.05,3),.008,5)
+  tube('sashmetal',[at(-w*.38,h*.485,0),at(w*.38,h*.485,0)],.004,4)
+ return at
+def strap(m,at,w,h,d,lift):
+ tube(m,bend([at(-w*.24,h*.5-.03,d*.12),at(-w*.2,h*.5+lift,d*.1),at(w*.2,h*.5+lift,d*.1),at(w*.24,h*.5-.03,d*.12)],lift*.7),.009,6)
+
+def trucks(center,axles):
+ long=3.119 if len(axles)==2 else 4.321
+ for s in [-1,1]:
+  # Cast side frame with lowered pedestals over each axlebox.
+  box('dustiron',s*1.085,.205,center,.13,.2,long,.03)
+  box('dustiron',s*1.085,.285,center,.19,.05,long*.94,.016)
+  box('dustiron',s*1.075,.02,center,.16,.15,long*.36,.03)
+  for q in axles:
+   z=center+q
+   for x,r,d,m in [(.717,.412,.19,'dustiron'),(.782,.391,.074,'dustiron'),(.83,.336,.032,'dustiron'),(1.193,.177,.33,'dustiron')]:
+    pipe(m,(s*(x-d),.056,z),(s*x,.056,z),r,28)
+   # The tread is the only part rubbed bright by the rail and the shoes.
+   pipe('alloy',(s*.67,.056,z),(s*.705,.056,z),.4145,40)
+   pipe('dustiron',(s*1.19,.056,z),(s*1.232,.056,z),.128,20,.11)
+   for k in range(4):
+    t=pi/4+k*pi/2
+    pipe('dustiron',(s*1.22,.056+.088*sin(t),z+.088*cos(t)),(s*1.243,.056+.088*sin(t),z+.088*cos(t)),.013,6)
+   for k in [-1,1]:
+    helix(s*1.185,.075,z+.3*k,.082,.235,5,.0155,'dustiron')
+    pipe('dustiron',(s*1.185,.05,z+.3*k),(s*1.185,.08,z+.3*k),.108,16)
+    pipe('dustiron',(s*1.185,.3,z+.3*k),(s*1.185,.33,z+.3*k),.104,16)
+    box('dustiron',s*.76,.17,z+k*.47,.11,.34,.05,.012)
+    box('dustiron',s*.76,.06,z+k*.437,.085,.26,.034,.01)
+  tube('dustiron',[(s*1.24,-.06,center-long*.33),(s*1.24,-.06,center+long*.33)],.021,8)
+  tube('dustiron',[(s*1.2,.27,center+.19),(s*1.255,-.09,center+.19)],.031,10)
+  tube('gasket',bend([(s*1.02,.34,center-.42),(s*1.14,.02,center-.36),(s*1.1,.1,center+.05),(s*.98,.36,center+.12)],.12),.016,7)
+
 start('Old_Bin')
-for mat,y,r,rt,h in [('coal',.025,.246,.239,.05),('bin',.05,.229,.269,.676),('trim',.718,.274,.274,.036),('ink',.752,.256,.262,.021),('bin',.77,.273,.153,.154)]:
- pipe(mat,(0,y,0),(0,y+h,0),r,40,rt)
-pipe('ink',(0,.921,0),(0,.926,0),.134,36)
-for j in range(28):
- t=j*pi/14
- pipe('bin',(.225*cos(t),.106,.225*sin(t)),(.269*cos(t),.679,.269*sin(t)),.009,8)
-for a in [-1,1]:box('trim',a*.264,.707,0,.041,.114,.085,.009)
+# Municipal wheeled bin; the lid never shuts flat.
+pad('binred',.53,.53,.86,[.05]*4,lambda u,v,n:(u*(1+.12*n),.452+n,v*(1+.12*n)),.02,.004)
+box('binred',0,.888,0,.63,.045,.61,.016)
+pad('binred',.61,.6,.052,[.06]*4,lambda u,v,n:(u,.93+n+.045*max(0,v/.3),v),.018,.016)
+tube('nylonblack',bend([(-.25,.83,-.29),(-.25,.93,-.37),(.25,.93,-.37),(.25,.83,-.29)],.05),.014,8)
+for a in [-1,1]:
+ pipe('gasket',(a*.2,.09,-.235),(a*.262,.09,-.235),.092,20)
+ pipe('dustiron',(a*.255,.09,-.235),(a*.268,.09,-.235),.05,14)
+ for k in range(3):box('binred',a*.292,.52+k*.05,.02,.01,.018,.3,.004)
 finish()
+
 start('Old_Trolley')
+# Waist-high hawker's cart: tea eggs in a steaming pot, noodles, water and fruit.
 for a in [-1,1]:
  for q in [-1,1]:
   x,z=.285*a,.47*q
-  for m,d,r in [('gasket',.046,.119),('alloy',.052,.085),('ink',.069,.026)]:
+  for m,d,r in [('gasket',.024,.119),('dustiron',.03,.08),('wornrail',.04,.024)]:
    pipe(m,(x-d,.123,z),(x+d,.123,z),r,24)
-  box('shade',x,.212,z,.031,.196,.085)
-  pipe('alloy',(a*.334,.263,.584*q),(a*.334,1.051,.584*q),.021)
- pipe('trim',(a*.303,.711,-.574),(a*.303,.997,-.845),.024)
- for y in [.307,.921,1.047]:pipe('alloy',(a*.336,y,-.589),(a*.336,y,.589),.019)
-pipe('gasket',(-.327,1,-.845),(.327,1,-.845),.026)
-box('railcream',0,.594,0,.662,.576,1.151,.014)
+  for d in [-1,1]:box('dustiron',x+d*.036,.2,z,.008,.19,.05,.003)
+  tube('whiteenamel',[(a*.334,.263,.584*q),(a*.334,1.02,.584*q)],.016,8)
+ tube('wornrail',bend([(a*.303,.62,-.574),(a*.303,.99,-.66),(a*.303,1.01,-.83)],.06),.017,8)
+ for y in [.307,.985]:tube('whiteenamel',[(a*.336,y,-.589),(a*.336,y,.589)],.013,8)
+tube('nylonblack',[(-.33,1.01,-.83),(.33,1.01,-.83)],.021,8)
+box('whiteenamel',0,.594,0,.662,.576,1.151,.014)
+for y in [.298,.905]:box('steelpot',0,y,0,.718,.03,1.236,.012)
 for a in [-1,1]:
- box('signalred',a*.333,.683,0,.012,.252,1.138)
- for j in range(8):box('shade',a*.334,.372+j*.021,0,.009,.008,.914)
-for y in [.298,.905]:box('alloy',0,y,0,.718,.042,1.236,.018)
+ box('sashmetal',a*.333,.59,-.02,.006,.46,.01)
+ pipe('wornrail',(a*.334,.62,.05),(a*.352,.62,.05),.012,10)
+ # Printed board leaning outwards, propped on two pegs.
+ box('whiteenamel',a*.352,.66,0,.012,.36,1.08,.004)
 for j in range(4):
  for k in range(3):
-  x,z=(j-1.5)*.139,k*.129+.193
-  for m,y,r,R,h in [('bottle',.929,.048,.05,.146),('bottle',1.075,.05,.019,.044),('engine',1.119,.023,.023,.024),('railcream',.957,.051,.051,.061)]:pipe(m,(x,y,z),(x,y+h,z),r,12,R)
+  x,z=(j-1.5)*.094+.01*rng.uniform(-1,1),k*.088+.31+.008*rng.uniform(-1,1)
+  for m,y,r,R,h in [('bottle',.92,.031,.033,.135),('bottle',1.055,.033,.013,.045),('nylonred',1.1,.015,.015,.02),('wovenwhite',.965,.0335,.0335,.05)]:pipe(m,(x,y,z),(x,y+h,z),r,12,R)
 for j in range(3):
  for k in range(2):
   for l in range(1+(j!=1)):
-   x,z,y=(j-1)*.131,-.471+k*.148,.93+l*.127
-   pipe('signalred' if j!=1 else 'lining',(x,y,z),(x,y+.12,z),.051,16,.063)
-   pipe('biscuit',(x,y+.12,z),(x,y+.127,z),.065,16)
-for x in [-.224,.22]:
- pipe('trim',(x,.923,-.067),(x,1.246,-.067),.114,24)
- pipe('tilewine',(x,1.246,-.067),(x,1.291,-.067),.12,24,.082)
- box('charcoal',x,1.31,-.067,.073,.036,.038,.007)
+   x,z,y=(j-1)*.142+.012*rng.uniform(-1,1),-.471+k*.148,.92+l*.112
+   pipe('nylonred' if (j+l)%3 else 'oldstripe',(x,y,z),(x,y+.104,z),.047,18,.06)
+   pipe('tabletop',(x,y+.104,z),(x,y+.109,z),.062,18)
+# Tea-egg pot on a coal briquette stove.
+pipe('dustiron',(-.13,.92,-.02),(-.13,1.02,-.02),.15,22)
+pipe('steelpot',(-.13,1.02,-.02),(-.13,1.17,-.02),.158,28)
+tube('steelpot',[(-.13+.162*cos(i*pi/14),1.172,-.02+.162*sin(i*pi/14)) for i in range(28)],.007,6,True)
+pipe('eggs',(-.13,1.135,-.02),(-.13,1.147,-.02),.15,24)
+for i in range(13):
+ t=i*2.4;r=.036*math.sqrt(i)
+ x,z=-.13+r*cos(t),-.02+r*sin(t)
+ pipe('eggs' if i%4 else 'cardboard',(x,1.14,z),(x,1.165,z),.021,9,.012)
+tube('wornrail',bend([(-.05,1.15,.03),(.05,1.23,.08),(.09,1.32,.12)],.05),.006,6)
+for i in range(7):
+ pad('plasticbag' if i%2 else 'nylonred',.15,.1,.05,[.02]*4,lambda u,v,n,i=i:(.17+u,.93+i*.021+n*.4+.006*u,-.02+v+.008*(i%3)),.012,.008)
 finish()
+
 start('Old_Coach')
-box('coal',0,.553,0,2.668,.338,25.151,.049)
-box('aisle',0,.766,0,3.032,.113,25.142,.031)
-roof_arc(1.588,3.21,.599,12.559,'shade')
-box('biscuit',0,3.244,0,3.063,.106,25.061,.041)
+Z=12.559
+box('dustiron',0,.6,0,2.72,.25,25.151,.049)
+box('lino',0,.7945,0,3.032,.056,25.142)
+box('dustiron',0,.735,0,3.05,.06,25.142,.02)
+# Roof sheets overlap every 1.79 m; one ring in four is a rain-proof rib.
+arch(1.588,3.21,.599,-Z,Z,'oldroof')
+for k in range(-7,8):
+ z=k*1.79
+ tube('oldroof',[(1.592*sin((j-12)*pi/24),3.21+.602*cos((j-12)*pi/24),z) for j in range(25)],.006,5)
+# Vault with wide coves, brown battens and the joints between boards.
+arch(1.42,2.735,.43,-10.06,10.06,'cabinceil',True,.62,36)
+for z in [-11.35,11.35]:box('cabinceil',0,3.05,z,2.96,.05,2.5,.01)
+for a in [-1,1]:
+ box('batten',a*.455,3.146,0,.035,.012,20.1,.003)
+ for k in range(-6,7):
+  if k%2:box('sashmetal',a*.8,3.115,k*1.642,.26,.012,.34,.004)
+  if k%2:
+   for j in range(8):box('nylonblack',a*.8,3.107,k*1.642-.13+j*.037,.21,.006,.017)
+for k in range(-6,6):
+ z=(k+.5)*1.642
+ box('batten',0,3.158,z,.9,.006,.012)
+ if k%2==0:
+  box('whiteenamel',0,3.147,z+.33,.36,.03,.3,.01)
+  box('tabletop',0,3.13,z+.33,.3,.02,.24,.008)
+for i,k in enumerate([-5,-3,-1,1,3,5]):
+ # Caged fans on a yoke, each left pointing where somebody last pushed it.
+ z=k*1.642;yaw=rng.uniform(-1.3,1.3);tilt=rng.uniform(.35,.95)
+ pipe('whiteenamel',(0,3.158,z),(0,3.12,z),.075,20,.06)
+ pipe('mint',(0,3.13,z),(0,3.03,z),.017,10)
+ axis=Vector((sin(yaw)*cos(tilt),-sin(tilt),cos(yaw)*cos(tilt)))
+ u=axis.cross(Vector((0,1,0))).normalized();v=u.cross(axis)
+ o=Vector((0,2.985,z))
+ def spot(r,t,d,o=o,u=u,v=v,axis=axis):return tuple(o+u*(r*cos(t))+v*(r*sin(t))+axis*d)
+ pipe('mint',spot(0,0,-.1),spot(0,0,.0),.052,18,.04)
+ pipe('sashmetal',spot(0,0,0),spot(0,0,.05),.028,14)
+ for q in range(3):
+  t=q*2*pi/3+i
+  bm=be('mint',0)
+  f=[spot(.03,t-.3,.03),spot(.155,t-.18,.018),spot(.165,t+.42,.05),spot(.03,t+.5,.042)]
+  vs=[bm.verts.new(xyz(*p)) for p in f];bm.faces.new(vs)
+  vs=[bm.verts.new(xyz(*p)) for p in f];bm.faces.new(vs[::-1])
+ for r,d in [(.19,.035),(.13,.072),(.07,.085),(.185,-.01)]:
+  tube('sashmetal',[spot(r,j*pi/14,d) for j in range(28)],.0026,4,True)
+ for j in range(22):
+  t=j*pi/11
+  tube('sashmetal',[spot(.02,t,.086),spot(.13,t,.072),spot(.19,t,.035),spot(.185,t,-.01),spot(.09,t,-.055)],.0015,3)
 for d in [-1,1]:
  trucks(8.871*d,[-1.19,1.19])
  box('gasket',0,1.942,12.605*d,1.45,2.256,.296,.061)
- box('green',0,1.953,d*12.505,3.077,2.633,.111,.032)
- box('coal',0,1.932,d*12.431,1.102,2.169,.057,.029)
- box('biscuit',0,1.907,d*12.391,.985,2.036,.051,.022)
- box('glass',0,2.167,d*12.352,.68,.972,.037,.017)
- box('shade',0,3.388,d*12.502,2.84,.534,.102,.154)
+ for k in range(4):box('nylonblack',0,1.942,d*(12.5+.066*k),1.5,2.3,.02,.008)
+ box('oldgreen',0,1.953,d*12.505,3.077,2.633,.111,.032)
+ box('dustiron',0,1.932,d*12.431,1.102,2.169,.057,.029)
+ box('cabinwall',0,1.907,d*12.391,.985,2.036,.051,.022)
+ box('dirtyglass',0,2.167,d*12.352,.68,.972,.037)
+ box('oldroof',0,3.388,d*12.502,2.84,.534,.102,.154)
  for q in [-1,1]:
-  box('coal',q*.853,.472,d*12.503,.261,.238,.301,.041)
-  box('biscuit',q*.987,1.992,d*10.616,.883,2.415,.086,.02)
+  box('dustiron',q*.853,.472,d*12.503,.261,.238,.301,.041)
+  # Saloon bulkhead: painted boarding with a kicking plate, both sides of the doorway.
+  box('cabinwall',q*.974,1.992,d*10.616,.9,2.44,.07,.012)
+  box('sashmetal',q*.974,.93,d*10.578,.88,.2,.006)
+  box('batten',q*.527,1.9,d*10.612,.03,2.18,.1,.008)
+  tube('gasket',bend([(q*.62,.56,d*12.42),(q*.62,.44,d*12.6),(q*.62,.1,d*12.7),(q*.62,.13,d*12.8)],.12),.028,8)
+ box('cabinwall',0,3.0,d*10.616,1.1,.3,.07,.01)
 for a in [-1,1]:
  for z,l in [(0,21.798),(-12.235,.64),(12.235,.64)]:
-  box('green',a*1.499,1.131,z,.148,.981,l,.019)
-  box('lining',a*1.576,1.458,z,.01,.103,l)
-  box('coal',a*1.579,.686,z,.019,.061,l)
-  box('biscuit',a*1.411,1.193,z,.028,.783,l)
-  if z:box('green',a*1.503,2.284,z,.145,1.511,l)
- box('green',a*1.499,3.015,0,.149,.446,25.099,.026)
- box('lining',a*1.576,2.939,0,.011,.087,25.096)
- box('alloy',a*1.588,3.22,0,.027,.043,25.143)
- box('biscuit',a*1.409,2.983,0,.032,.429,24.883)
- for zz in [-10.53,10.53]:
-  for d in [-1,1]:
-   pipe('alloy',(a*1.626,1.073,zz+d*.083),(a*1.626,2.374,zz+d*.083),.017)
-   for h in [1.072,2.368]:pipe('alloy',(a*1.565,h,zz+d*.083),(a*1.631,h,zz+d*.083),.016)
+  box('oldgreen',a*1.499,1.131,z,.148,.981,l,.019)
+  # Folded skirt and a drip seam.
+  box('oldgreen',a*1.566,.655,z,.03,.05,l,.012)
+  box('oldstripe',a*1.5665,1.545,z,.026,.142,l,.0125)
+  for h in [1.335,1.1]:
+   if z==0:tube('oldgreen',[(a*1.5715,h,z-l/2+.12),(a*1.5715,h,z+l/2-.12)],.0135,8)
+  box('cabinwall',a*1.411,1.193,z,.028,.783,l)
+  if z:box('oldgreen',a*1.503,2.284,z,.145,1.511,l)
+ box('oldgreen',a*1.499,3.015,0,.149,.446,25.099,.026)
+ box('oldstripe',a*1.571,2.86,0,.028,.092,21.8,.013)
+ for z in [-12.235,12.235]:box('oldstripe',a*1.573,2.86,z,.012,.092,.64,.004)
+ tube('oldgreen',[(a*1.571,2.985,-10.75),(a*1.571,2.985,10.75)],.0125,8)
+ box('dustiron',a*1.588,3.215,0,.034,.05,25.143,.01)
+ tube('oldroof',[(a*1.602,3.245,-12.55),(a*1.602,3.245,12.55)],.011,6)
+ box('cabinwall',a*1.409,2.93,0,.032,.5,20.2)
+ for zz in [-11.407,11.407]:box('oldgreen',a*1.6,3.13,zz,.03,.024,1.15,.008)
  for j in range(14):
   z=(j-6.5)*1.642
-  box('green',a*1.503,2.187,z,.146,1.241,.457)
-  box('biscuit',a*1.408,2.209,z,.043,1.272,.512)
+  box('oldgreen',a*1.503,2.187,z,.146,1.241,.457)
+  box('cabinwall',a*1.408,2.209,z,.043,1.272,.506,.006)
+  box('batten',a*1.383,2.209,z,.006,1.27,.016)
+  for q in [-1,1]:
+   # A pair of round-based coat hooks on every pier, one lower down.
+   for h in [2.42]+([1.98] if (j+q)%3==0 else []):
+    pipe('sashmetal',(a*1.388,h,z+q*.12),(a*1.379,h,z+q*.12),.024,14)
+    tube('sashmetal',bend([(a*1.382,h+.012,z+q*.12),(a*1.335,h+.012,z+q*.12),(a*1.325,h+.045,z+q*.12)],.02),.006,6)
   if j==13:continue
   z+=.821
-  box('carpane',a*1.511,2.198,z,.019,1.143,1.19)
-  flange('green',a*1.507,2.193,z,.137,(1.235,1.217,.025,0),(1.157,1.124,.096,0),5)
-  flange('gasket',a*1.568,2.193,z,.049,(1.179,1.163,.101,0),(1.095,1.06,.086,0),5)
-  flange('trim',a*1.589,2.193,z,.024,(1.124,1.094,.082,0),(1.044,1.015,.063,0),5)
-  box('alloy',a*1.554,2.209,z,.086,.045,1.063)
-  box('trim',a*1.404,1.633,z,.127,.045,1.227,.012)
-  box('biscuit',a*1.129,1.494,z,.576,.053,.672,.021)
-  box('trim',a*1.124,1.48,z,.582,.024,.677,.008)
-  pipe('alloy',(a*1.41,1.158,z),(a*.916,1.46,z),.023)
+  # Brown reveal, then a frame that has been repainted too often.
+  flange('oldgreen',a*1.507,2.193,z,.137,(1.235,1.217,.025,0),(1.157,1.124,.096,0),5)
+  flange('batten',a*1.45,2.193,z,.06,(1.235,1.217,.025,0),(1.12,1.09,.09,0),5)
+  flange('gasket',a*1.566,2.193,z,.036,(1.179,1.163,.101,0),(1.095,1.06,.086,0),5)
+  flange('sashmetal',a*1.58,2.193,z,.022,(1.124,1.094,.082,0),(1.036,1.007,.063,0),5)
+  # Upper light fixed, lower light lifted to a different height in every bay.
+  lift=[0,.34,.06,.42,0,.21,.38,0,.12,.4,0,.28,.05][(j*5+(a>0)*3)%13]
+  box('dirtyglass',a*1.548,2.465,z,.008,.47,1.05)
+  box('sashmetal',a*1.552,2.215,z,.03,.034,1.06,.006)
+  low=1.955+lift
+  box('dirtyglass',a*1.516,low,z,.008,.5,1.03)
+  for v in [-1,1]:
+   box('sashmetal',a*1.516,low+v*.262,z,.03,.036,1.06,.006)
+   box('sashmetal',a*1.516,low,z+v*.52,.03,.5,.034,.006)
+   tube('sashmetal',bend([(a*1.5,low-.25,z+v*.26-.045),(a*1.462,low-.25,z+v*.26-.045),(a*1.462,low-.25,z+v*.26+.045),(a*1.5,low-.25,z+v*.26+.045)],.02),.007,6)
+   box('sashmetal',a*1.43,2.19,z+v*.575,.03,1.13,.026,.006)
+  box('sashmetal',a*1.496,low+.262,z,.02,.05,.07,.008)
+  box('whiteenamel',a*1.394,1.632,z,.1,.03,1.2,.01)
+  # Small table with a screwed metal edge on one bent leg.
+  tx=a*1.185
+  box('tabletop',tx,1.512,z,.4,.026,.6,.011)
+  tube('sashmetal',[(tx+u*.2,1.512,z+v*.3) for u,v in [(1,.94),(.94,1),(-.94,1),(-1,.94),(-1,-.94),(-.94,-1),(.94,-1),(1,-.94)]],.0085,6,True)
+  tube('whiteenamel',bend([(a*1.39,1.12,z),(a*1.14,1.3,z),(a*1.1,1.5,z)],.1),.014,8)
+  # Heating pipe behind a knocked louvre.
+  tube('whiteenamel',[(a*1.33,.93,z-.8),(a*1.33,.93,z+.8)],.032,10)
+  tube('whiteenamel',[(a*1.35,1.03,z-.8),(a*1.35,1.03,z+.8)],.018,8)
+  box('sashmetal',a*1.375,1.4,z+.62,.006,.05,.09,.004)
+  # Curtains: gathered cloth, most tied in the middle, some let go.
   for q in [-1,1]:
-   pipe('trim',(a*1.397,1.664,z+q*.538),(a*1.397,2.755,z+q*.538),.012)
-   x=a*(.874 if a<0 else .952)
-   w=1.19 if a<0 else .918
-   box('duck',x,1.254,z+.528*q,w,.154,.445,.065)
-   box('duck',x,1.613,z+.733*q,w,.767,.141,.063)
-   box('duck',x,1.945,z+.731*q,w+.003,.087,.166,.034)
-   for k in [-1,1]:
-    pipe('shade',(x+k*(w/2-.033),1.306,z+.658*q),(x+k*(w/2-.033),1.904,z+.658*q),.012)
-    box('shade',x+k*(w/2-.086),1.093,z+.48*q,.052,.326,.079,.021)
-   box('shade',x,.993,z+.597*q,w-.187,.339,.103)
-   pipe('alloy',(x-a*(w/2-.039),1.407,z+q*.727),(x-a*(w/2-.039),2.032,z+q*.727),.018)
-   pipe('alloy',(x-a*(w/2-.039),2.032,z+q*.727),(x+a*(w/2-.039),2.032,z+q*.727),.018)
-  pipe('alloy',(a*1.401,3.173,z-.766),(a*.856,2.798,z-.766),.026)
- for k in range(10):pipe('alloy',(a*(.836+k*.058),2.793,-10.64),(a*(.836+k*.058),2.793,10.64),.014)
+   if rng.random()<.1:continue
+   tied=rng.random()<.72
+   bm=be('curtain',0);last=None
+   knot=rng.uniform(.42,.56);wide=rng.uniform(.17,.24);seed=rng.uniform(0,9)
+   for i in range(15):
+    t=i/14;h=2.74-1.06*t
+    pinch=1-(.72*math.exp(-((t-knot)/.13)**2) if tied else 0)
+    if tied and t>knot:pinch=min(pinch,.42+.5*(t-knot))
+    line=[]
+    for c in range(17):
+     s=c/16
+     fold=.017*(1-.35*t)*sin(s*31+seed+.7*sin(t*3+seed))*(.6+.4*pinch)
+     line.append(bm.verts.new(xyz(a*(1.352+fold),h+.006*sin(s*9+seed),z+q*(.6-s*wide*pinch))))
+    if last:
+     for c in range(16):bm.faces.new((last[c],last[c+1],line[c+1],line[c])).smooth=True
+    last=line
+   if tied:
+    h=2.74-1.06*knot;zz=z+q*(.6-wide*.14)
+    tube('curtain',[(a*1.352+.026*cos(k*pi/6),h,zz+.036*sin(k*pi/6)) for k in range(12)],.009,5,True)
+  tube('sashmetal',[(a*1.352,2.752,z-.62),(a*1.352,2.752,z+.62)],.007,6)
+  for q in [-1,1]:
+   x=a*(.824 if a<0 else .93)
+   w=1.29 if a<0 else .96
+   aisle=x-a*w/2
+   # One tall wedge per bench, thinner and rounded towards the aisle at the top.
+   def back(u,v,n,q=q,x=x,z=z):return (x+u,1.6+v,z+q*(.722+.05*(v/.66)-n))
+   r=[.1,.045,.03,.03] if a<0 else [.045,.1,.03,.03]
+   pad('seatvinyl',w,.68,.118,r,back,.024,.011,flip=q>0,welt='seatvinyl',taper=.66)
+   def seat(u,v,n,q=q,x=x,z=z):return (x+u,1.222+n+.016*(v/.23),z+q*(.442-v))
+   r=[.075,.03,.02,.02] if a<0 else [.03,.075,.02,.02]
+   pad('seatvinyl',w,.47,.1,r,seat,.026,.014,flip=q<0,welt='seatvinyl')
+   # White tube frame, open underneath.
+   box('whiteenamel',x,1.152,z+q*.44,w-.1,.03,.3,.006)
+   for e in [aisle+a*.075,x+a*(w/2-.12)]:
+    tube('whiteenamel',bend([(e,.835,z+q*.28),(e,1.14,z+q*.28),(e,1.14,z+q*.63),(e,.835,z+q*.63)],.05),.0165,8)
+    for v in [.28,.63]:pipe('whiteenamel',(e,.823,z+q*v),(e,.833,z+q*v),.043,14)
+   tube('whiteenamel',[(aisle+a*.075,.93,z+q*.63),(x+a*(w/2-.12),.93,z+q*.63)],.0125,7)
+   # Grab handle at the shoulder, brown where the enamel has gone.
+   tube('wornrail',bend([(aisle+a*.012,1.72,z+q*.70),(aisle-a*.022,1.74,z+q*.70),(aisle-a*.022,1.88,z+q*.71),(aisle+a*.012,1.9,z+q*.71)],.02),.009,7)
+ # Luggage rack of close cross slats between two enamelled rails.
+ for x,y,r in [(.8,2.73,.021),(1.35,2.76,.019)]:
+  tube('mint',[(a*x,y,-10.55),(a*x,y,10.55)],r,10)
+  for k in range(-5,6):pipe('mint',(a*x,y,k*1.93-.05),(a*x,y,k*1.93+.05),r+.004,12)
+ tube('mint',[(a*.8,2.785,-10.55),(a*.8,2.785,10.55)],.009,7)
+ for k in range(400):box('mint',a*1.075,2.742,-10.5+k*.0527,.54,.007,.021)
+ for k in range(-6,7):
+  z=k*1.642
+  tube('mint',bend([(a*1.385,2.62,z),(a*1.15,2.69,z),(a*.8,2.71,z)],.12),.014,8)
+  box('mint',a*1.39,2.65,z,.012,.13,.05,.005)
  for d in [-1,1]:
   z=d*11.407
   for q in [-1,1]:
-   pipe('alloy',(a*1.613,.816,z+q*.567),(a*1.613,2.485,z+q*.567),.018)
-   for h in [.818,2.483]:pipe('alloy',(a*1.548,h,z+q*.567),(a*1.613,h,z+q*.567),.022)
+   tube('wornrail',bend([(a*1.56,.86,z+q*.567),(a*1.632,.88,z+q*.567),(a*1.632,2.47,z+q*.567),(a*1.56,2.49,z+q*.567)],.05),.0165,9)
+   for h in [.862,2.488]:
+    box('dustiron',a*1.576,h,z+q*.567,.016,.09,.07,.006)
   for k in range(3):
-   box('shade',a*(1.606-.096*k),.217+.204*k,z,.197,.052,.921,.009)
-   box('lining',a*(1.702-.096*k),.222+.204*k,z,.012,.025,.906)
-  for u in [-1,1]:box('coal',a*1.585,.496,z+u*.471,.208,.593,.036)
- for z in [-4.6,1.7,4.9]:
-  box('shade',a*.965,.244,z,.742,.596,1.707,.063)
-  for k in range(11):box('ink',a*1.343,.289,z-.57+k*.113,.025,.356,.037)
-for j in range(7):
- z=3.094*(j-3)
- box('trim',0,3.172,z,.358,.082,1.189,.023)
- box('warmled',0,3.118,z,.247,.045,1.068,.019)
- pipe('shade',(0,3.21,z+.868),(0,2.916,z+.868),.066)
- for i in range(4):
-  t=i*pi/2+.21
-  pipe('duck',(.029*cos(t),2.977,z+.868+.029*sin(t)),(.183*cos(t+.24),2.977,z+.868+.183*sin(t+.24)),.021,12,.047)
- for i in range(12):
-  t=i*pi/6
-  pipe('alloy',(0,2.882,z+.868),(.213*cos(t),2.923,z+.868+.213*sin(t)),.008,6)
- for i in range(20):
-  def pt(j):return (.213*cos(j*pi/10),2.923,z+.868+.213*sin(j*pi/10))
-  pipe('shade',pt(i),pt(i+1),.011,6)
- box('coal',0,3.815,z,.661,.197,.628,.08)
- for k in range(6):box('ink',0,3.874,z-.16+k*.055,.677,.036,.017)
+   # Chequer plate in a pressed box; the noses are worn, never painted twice.
+   x=a*(1.606-.096*k);y=.217+.204*k
+   box('dustiron',x,y,z,.197,.03,.921,.008)
+   box('wornrail',a*(1.702-.096*k),y+.004,z,.014,.034,.906,.005)
+   for i in range(9):box('dustiron',x,y+.018,z-.4+i*.1,.15,.006,.034,.002)
+  for u in [-1,1]:box('dustiron',a*1.585,.496,z+u*.471,.208,.593,.024,.006)
+  box('nylonblack',a*1.4,.834,z,.3,.018,.92,.006)
+  # Vestibule linings.
+  box('cabinwall',a*1.43,2.9,z,.02,.56,1.6)
+ for z,l in [(-4.6,1.7),(1.7,2.3),(4.9,1.4)]:
+  box('dustiron',a*.985,.3,z,.72,.5,l,.03)
+  for k in range(max(2,int(l/.55))):
+   zz=z-l/2+.3+k*.56
+   if zz>z+l/2-.2:break
+   box('dustiron',a*1.352,.31,zz,.018,.4,.48,.01)
+   for u in [-1,1]:box('wornrail',a*1.366,.47,zz+u*.15,.02,.05,.03,.005)
+   box('wornrail',a*1.368,.14,zz,.02,.035,.09,.006)
+  tube('dustiron',[(a*1.3,.57,z-l/2-.3),(a*1.3,.57,z+l/2+.3)],.022,7)
+ tube('dustiron',[(a*.62,.02,-6.6),(a*.62,.02,6.2)],.026,8)
+pipe('dustiron',(-.62,.22,-2.05),(.62,.22,-2.05),.23,24)
+pipe('dustiron',(-.62,.22,7.0),(.62,.22,7.0),.2,24)
+# Mushroom ventilators in pairs and gaps, a taller flue over the boiler.
+for z in [-10.3,-8.9,-6.2,-5.1,-2.4,.3,1.5,4.4,5.6,8.3]:
+ x=rng.choice([-.34,.34,0])
+ pipe('oldroof',(x,3.74,z),(x,3.9,z),.1,20)
+ pipe('oldroof',(x,3.875,z),(x,3.915,z),.185,24,.175)
+ pipe('oldroof',(x,3.915,z),(x,3.965,z),.175,24,.06)
+pipe('dustiron',(.62,3.6,11.6),(.62,4.05,11.6),.075,18)
+for y in [3.93,4.04]:pipe('dustiron',(.62,y,11.6),(.62,y+.03,11.6),.135,20,.1)
+# Bags left by people who are out on the platform buying supper.
+kinds=['nylonblack','nylonnavy','canvas','nylonred','nylonblack','wovenblue']
+for a in [-1,1]:
+ z=-10.1
+ while z<10:
+  z+=rng.uniform(.42,.7)
+  if rng.random()<.46:z+=rng.uniform(.5,1.7);continue
+  if z>10.1:break
+  kind=rng.choice(kinds);w=rng.uniform(.36,.56);h=rng.uniform(.24,.33);d=rng.uniform(.26,.36)
+  at=bag(kind,a*1.09,2.752,z,w,h,d,pi/2+rng.uniform(-.25,.25))
+  if kind=='wovenblue':
+   for k in range(4):
+    u=-w*.36+k*w*.24
+    tube('wovenwhite' if k%2 else 'nylonred',[at(u,-h*.42,s*(d*.5+.02)) if e else at(u,h*.42,s*(d*.5+.02)) for s,e in ((1,0),(1,1))],.008,4)
+  strap('nylonblack' if kind!='nylonblack' else 'nylonnavy',at,w,h,d,.05)
+for j in range(13):
+ z=(j-6)*1.642
+ for a in [-1,1]:
+  if rng.random()<.62:
+   # Water, noodles, sunflower seeds and an enamel mug.
+   n=rng.randint(1,3)
+   for i in range(n):
+    x,zz=a*rng.uniform(1.06,1.3),z+rng.uniform(-.22,.22)
+    c=rng.random()
+    if c<.45:
+     for m,y,r,R,h in [('bottle',1.526,.031,.033,.135),('bottle',1.661,.033,.013,.045),('nylonred',1.706,.015,.015,.02),('wovenwhite',1.571,.0335,.0335,.05)]:pipe(m,(x,y,zz),(x,y+h,zz),r,12,R)
+    elif c<.7:
+     pipe('nylonred',(x,1.526,zz),(x,1.63,zz),.047,18,.06);pipe('tabletop',(x,1.63,zz),(x,1.635,zz),.062,18)
+    elif c<.86:
+     pipe('whiteenamel',(x,1.526,zz),(x,1.612,zz),.043,18)
+     tube('whiteenamel',bend([(x,1.6,zz+.042),(x,1.59,zz+.075),(x,1.545,zz+.072),(x,1.54,zz+.042)],.02),.005,6)
+    else:pad('plasticbag',.2,.13,.05,[.03]*4,lambda u,v,k,x=x,zz=zz:(x+v,1.55+k,zz+u),.016,.012)
+  if rng.random()<.3:bag(rng.choice(['wovenblue','nylonblack','cardboard','canvas']),a*rng.uniform(.95,1.2),.824,z+rng.choice([-.44,.44]),.34,.24,.24,rng.uniform(-.3,.3))
 finish()
+
 start('Old_Door')
-flange('green',0,1.803,0,.082,(1.014,2.419,.019,0),(.726,1.139,.071,.341))
-flange('gasket',.035,2.144,0,.028,(.744,1.151,.067,0),(.682,1.067,.052,0))
-box('carpane',0,2.138,0,.016,1.117,.742)
+flange('oldgreen',0,1.803,0,.066,(1.014,2.419,.019,0),(.726,1.139,.071,.341))
+flange('gasket',.032,2.144,0,.02,(.744,1.151,.067,0),(.682,1.067,.052,0))
+flange('gasket',-.032,2.144,0,.02,(.744,1.151,.067,0),(.682,1.067,.052,0))
+box('dirtyglass',0,2.138,0,.01,1.117,.742)
 for d in [-1,1]:
- box('alloy',d*.063,1.366,.318,.051,.177,.073,.017)
- pipe('trim',(d*.103,1.393,.318),(d*.103,1.393,.173),.02)
-for y in [.893,1.81,2.516]:pipe('alloy',(.063,y,-.485),(.063,y+.09,-.485),.027)
+ box('sashmetal',d*.045,1.366,.36,.02,.177,.073,.008)
+ tube('wornrail',bend([(d*.05,1.393,.36),(d*.1,1.393,.36),(d*.1,1.393,.24)],.02),.011,8)
+ box('oldstripe',d*.036,1.545,0,.012,.142,.98,.004)
+ for h in [1.335,1.1]:tube('oldgreen',[(d*.034,h,-.44),(d*.034,h,.44)],.011,6)
+ box('sashmetal',d*.036,.72,0,.006,.18,.92,.003)
+ tube('sashmetal',[(d*.05,1.72,-.33),(d*.05,1.72,.33)],.008,7)
+for y in [.893,1.81,2.516]:pipe('wornrail',(.043,y,-.485),(.043,y+.09,-.485),.02)
 finish()
+
 start('Old_Diesel')
 for d in [-1,1]:
  trucks(d*5.926,[-1.787,0,1.787])
-box('engine',0,1.269,0,3.197,1.421,19.617,.095)
-box('biscuit',0,2.521,0,3.142,1.175,19.509,.123)
-box('shade',0,3.227,0,3.13,.611,19.348,.241)
-box('charcoal',0,.271,0,2.902,.823,6.705,.129)
+box('locoblue',0,1.269,0,3.197,1.421,19.617,.095)
+box('lococream',0,2.521,0,3.142,1.175,19.509,.123)
+box('oldroof',0,3.227,0,3.13,.611,19.348,.241)
+box('dustiron',0,.271,0,2.902,.823,6.705,.129)
 for a in [-1,1]:
- for y in [.998,1.856]:box('biscuit',a*1.606,y,0,.016,.043,19.418)
+ for y in [.998,1.856]:box('lococream',a*1.606,y,0,.016,.043,19.418)
  for j in range(7):
   z=(j-3)*2.174
   if j in [0,1,5,6]:
-   box('coal',a*1.577,2.558,z,.049,.694,1.944,.02)
-   for k in range(10):box('trim',a*1.604,2.284+k*.062,z,.031,.022,1.886)
-   for k in range(8):box('shade',a*1.609,1.252+k*.062,z,.022,.024,1.865)
+   box('nylonblack',a*1.577,2.558,z,.049,.694,1.944,.02)
+   for k in range(10):box('oldroof',a*1.604,2.284+k*.062,z,.031,.022,1.886)
+   for k in range(8):box('dustiron',a*1.609,1.252+k*.062,z,.022,.024,1.865)
   else:
    box('gasket',a*1.583,2.497,z,.038,.746,.571,.017)
    box('glass',a*1.606,2.496,z,.019,.668,.492,.009)
@@ -194,76 +509,122 @@ for a in [-1,1]:
   box('glass',a*.748,2.522,d*9.806,1.229,.823,.053,.023)
   pipe('ink',(a*.65,2.096,d*9.86),(a*1.085,2.791,d*9.86),.017)
   for q in [1.062,1.312]:
-   pipe('alloy',(a*q,1.551,d*9.761),(a*q,1.551,d*9.887),.109,24)
+   pipe('wornrail',(a*q,1.551,d*9.761),(a*q,1.551,d*9.887),.109,24)
    pipe('signalred' if q<1.2 else 'lamp',(a*q,1.551,d*9.891),(a*q,1.551,d*9.913),.081,24)
-  pipe('harness',(a*.22,.415,d*9.801),(a*.401,.062,d*10.09),.038)
+  tube('wornrail',bend([(a*1.5,.62,d*9.76),(a*1.5,.62,d*9.9),(a*1.5,1.9,d*9.9),(a*1.5,1.9,d*9.76)],.05),.018,8)
 for d in [-1,1]:
  box('signalred',0,1.55,d*9.811,1.143,.307,.04)
- box('shade',0,.27,d*9.809,2.827,.762,.11,.048)
- for k in range(15):box('signalred',k*.172-1.204,.192,d*9.879,.09,.417,.026,0,-.5 if k<7 else .5)
+ box('dustiron',0,.27,d*9.809,2.827,.762,.11,.048)
+ for k in range(15):box('signalred' if k%2 else 'whiteenamel',k*.172-1.204,.192,d*9.879,.09,.417,.026,0,-.5 if k<7 else .5)
  pipe('gasket',(0,3.242,d*9.534),(0,3.242,d*9.799),.249,36)
  pipe('lamp',(0,3.242,d*9.799),(0,3.242,d*9.822),.174,32)
- box('ink',0,.467,d*9.987,.362,.316,.409,.061)
- box('shade',0,.466,d*10.185,.321,.251,.24,.038)
- box('coal',.11,.458,d*10.324,.141,.242,.195,.044)
- pipe('ink',(-.144,.517,d*10.211),(-.144,.517,d*10.351),.063,16)
+ for a in [-1,1]:pipe('wornrail',(a*.42,3.52,d*9.3),(a*.42,3.52,d*9.72),.04,16,.085)
+ box('dustiron',0,.467,d*9.987,.362,.316,.409,.061)
+ box('wornrail',0,.466,d*10.185,.321,.251,.24,.038)
+ box('wornrail',.11,.458,d*10.324,.141,.242,.195,.044)
  for a in [-1,1]:
   for q in [-1,1]:
    x=a*(.786+q*.081)
-   pts=[(x,.772,d*9.846),(x,.546,d*10.024),(x-.063,.305,d*10.128),(x-.173,.247,d*10.136),(x-.263,.364,d*10.042)]
-   for u,v in zip(pts,pts[1:]):pipe('gasket',u,v,.032,12)
-   pipe('signalred',pts[0],(x,.796,d*9.914),.044)
+   tube('gasket',bend([(x,.772,d*9.846),(x,.546,d*10.024),(x-.063,.305,d*10.128),(x-.173,.247,d*10.136),(x-.263,.364,d*10.042)],.08),.032,10)
+   pipe('signalred',(x,.772,d*9.846),(x,.796,d*9.914),.044)
   for u in [-1,1]:
    pipe('trim',(a*.748+u*.626,2.102,d*9.838),(a*.748+u*.626,2.917,d*9.838),.021)
-   pipe('alloy',(a*.748-.633,2.513+u*.411,d*9.838),(a*.748+.633,2.513+u*.411,d*9.838),.016)
-  pipe('gasket',(a*.241,2.112,d*9.863),(a*.926,2.581,d*9.863),.013)
-  pipe('ink',(a*.943,2.243,d*9.873),(a*.943,2.854,d*9.873),.019)
+  pipe('ink',(a*.943,2.243,d*9.873),(a*.943,2.854,d*9.873),.012)
  for a in [-1,1]:
-  for i in range(6):box('alloy',a*.698,1.124+i*.042,d*9.826,1.21,.017,.021)
-  pipe('trim',(a*1.416,.859,d*9.849),(a*1.416,1.875,d*9.849),.028)
-  pipe('trim',(a*.192,1.891,d*9.853),(a*1.418,1.891,d*9.853),.021)
-  box('engine',a*.75,2.988,d*9.818,1.436,.069,.249,.022)
-  for j in range(3):box('alloy',a*1.593,.372+j*.158,d*8.144,.209,.04,.493)
+  for i in range(6):box('wornrail',a*.698,1.124+i*.042,d*9.826,1.21,.017,.021)
+  box('locoblue',a*.75,2.988,d*9.818,1.436,.069,.249,.022)
+  for j in range(3):box('dustiron',a*1.593,.372+j*.158,d*8.144,.209,.04,.493)
 for z in [-4.61,0,4.61]:
- pipe('coal',(0,3.456,z),(0,3.606,z),1.167,48)
+ pipe('nylonblack',(0,3.456,z),(0,3.606,z),1.167,48)
  for k in range(-8,9):
   u=k*.129;t=math.sqrt(1.23-u*u)
-  pipe('shade',(u,3.606,z-t),(u,3.606,z+t),.02,8)
+  pipe('dustiron',(u,3.606,z-t),(u,3.606,z+t),.02,8)
 finish()
+
 start('Old_Shelter')
-box('agedcast',0,2.191,0,.528,4.382,.622,.017)
-box('shade',0,.06,0,.594,.12,.696,.012)
-box('railcream',0,2.598,0,.551,2.624,.648,.009)
+# Twelve metres of roof: flat slab, deep longitudinal beams, one column.
+box('soffit',0,2.191,0,.5,4.382,.594,.012)
+box('agedcast',0,.05,0,.6,.1,.71,.014)
 for side in [-1,1]:
- for k in range(7):
-  for j in range(4):
-   box('tilewine',side*.284,.271+j*.291,(k-3)*.093,.038,.286,.089,.003)
-   if k<6:box('tilewine',(k-2.5)*.098,.271+j*.291,side*.342,.094,.286,.034,.003)
-box('trim',0,1.314,0,.613,.052,.729,.005)
-box('agedcast',0,4.126,0,7.424,.503,.457,.023)
+ for k in range(6):
+  for j in range(6):
+   # Upright glazed tiles, 100 x 200 mm; a few corners have gone.
+   if rng.random()<.03:continue
+   box('redtile',side*.262,.205+j*.203,(k-2.5)*.106,.026,.194,.1,.003)
+   if k<5:box('redtile',(k-2)*.106,.205+j*.203,side*.309,.1,.194,.026,.003)
+ for e in [-1,1]:box('sashmetal',side*.268,.71,e*.316,.02,1.22,.02,.004)
+box('agedcast',0,1.327,0,.574,.03,.668,.005)
+box('soffit',0,4.15,0,7.5,.36,.42,.016)
 for a in [-1,1]:
- for z in [-3,3]:
-  pipe('shade',(a*2.66,4.165,z),(a*2.66,4.51,z),.023)
-  pipe('shade',(a*2.66,4.014,z),(a*2.66,4.173,z),.182,24,.068)
-  pipe('warmled',(a*2.66,3.991,z),(a*2.66,4.016,z),.153,24)
- for j in range(4):
-  box('railcream',a*3.891,4.529,(j-1.5)*3,.732,.116,2.988,.017)
- box('agedcast',a*4.238,4.404,0,.129,.379,11.991,.011)
+ # Tapered bracket below the cross beam.
+ bm=be('soffit',0)
+ pts=[(a*.24,3.98),(a*1.35,3.98),(a*.24,3.52)]
+ for zz in (-1,1):
+  vs=[bm.verts.new(xyz(x,y,zz*.17)) for x,y in pts]
+  bm.faces.new(vs if zz*a>0 else vs[::-1])
+ vs=[bm.verts.new(xyz(x,y,z)) for x,y,z in [(a*1.35,3.98,-.17),(a*1.35,3.98,.17),(a*.24,3.52,.17),(a*.24,3.52,-.17)]]
+ bm.faces.new(vs if a<0 else vs[::-1])
+ box('soffit',a*1.28,4.315,0,.26,.42,11.996,.014)
+ box('soffit',a*3.62,4.335,0,.2,.36,11.996,.014)
+ box('soffit',a*2.1,4.565,0,4.32,.12,11.998)
+ box('agedcast',a*4.24,4.56,0,.07,.17,11.998,.008)
+ # Corrugated blue fascia, the colour every traveller remembers.
+ bm=be('skyblue',0);last=None
+ n=11*24
+ for i in range(n+1):
+  z=-5.999+i*11.998/n
+  x=a*(4.305+.016*sin(i*2*pi/6))
+  line=[bm.verts.new(xyz(x,y,z)) for y in (4.36,4.79)]
+  if last:
+   f=(last[0],line[0],line[1],last[1])
+   bm.faces.new(f if a<0 else f[::-1]).smooth=True
+  last=line
+ bm=be('skyblue',0);last=None
+ for i in range(n+1):
+  z=-5.999+i*11.998/n
+  x=a*(4.302+.016*sin(i*2*pi/6))
+  line=[bm.verts.new(xyz(x,y,z)) for y in (4.36,4.79)]
+  if last:
+   f=(last[0],line[0],line[1],last[1])
+   bm.faces.new(f[::-1] if a<0 else f).smooth=True
+  last=line
+ box('skyblue',a*4.31,4.795,0,.09,.02,11.998)
+ box('skyblue',a*4.3,4.357,0,.07,.012,11.998)
+ # Eight-sided green lamp housings, most of them older than the bulbs.
+ for z in [-4,0,4]:
+  pipe('lamphouse',(a*2.45,4.505,z),(a*2.45,4.42,z),.18,8,.165)
+  pipe('nylonblack',(a*2.45,4.424,z),(a*2.45,4.414,z),.125,16)
+  pipe('warmled',(a*2.45,4.416,z),(a*2.45,4.404,z),.062,14)
+  for r in [.125,.08]:tube('lamphouse',[(a*2.45+r*cos(k*pi/8),4.405,z+r*sin(k*pi/8)) for k in range(16)],.004,4,True)
+ # Slack wiring clipped along the beam.
+ for j in range(2):
+  tube('nylonblack',[(a*(1.43+.03*j),4.44-.035*abs(sin(i*pi/4+j*.3)),-6+i*.5) for i in range(25)],.0085,5)
+ for z in [-4,0,4]:tube('nylonblack',bend([(a*1.44,4.44,z+.2),(a*1.9,4.49,z+.1),(a*2.27,4.49,z)],.1),.007,5)
+# Downpipe with a crooked joint, cream above and black below.
+tube('wovenwhite',bend([(-.3,1.35,.36),(-.31,2.6,.36),(-.295,2.66,.36),(-.3,4.1,.36)],.03),.043,12)
+tube('nylonblack',[(-.3,.03,.36),(-.3,1.37,.36)],.047,12)
+for y in [.5,1.36,2.62,3.7]:box('sashmetal',-.3,y,.353,.12,.028,.11,.006)
+finish()
+
+start('Old_Horn')
+# Grey re-entrant loudspeakers, one for each platform side.
+box('dustiron',0,0,0,.1,.16,.1,.012)
 for a in [-1,1]:
- for y in [.079,.515,2.13,3.774]:
-  box('agedcast',0,y,0,.558,.022,.649,.006)
- for z in [-5.17,-2.43,2.43,5.17]:
-  box('shade',a*.586,4.474,z,.203,.014,.057)
-  pipe('shade',(a*.586,4.353,z),(a*.586,4.478,z),.012,8)
- for j in range(3):pipe('shade',(a*(.539+j*.052),4.361,-6),(a*(.539+j*.052),4.361,6),.016,8)
- box('biscuit',a*1.56,4.368,0,.233,.427,11.995,.016)
- box('agedcast',a*3.491,4.427,0,.163,.425,11.995,.013)
- box('engine',a*3.577,4.489,0,.024,.252,11.996,.005)
- box('trim',a*1.763,4.593,0,3.539,.203,11.996,.021)
- pipe('shade',(a*.317,.29,.351),(a*.317,4.21,.351),.041)
- for z in [-4,-2,0,2,4]:
-  box('agedcast',a*1.77,4.441,z,3.336,.113,.122,.011)
- for z in [-3.31,3.31]:
-  box('shade',a*1.561,4.114,z,.228,.111,1.367,.022)
-  for q in [-1,1]:pipe('warmled',(a*1.561+.056*q,4.047,z-.649),(a*1.561+.056*q,4.047,z+.649),.024)
+ pipe('oldroof',(a*.05,-.03,0),(a*.16,-.05,0),.045,16,.05)
+ pipe('oldroof',(a*.16,-.05,0),(a*.42,-.11,0),.05,28,.17)
+ tube('oldroof',[(a*(.42+.0*k),-.11+.17*cos(k*pi/14),.17*sin(k*pi/14)) for k in range(28)],.009,5,True)
+ pipe('nylonblack',(a*.405,-.107,0),(a*.41,-.108,0),.15,24)
+finish()
+
+start('Old_Luggage')
+# A family's things, set down where the coach should stop.
+# Black wheeled suitcase with the handle left up.
+at=bag('nylonblack',.66,.045,.1,.42,.6,.24,-.2)
+for u in [-.13,.13]:tube('sashmetal',[at(u,.27,-.05),at(u,.62,-.06)],.006,6)
+tube('nylonblack',[at(-.14,.62,-.06),at(.14,.62,-.06)],.013,7)
+for u in [-.15,.15]:pipe('gasket',at(u-.018,-.31,-.09),at(u+.018,-.31,-.09),.035,14)
+tube('nylonnavy',[at(-.21,-.05,.05),at(-.21,.27,.05),at(.21,.27,.05),at(.21,-.05,.05)],.004,4)
+at=bag('nylonred',-.52,0,.18,.3,.4,.2,.5)
+strap('nylonblack',at,.3,.4,.2,.06)
+bag('plasticbag',.33,0,.42,.26,.2,.18,.8)
 finish()

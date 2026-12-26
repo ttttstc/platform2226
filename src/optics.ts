@@ -8,7 +8,7 @@ import {
 } from 'three/tsl'
 import { sunDir, summerSun, nose, trainLength } from './daylight'
 import { transit, reveal, collapse } from './transit'
-import { createTimeFrontTSL } from './chronology'
+import { createTimeFrontTSL, lensCurve } from './chronology'
 import { createShallowsTSL, reflectionView } from './water'
 import { ripples } from './waterline'
 import { gpuReady, uploadCanvases } from './startup'
@@ -75,6 +75,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const projScale=uniform(new T.Vector2(1,1))
   const unproject=uniform(camera.projectionMatrixInverse)
   const jitterNDC=uniform(new T.Vector2(0,0))
+  const ditherU=uniform(0)
   const taaResetU=uniform(1)
   const cameraWorld=uniform(camera.matrixWorld)
   const sunDirU=uniform(sunDir.clone())
@@ -86,6 +87,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const fade=player && avatarFade(renderer,camera,player)
   const abandoned=uniform(0)
   const granite=uniform(0)
+  // 1 under the flat winter sky of 2006: a small camera, little colour, no visible sun.
+  const overcast=uniform(0)
+  let adapted=0
   const toSRGB=uniform(1)
 
   const downTexel=uniform(new T.Vector2())
@@ -143,7 +147,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       // Materialize before the loop so TSL doesn't emit the four normal
       // reconstruction taps inside every horizon sample.
       const normal=normalize(cross(dx,dy)).toVar()
-      const angle=noise(fragCoord()).mul(6.283)
+      // The dither moves with the temporal samples, so it averages out instead of showing as cloth.
+      const angle=noise(fragCoord().add(ditherU.mul(5.588238))).mul(6.283)
       const dir=vec2(cos(angle),sin(angle)).toVar()
       const occ=float(0).toVar()
       const rScaled=min(128,float(.38).div(pz.mul(px.y))).mul(1/324).toVar()
@@ -180,10 +185,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       sumW.addAssign(w)
     }
     const fx=frac.x, fy=frac.y, ifx=fx.oneMinus(), ify=fy.oneMinus()
-    accum(0,0,ifx.mul(ify))
-    accum(1,0,fx.mul(ify))
-    accum(0,1,ifx.mul(fy))
-    accum(1,1,fx.mul(fy))
+    // Three texels wide: exactly one period of the dither, so no pattern is left on plain walls.
+    const wx=[ifx,float(1),float(1),fx],wy=[ify,float(1),float(1),fy]
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++)accum(i-1,j-1,wx[i].mul(wy[j]))
     return sumAO.div(sumW)
   })
 
@@ -463,9 +467,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const st=stNode()
     const lens=st.mul(2).sub(1)
     const r2=dot(lens,lens)
-    const warped=lens.mul(float(.935).add(r2.mul(.032)))
+    const warped=lens.mul(lensCurve(lens))
     const u=warped.mul(.5).add(.5).toVar()
-    const ca=warped.mul(r2).mul(float(.00037).add(motionU.mul(.00014))).toVar()
+    const ca=warped.mul(r2).mul(float(.00037).add(overcast.mul(.00046)).add(motionU.mul(.00014))).toVar()
     const night=transitU.y
     const pulse=float(0).toVar()
     If(transitU.x.greaterThan(0),()=>{
@@ -511,7 +515,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       .add(blurTex[2].sample(uvRT).level(lod0).rgb.mul(.22))
       .add(blurTex[3].sample(uvRT).level(lod0).rgb.mul(.3))
       .add(blurTex[4].sample(uvRT).level(lod0).rgb.mul(.35))
-    const beam=sampleBilateralVolume(u,p.z.negate())
+    const beam=sampleBilateralVolume(u,p.z.negate()).mul(overcast.mul(.93).oneMinus())
     const voidMask=float(0).toVar()
     If(night.greaterThan(0),()=>{
       const view=normalize(vec3(mat3(cameraWorld).mul(p)))
@@ -520,27 +524,35 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     })
     const bloomGain=float(.066).add(night.mul(.041)).sub(abandoned.mul(.015))
     const beamTint=mix(vec3(float(1).sub(abandoned.mul(.18))),vec3(.42,.17,.074).mul(transitU.z),night)
-    pixel.addAssign(float(1).sub(voidMask.mul(.94)).mul(flare.mul(bloomGain).add(beam.mul(beamTint))))
-    pixel.addAssign(night.oneMinus().mul(sunlight(u)).mul(mix(vec3(1),vec3(.71,1.26,2.1),abandoned)).add(vec3(.19,.154,.102).mul(pulse)))
+    pixel.addAssign(float(1).sub(voidMask.mul(.94)).mul(flare.mul(mix(vec3(1),vec3(1.62,1.31,1.16),overcast)).mul(bloomGain).add(beam.mul(beamTint))))
+    pixel.addAssign(night.oneMinus().mul(overcast.oneMinus()).mul(sunlight(u)).mul(mix(vec3(1),vec3(.71,1.26,2.1),abandoned)).add(vec3(.19,.154,.102).mul(pulse)))
     pixel.mulAssign(float(1).sub(float(.143).sub(abandoned.mul(.033)).mul(r2)))
-    const whiteBalance=mix(vec3(1.034,1.014,.978),vec3(1),abandoned)
+    const whiteBalance=mix(mix(vec3(1.034,1.014,.978),vec3(.996,1.004,.992),overcast),vec3(1),abandoned)
     const tone=shoulder(pixel.mul(exposureU).mul(whiteBalance)).toVar()
     const luma=dot(tone,vec3(.23,.69,.08))
-    tone.assign(mix(vec3(luma),tone,mix(.894,.928,abandoned)))
+    tone.assign(mix(vec3(luma),tone,mix(mix(.894,.83,overcast),.928,abandoned)))
     tone.mulAssign(mix(vec3(1),mix(vec3(.89,.995,1.07),vec3(1.014,1.005,.978),smoothstep(.03,.55,luma)),abandoned))
     tone.addAssign(vec3(.0028,.0037,.0049).add(vec3(.002,.004,.006).mul(abandoned)).mul(smoothstep(0,.32,luma).oneMinus()))
+    // Lifted, slightly green shadows of an early compact camera.
+    // Its highlights clip hard, so the cloud deck is paper white.
+    tone.assign(mix(tone,tone.mul(1.17).add(vec3(.0031,.0038,.0033)),overcast))
     const linearOut=max(tone,vec3(0))
     const depth=select(abandoned.greaterThan(.5),floodedTex.sample(uvRT).level(lod0).a,max(1,p.z.negate()))
     const srgbOut:any=sRGBTransferOETF(linearOut)
     const encoded:any=select(toSRGB.greaterThan(.5),srgbOut,linearOut)
-    const grain=noise(fragCoord().add(fract(timeU.mul(13)).mul(243))).sub(.5)
-    const finalRGB=encoded.add(grain.mul(float(.017).sub(luma.mul(.008)).sub(abandoned.mul(.003))))
+    // White noise: an ordered pattern reads as woven cloth on flat walls.
+    const seed=fragCoord().add(fract(timeU.mul(13)).mul(243))
+    const grain=fract(sin(dot(seed,vec2(12.9898,78.233))).mul(43758.5453)).sub(.5)
+    const finalRGB=encoded.add(grain.mul(float(.017).add(overcast.mul(.011)).sub(luma.mul(float(.008).add(overcast.mul(.01)))).sub(abandoned.mul(.003))))
     return vec4(finalRGB,depth)
   })())
 
+  const presentClip=uniform(new T.Matrix4()),ruinsClip=uniform(new T.Matrix4())
   const crossing=quad(createTimeFrontTSL(
-    stNode(),rtUV,present.texture,ruins.texture,weather.erosion,transit.blend,timeU
+    stNode(),rtUV,present.texture,ruins.texture,weather.erosion,transit.blend,timeU,
+    presentClip,ruinsClip,cameraWorld,projScale
   ))
+  let turn=-1
 
   let taaIndex=0, taaFrame=0, taaLastEra=-1
 
@@ -554,13 +566,17 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     worldToSun.value.copy(world.sun.shadow.matrix)
     abandoned.value=after?1:0
     granite.value=world.era===0?1:world.era===1?2:0
+    overcast.value=world.era===3?1:0
     drawAvatarShadow?.(after)
     // During a fade, leave the VRM in its shadow scene until the
     // unobstructed station has been drawn from this same viewpoint.
     const fading=avatar && player?.visible && fade && avatar.opacity<1
     if(player && !fading)world.scene.add(player)
     transitU.value.copy(after?still:transit.field.value)
-    exposureU.value=after?1.16:world.era===1?2.05:world.era===3?1.56:2.17
+    // The 2006 camera meters for the dim coach, so the windows burn out behind it.
+    const indoors=world.era===3&&transit.occupied&&transit.mode===3?1:0
+    adapted=resetTAA?indoors:adapted+(indoors-adapted)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
+    exposureU.value=after?1.16:world.era===1?2.05:world.era===3?2.75+4.75*adapted:2.17
     toSRGB.value=output===null?1:0
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])
@@ -591,6 +607,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       taaFrame++
     }
     jitterNDC.value.set(jx,jy)
+    ditherU.value=(ditherU.value+1)%8
     renderer.setRenderTarget(frame)
     renderer.render(world.scene,camera)
     pe[8]=0; pe[9]=0
@@ -711,10 +728,22 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       deltaU.value=t-timeU.value
       timeU.value=t
       motionU.value=motion
-      if(transit.blend.value===0||!next)renderWorld(world,null)
-      else{
-        renderWorld(world,present)
-        renderWorld(next,ruins)
+      if(transit.blend.value===0||!next){
+        turn=-1
+        renderWorld(world,null)
+      }else{
+        // Both eras are needed for the first picture, then they take turns. Once the
+        // front has left the frame, only the destination remains worth drawing.
+        const opening=turn<0,arrived=transit.blend.value>.93
+        turn=(turn+1)%2
+        if(opening||(turn===0&&!arrived)){
+          renderWorld(world,present)
+          presentClip.value.copy(currentVP)
+        }
+        if(opening||turn===1||arrived){
+          renderWorld(next,ruins)
+          ruinsClip.value.copy(currentVP)
+        }
         renderer.setRenderTarget(null)
         crossing.render(renderer)
       }

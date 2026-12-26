@@ -3,9 +3,28 @@ import type { WebGPURenderer } from 'three/webgpu'
 
 const uploaded=new WeakSet<Texture>()
 
+// Once the visitor is walking, other eras are built between two frames.
+// scheduler.yield() resumes ahead of rendering, so a chain of short batches
+// would still hold the picture for seconds. Work instead within a slice of
+// each frame, and take a larger slice when somebody is waiting for the result.
+let slice:(()=>number)|null=null,sliceStart=0
+export function paceBackground(budget:()=>number){
+  slice=budget
+  sliceStart=performance.now()
+}
+export function nextFrame(){
+  return new Promise<void>(resolve=>{
+    const resume=()=>{sliceStart=performance.now();resolve()}
+    if(document.hidden)setTimeout(resume,0)
+    // Leave the frame callback first, so that the picture is submitted before more work.
+    else requestAnimationFrame(()=>setTimeout(resume,0))
+  })
+}
+
 // A microtask would continue inside the same long task. Return control to
 // the browser between CPU batches so input and the loading sign can update.
 export function yieldPage() {
+  if(slice)return performance.now()-sliceStart<slice()?Promise.resolve():nextFrame()
   // scheduler.yield avoids nested timer clamping while keeping input responsive.
   const scheduler=(globalThis as any).scheduler
   return scheduler?.yield ? scheduler.yield() as Promise<void> : new Promise<void>(resolve=>setTimeout(resolve,0))

@@ -3,6 +3,8 @@ import { asin, atan, clamp, float, renderGroup, smoothstep, texture, uniform, ve
 
 export const sunDir = new T.Vector3(.47,.59,-.81).normalize()
 export const solarPower = new T.Color(9.78,9.24,8.32)
+// 2006 is a grey January day. Only a trace of direct light survives the cloud.
+export const overcastSun = .035
 // The summer sun sits high behind the viewer's right shoulder. Keep its
 // direction identical in the HDR sky, probe bake, shadows and water.
 export const summerSun = new T.Vector3(.729,1,.534).normalize()

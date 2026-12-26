@@ -60,8 +60,13 @@ for(let i=0;i<7;i++){
  const z=-17.25-i*20
  place(train,prefix+'Coach',0,0,z)
  for(const t of doorOffsets)for(const a of [-1,1])place(train,prefix+'PlugDoor',a*1.568,0,z+t,a>0?0:Math.PI)
- if(orbital)place(train,'HZ_Upper',0,0,z)
- for(const t of rowLayout(orbital))place(train,prefix+'CoachRow',0,0,z+t)
+ if(orbital){
+  place(train,'HZ_Upper',0,0,z);place(train,'HZ_Cabin',0,0,z)
+  for(const t of rowLayout(true)){
+   for(const x of [-.86,.646,1.155])place(train,'HZ_Seat',x,0,z+t)
+   place(train,'HZ_Console',-.505,0,z+t-.1)
+  }
+ }else for(const t of rowLayout(false))place(train,'CoachRow',0,0,z+t)
 }
 if(orbital)for(const z of [32,16,0,-16,-32,-48])place(main,'HZ_Lift',0,z===16?1.73:.56,z)
 }

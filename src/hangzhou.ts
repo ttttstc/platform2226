@@ -4,8 +4,8 @@ import {doorOffsets,doorPositions} from './transit'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {box,rod,paint,label,block,random,slab,obstacles} from './parts'
 import {concrete,paving} from './surface'
-import {woodland} from './wildTrees'
-import {buildTrack,adjacentTrack,lowTracks} from './railsTrack'
+import {oldPlatform,oldPillars,oldCarts,oldBins,oldBags,oldBenchEvery,weatheredMaterial} from './platform2006'
+import {buildTrack,adjacentTrack} from './railsTrack'
 import {tactile} from './deck'
 
 import {afterCity} from './afterCity'
@@ -56,8 +56,7 @@ const skins:Record<string,[string,string,number,number]>={
  HZ_DisplayArmor:['armature','coal',1.17,.73], HZ_GateMotor:['coupler','ivory',.88,.42],
  HZ_Switchgear:['switchgear','ivory',1.72,.32], HZ_ControlRoom:['cabinet','shade',2.55,.27],
  HZ_Impeller:['intake','coal',1.52,.61], HZ_Cargo:['vessel','ivory',2.25,.44],
- Old_Seat:['upholstery','duck',.61,.035],Old_Coach:['enamel','green',2.6,.296],Old_Door:['enamel','green',1.7,.32],
- HZ_Skiff:['vessel','ivory',.933,.51], HZ_Bridge:['fairing','ivory',2.37,.45],
+  HZ_Skiff:['vessel','ivory',.933,.51], HZ_Bridge:['fairing','ivory',2.37,.45],
  HZ_Textile:['upholstery','twilled',.419,.013], HZ_Mechanic:['armature','ivory',.69,.27],
  HZ_Upper:['traction','ivory',1.418,.38], HZ_Panel:['console','porcelaincoat',.86,.22],
  HZ_Structure:['traction','shade',1.64,.23], HZ_Frame:['armature','coal',1.02,.34],
@@ -75,7 +74,6 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
    skin.roughness=1.53
    skin.normalScale.setScalar(.42)
   }
-  if(key==='Old_Seat'){skin.color.setHex(0x81e6ea);skin.roughness=.753}
   if(key==='HZ_Panel'){
    skin.color.multiplyScalar(1.44)
    skin.roughness=.81
@@ -111,6 +109,20 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
  geo.setAttribute('uv',new T.BufferAttribute(st,2))
  return true
 }
+const cladding:Record<string,[number,string]>={
+ ivory:[0xc4c3bb,'moulded'],shade:[0x7f8788,'coated'],coal:[0x34393c,'coated'],chalk:[0xc9c8c0,'moulded'],charcoal:[0x2d3337,'coated']
+}
+const clads=new Map<string,T.MeshStandardMaterial>()
+function trainFinish(kit:string,name:string){
+ if(!['HZ_Coach','HZ_Upper','HZ_UpperFar','HZ_PlugDoor','HZ_Nose','HZ_Bridge'].includes(kit)||!cladding[name])return null
+ if(!clads.has(name)){
+  const [color,finish]=cladding[name]
+  const m=new T.MeshStandardMaterial({color,roughness:.5,metalness:.1})
+  m.name='train-'+name;m.userData.finish=finish
+  clads.set(name,m)
+ }
+ return clads.get(name)!
+}
 async function loadKit(era:number){
  const group=await preloadKit(era)
  if(group.userData.prepared)return
@@ -131,6 +143,11 @@ async function loadKit(era:number){
  group.traverse(o=>{
   if(!(o instanceof T.Mesh))return
   const mat=o.material as T.MeshStandardMaterial
+  const old=weatheredMaterial(mat)
+  if(old){o.material=old;return}
+  // The train itself is moulded panels and coated frame, not cast station structure.
+  const clad=era===1?trainFinish(o.parent?.name??'',mat.name):null
+  if(clad){o.material=clad;return}
   if(mat.name==='mineral'||mat.name==='agedcast')o.material=mineral
   if(mat.name==='twilled'||mat.name==='seatweave'&&o.parent?.name==='HZ_Upper')skinPart(o,mat.name==='twilled'?'HZ_Textile':'HZ_CoachRow',mat)
   if(era===1&&o.parent?.name.startsWith('HZ_')){
@@ -145,7 +162,6 @@ async function loadKit(era:number){
     skinPart(o,'HZ_SeatShell',mat)
    }
   }
-  if(mat.name==='duck')skinPart(o,'Old_Seat',mat)
   if(mat.name==='linen'&&o.parent?.name.endsWith('PlugDoor'))skinPart(o,'DoorLiner',mat)
   if(mat.name==='ceiling'&&o.parent?.name==='Coach')skinPart(o,'CoachLiner',mat)
   if(mat.name==='walnut')skinPart(o,'Veneer',mat)
@@ -163,6 +179,9 @@ async function loadKit(era:number){
   }
   if(mat.name==='opal')o.material=paint(0xe7e6d8,.36,.09,.36)
   if(mat.name==='warmled')o.material=paint(0xfff6e6,.45,.02,1.43)
+  if(mat.name==='softled')o.material=paint(0xd3e4e6,.4,.02,1.02)
+  if(mat.name==='dimled')o.material=paint(0x9fb6bb,.4,.02,.62)
+  if(mat.name==='warmsoft')o.material=paint(0xffd9a6,.4,.02,.95)
   if(mat.name==='coldled')o.material=paint(0xbedde7,.29,.09,1.94)
   if(mat.name==='carpane'){
    mat.transparent=true;mat.opacity=.42;mat.depthWrite=false;mat.roughness=.094;mat.metalness=.29;mat.color.setHex(0x2e4149);mat.side=T.DoubleSide
@@ -1081,109 +1100,10 @@ function orbital(g:T.Group,wreck:boolean){
   }else if(rng()<.18)place(g,'Gate',-3.819,0,i*1.518,Math.PI/2,rng()*.7)
  }
 }
-const oldPillars=Array.from({length:17},(_,j)=>12*(j-8))
-function oldPlatform(g:T.Group){
- lowTracks(g)
- const pavingStone=concrete('concrete_floor_worn_001',0xc8c5bd,.91,.72,'oldFloor')
- pavingStone.color.multiplyScalar(1.091)
- const direction=label(226,1120,c=>{
-  c.fillStyle='#e3decd';c.fillRect(0,0,226,1120)
-  c.fillStyle='#163978';c.fillRect(9,156,208,804)
-  text(c,'↑',113,64,142,'#171c20',900)
-  Array.from('出站请往前走').forEach((ch,i)=>text(c,ch,113,225+132*i,115,'#eae6da'))
-  text(c,'出口',113,1031,81,'#191c20')
- })
- const goods=label(1280,260,c=>{
-  c.fillStyle='#9d3021';c.fillRect(0,0,1280,260)
-  c.textBaseline='middle';c.textAlign='center';c.fillStyle='#efdfaf';c.font='bold 153px SimSun,serif';c.fillText('茶叶蛋　方便面',640,136)
-  c.strokeStyle='#e6b789';c.lineWidth=7;c.strokeRect(17,17,1246,226)
- })
- const refuse=label(384,208,c=>{c.fillStyle='#2e5b50';c.fillRect(0,0,384,208);text(c,'果皮箱',192,98,89,'#d2c7a4')})
- for(const [x,z] of [[1.08,14.05],[-1.08,-21.94],[17.04,36.99]]){
-  const cart=place(g,'Old_Trolley',x,.002,z,-.112)
-  for(const a of [-1,1])face(cart,goods,a*.344,.681,0,1.096,.231,a*Math.PI/2)
- }
- for(const [x,z] of [[0,23.11],[0,-.94],[0,-36.95],[-17.04,11.04],[17.04,-12.94]]){
-  const bin=place(g,'Old_Bin',x,.002,z,.3)
-  for(const a of [-1,1])face(bin,refuse,a*.266,.479,0,.248,.131,a*Math.PI/2)
- }
- const grey=paint(0x817f74,.75,.04),edge=paint(0xd9d6c7,.71,.025)
- const iron=paint(0x343935,.61,.39),tile=paint(0x353f3c,.54,.27)
- const tan=paint(0x78563c,.68,.03)
- const wear=random(657)
- const grove=woodland(g)
- box(g,grey,0,-1.12,0,236,.86,423)
- for(const side of [-1,1]){
-  for(let j=-12;j<=12;j++){
-   grove.tree(side*(28+wear()*5),-.7,9*j+wear()*5,6.4+wear()*8,true)
-   grove.tree(9*j,-.69,side*(121+wear()*12),7+wear()*9,true)
-   box(g,grey,side*26,1.096,j*9,.29,3.42,9.02)
-   box(g,tile,side*26,2.846,j*9,.42,.12,9.02)
-   box(g,grey,side*25.87,1.111,j*9,.33,3.51,.39)
-  }
- }
- for(const x of [-17.04,0,17.04]){
-  box(g,grey,x,-.421,0,8.5,.811,224)
-  paving(g,pavingStone,x,0,8.502,224,1.384)
-  const number=x===0?'5':x<0?'3':'7'
-  const enamel=label(1536,386,c=>{
-   c.fillStyle='#f1eee0';c.fillRect(0,0,1536,386)
-   c.fillStyle='#133e70';c.fillRect(9,9,1176,368)
-   text(c,'杭 州 东',598,145,204,'#ecefe8',600)
-   text(c,'HANG  ZHOU  DONG',598,307,68,'#e8ebe6',500)
-   text(c,number,1355,111,181,'#18232d',600)
-   text(c,'站 台',1355,243,69,'#18232d')
-   text(c,'PLATFORM',1355,332,44,'#18232d',500)
-  },.049)
-  enamel.roughness=.72;enamel.metalness=.04;enamel.userData.finish='matteSign'
-  for(const a of [-1,1]){
-   box(g,edge,x+a*3.604,.003,0,.104,.005,224)
-   box(g,grey,x+a*4.106,.004,0,.279,.011,224)
-   box(g,iron,x+a*4.241,-.088,0,.029,.029,224)
-   for(let i=-37;i<=37;i++){
-    box(g,iron,x+a*4.247,-.351,i*3,.022,.613,.012)
-    box(g,iron,x+a*3.919,.011,i*3,.63,.004,.013)
-    if(i%3===0)box(g,edge,x+a*3.604,.007,i*3,.118,.004,.224)
-   }
-  }
-  for(let k=-39;k<=39;k++){
-   box(g,grey,x,.001,k*2.47,7.91,.002,.008)
-   for(const side of [-1,1])box(g,grey,x+side*1.784,.001,k*2.47,.008,.002,2.47)
-  }
-  for(const [j,z] of oldPillars.entries()){
-   place(g,'Old_Shelter',x,0,z)
-   if(j%2===1)board(g,enamel,x,3.137,z+4.6,2.68,.677,4.5)
-   if(j%2===0){
-    for(const side of [-1,1]){
-     box(g,iron,x,2.115,z+side*.364,.38,1.552,.047)
-     face(g,direction,x,2.115,z+side*.391,.327,1.499,side===1?0:Math.PI)
-    }
-   }
-   if(j%3===0){
-    // Benches are on the column axis, outside the clear walking strips.
-    for(const a of [-1,1]){
-     for(let i=0;i<4;i++)box(g,tan,x+a*(.117+i*.102),.462,z+2.077,.092,.045,2.453)
-     for(let i=0;i<3;i++)box(g,tan,x+a*.072,.609+i*.104,z+2.077,.051,.092,2.453)
-     for(const k of [-.934,.934]){
-      box(g,iron,x+a*.362,.237,z+2.077+k,.049,.453,.056)
-      box(g,iron,x+a*.033,.48,z+2.077+k,.051,.934,.055)
-      box(g,iron,x+a*.227,.416,z+2.077+k,.449,.057,.054)
-     }
-    }
-   }
-   if(j%2===0)for(const a of [-1,1]){
-    box(g,tile,x+a*.225,2.38,z+.317,.047,.651,.036)
-    rod(g,iron,x+.328,.448,z+.359,x+.326,4.224,z+.359,.024)
-   }
-  }
- }
- // The electrification rollout was in progress in 2006. This reconstruction
- // uses the diesel period, without assuming a particular electric service.
-}
 export async function buildModel(era=0){
  await loadKit(era)
  const g=new T.Group()
- if(era===3){oldPlatform(g);return g}
+ if(era===3){oldPlatform(g,place,face);return g}
  grounds(g,era)
  roof(g,era)
  buildTrack(g)
@@ -1204,11 +1124,12 @@ export async function buildModel(era=0){
 export function boundaries(era:number){
  obstacles.length=0
  if(era===3){
-  for(const z of [14.05,-21.94])block(z>0?1.08:-1.08,z-.11,.985,1.601)
-  for(const z of [23.11,-.94,-36.95])block(0,z,.562,.562)
+  for(const [x,z] of oldCarts)block(x,z-.11,.985,1.601)
+  for(const [x,z] of oldBins)block(x,z,.74,.74)
+  for(const [x,z] of oldBags)block(x,z,1.36,1.36)
   for(const [i,z] of oldPillars.entries()){
    block(0,z,.68,.775)
-   if(i%3===0)block(0,z+2.077,1.02,2.51)
+   if(i%oldBenchEvery===0)block(0,z+2.077,1.02,2.51)
   }
   return
  }

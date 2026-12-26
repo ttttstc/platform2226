@@ -6,7 +6,8 @@ import { random } from './parts'
 export function foliageMaterial(){
   const c=document.createElement('canvas')
   c.width=c.height=1024
-  const g=c.getContext('2d')!
+  // See wildTrees: clipped detail is much cheaper on the CPU than on the GPU.
+  const g=c.getContext('2d',{willReadFrequently:true})!
   const rng=random(2618)
   const line=(x:number,y:number,u:number,v:number,w:number,color:string)=>{
     g.lineWidth=w;g.strokeStyle=color;g.beginPath();g.moveTo(x,y)

@@ -208,6 +208,8 @@ export function lowTracks(root: Group){
   const g=new Group()
   g.position.y=.741
   const gravel=trackBed()
+  // Oil, brake dust and lavatory water have browned the stone by 2006.
+  gravel.color.setHex(0xa3937f)
   for(const d of [-1,1])for(const v of [5.99,10.99,23.04]){
     const x=v*d
     bed(g,gravel,x,0,4.97,344,-1.351,Math.round(v*100+d))

@@ -13,6 +13,7 @@ import { undulateTSL } from './fish'
 import { currentTSL } from './rivergrass'
 import { leafDirectScatterTSL, leafOpticalTSL, leafThicknessTSL } from './foliage'
 import { scuffMap, surface } from './surface'
+import { legacyFinishes, weatherLegacy } from './weathering'
 import { transit, reveal, collapse } from './transit'
 import { avatarVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
@@ -50,9 +51,17 @@ const matRef=(name:string,type:string):any=>materialReference(name,type)
 
 function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boolean){
   const outdoors=smoothstep(6.4,8,abs(p.x)).add(smoothstep(51,56,abs(p.z)))
-    .add(smoothstep(3.9,5,p.y)).add(smoothstep(.3,1.8,p.y.negate())).toVar()
+    .add(field.userData.legacy?smoothstep(4.72,5.1,p.y):smoothstep(3.9,5,p.y)).add(smoothstep(.3,1.8,p.y.negate())).toVar()
   const ny=n.y.mul(.5).add(.5)
-  const extFront=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny)
+  const extFront=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny).toVar()
+  // The 2006 sky is an even winter overcast.
+  if(field.userData.legacy)extFront.assign(mix(vec3(.17,.16,.15),vec3(.93,.96,1),ny))
+  // The neighbouring platforms have roofs too; without probes there, shade them here.
+  if(field.userData.legacy){
+    const across=abs(abs(p.x).sub(17.04))
+    const roofed=smoothstep(5.4,2.4,across).mul(smoothstep(4.75,4.45,p.y)).mul(smoothstep(-.9,-.1,p.y))
+    extFront.mulAssign(mix(vec3(1),mix(vec3(.31,.3,.285),vec3(.4,.4,.4),smoothstep(1.2,4,across)),roofed))
+  }
   const front=extFront.toVar()
   const extBack=needBack?mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny.oneMinus()):null
   const back=needBack?extBack!.toVar():null
@@ -182,7 +191,7 @@ class StationLightingModel extends PhysicalLightingModel {
   indirectSpecular(builder:any){
     const {field,weather}=this.opts
     const {front:ibl,back:backside}=stationLightPairTSL(field,positionWorld,normalWorld,!!this.leafOpt)
-    builder.context.iblIrradiance.assign(weather?ibl.mul(1.21):ibl.mul(vec3(1.218,1.234,1.277)).add(vec3(.084,.086,.09)))
+    builder.context.iblIrradiance.assign(weather?ibl.mul(1.21):field.userData.legacy?ibl.mul(1.06).add(.012):ibl.mul(vec3(1.218,1.234,1.277)).add(vec3(.084,.086,.09)))
     if(!weather&&!field.userData.orbital&&!field.userData.legacy){
       // Cross-platform soffit starts at z=8. Daylight enters from the west
       // opening and the transverse gap, with separate pools below the downlights.
@@ -309,18 +318,38 @@ class StationLightingModel extends PhysicalLightingModel {
         soft.addAssign(bounced)
       }
       if(legacy){
-        const window=cos(z.mul(3.8265)).mul(.5).add(.5)
-        const distance=abs(sx)
-        const frame=smoothstep(.96,1.49,distance).mul(window.oneMinus())
-        const beneath=smoothstep(1.63,2.36,h).mul(smoothstep(.67,1.32,distance))
-        const underTable=smoothstep(.816,1.36,distance).mul(smoothstep(.42,.813,h).oneMinus())
-        soft.mulAssign(float(.91).sub(frame.mul(.26)).sub(beneath.mul(.37)).sub(underTable.mul(.61)))
-        soft.addAssign(vec3(.16,.181,.204).mul(window).mul(max(.04,normalWorld.x)))
+        // The lamps are off. Two rows of windows light the coach: open sky over
+        // the tracks on one side, the shaded platform on the other.
+        const bay=cos(z.mul(3.8265)).mul(.5).add(.5)
+        const row=(s:number,sky:any)=>{
+          const to=vec3(float(s*1.5).sub(sx),float(1.42).sub(h),0)
+          const near=smoothstep(1.5,.35,abs(to.x)).mul(.62)
+          const opening=mix(float(.62),bay.mul(1.24),near)
+          const facing=max(0,dot(normalWorld,normalize(to.add(.0001))).mul(.8).add(.2))
+          return sky.mul(facing).mul(opening).div(float(1).add(dot(to,to).mul(.95)))
+        }
+        const light=row(-1,vec3(.92,.97,1.03)).add(row(1,vec3(.45,.45,.44)))
+        const distance=abs(sx.sub(.1))
+        const underSeat=smoothstep(.26,.6,distance).mul(smoothstep(.1,.45,h).oneMinus())
+        const underRack=smoothstep(.75,1.25,distance).mul(smoothstep(1.55,1.98,h)).mul(smoothstep(2.02,1.96,h))
+        const bounce=vec3(.075,.072,.064).mul(normalWorld.y.mul(-.28).add(1)).mul(mix(float(1),float(.52),vestibule))
+        // Two stops below the platform: exposing for the room burns out the windows.
+        soft.assign(light.mul(mix(float(1),float(.4),vestibule)).add(bounce)
+          .mul(float(1).sub(underSeat.mul(.74))).mul(float(1).sub(underRack.mul(.45))).mul(.54))
+        // Open doors spill daylight into the vestibule.
+        const door=vec3(sign(sx).mul(1.5).sub(sx),float(.95).sub(h),doorZ.negate())
+        soft.addAssign(vec3(.24,.245,.245).mul(max(0,dot(normalWorld,normalize(door.add(.0001))))).mul(vestibule).div(float(1).add(dot(door,door))))
       }
       // Diffuse return from the platform facing the lower car body.
       const bounce=max(0,normalWorld.x).mul(smoothstep(1.51,1.64,abs(positionWorld.x.add(5.99))))
         .mul(smoothstep(-.54,.42,positionWorld.y)).mul(smoothstep(1.92,3.43,positionWorld.y).oneMinus())
-      builder.context.iblIrradiance.assign(mix(builder.context.iblIrradiance,soft,cover.mul(.78)).add((field.userData.orbital?vec3(.31,.293,.268):vec3(.52,.493,.462)).mul(bounce)))
+      builder.context.iblIrradiance.assign(mix(builder.context.iblIrradiance,soft,cover.mul(field.userData.legacy?.97:.78)).add((field.userData.legacy?vec3(.045):field.userData.orbital?vec3(.31,.293,.268):vec3(.52,.493,.462)).mul(bounce)))
+    }
+    if(this.opts.finish==='brakeDust'){
+      // Pale ballast throws light back up into the running gear.
+      const low=smoothstep(.95,.25,positionWorld.y)
+      const open=smoothstep(.55,1.15,abs(positionWorld.x.add(5.99))).mul(.7).add(.3)
+      builder.context.iblIrradiance.addAssign(vec3(.23,.215,.195).mul(low).mul(open).mul(normalWorld.y.mul(-.22).add(abs(normalWorld.x).mul(.55)).add(.55)))
     }
     // The canopy blocks most of the key. Retain the walking silhouette in the
     // softer directional skylight on horizontal paving, including covered bays.
@@ -329,8 +358,8 @@ class StationLightingModel extends PhysicalLightingModel {
       builder.context.iblIrradiance.mulAssign(mix(float(.68),float(1),visibility))
     }
     super.indirectSpecular(builder)
-    if(this.opts.finish==='matteSign'||this.opts.finish==='cloth'){
-      builder.context.reflectedLight.indirectSpecular.mulAssign(this.opts.finish==='cloth'?.08:0)
+    if(this.opts.finish==='matteSign'||this.opts.finish==='cloth'||this.opts.finish==='seatFabric'){
+      builder.context.reflectedLight.indirectSpecular.mulAssign(this.opts.finish==='cloth'?.08:this.opts.finish==='seatFabric'?.3:0)
     }else if(this.opts.moving){
       // Local strip-light highlights inside the car; the station cube alone
       // reflects a canopy even from within an enclosed vestibule.
@@ -345,7 +374,26 @@ class StationLightingModel extends PhysicalLightingModel {
       const highlight=smoothstep(.045,roughness.mul(.81).add(.09),strip).oneMinus()
         .mul(smoothstep(.05,.51,reflected.y)).mul(roughness.oneMinus()).mul(room)
       const tread=upper.mul(smoothstep(.88,.96,normalWorld.y)).mul(smoothstep(.019,.072,abs(positionWorld.y.sub(2.62))).oneMinus())
-      builder.context.reflectedLight.indirectSpecular.addAssign(vec3(.835,.789,.714).mul(highlight).mul(float(1).sub(tread.mul(.753))))
+      if(field.userData.legacy){
+        // Glossy paint, leatherette and the worn floor mirror the bright sashes.
+        const segment=positionWorld.z.sub(nose).add(32.75)
+        const wall=sign(reflected.x).mul(1.5).sub(sx).div(select(abs(reflected.x).lessThan(.02),float(.02),reflected.x)).toVar()
+        const hitY=positionWorld.y.add(reflected.y.mul(wall))
+        const hitZ=segment.add(reflected.z.mul(wall))
+        const local=hitZ.sub(floor(hitZ.div(25.5).add(.5)).mul(25.5))
+        const pane=abs(local.sub(floor(local.div(1.642).add(.5)).mul(1.642)))
+        const blur=roughness.mul(roughness).mul(min(wall,2.4)).mul(.9).add(.035)
+        const open=smoothstep(float(.52).add(blur),float(.52).sub(blur),pane)
+          .mul(smoothstep(float(1.7).sub(blur),float(1.7).add(blur),hitY)).mul(smoothstep(float(2.68).add(blur),float(2.68).sub(blur),hitY))
+          .mul(step(abs(local),10.4))
+        const grazing=pow4(clamp(float(1).sub(max(0,dot(view,normalWorld))),0,1))
+        const lustre=grazing.mul(.85).add(.045).mul(float(1).sub(roughness.mul(1.12)).max(.05))
+        const sky=select(reflected.x.lessThan(0),vec3(1.05,1.1,1.16),vec3(.48,.48,.47))
+        builder.context.reflectedLight.indirectSpecular.mulAssign(float(1).sub(room.mul(.86)))
+        // Bulkheads and seat backs face along the coach and only catch a trace of it.
+        const crosswise=smoothstep(.45,.85,abs(normalWorld.z)).mul(.86).oneMinus()
+        builder.context.reflectedLight.indirectSpecular.addAssign(sky.mul(open).mul(lustre).mul(room).mul(crosswise).mul(.6).mul(step(wall,30)))
+      }else builder.context.reflectedLight.indirectSpecular.addAssign(vec3(.835,.789,.714).mul(highlight).mul(float(1).sub(tread.mul(.753))))
     }
     if(this.leafOpt && backside){
       builder.context.reflectedLight.indirectDiffuse.addAssign(
@@ -506,24 +554,9 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.agedRelief=null
 
     if(finish==='cloth')roughVar.assign(clamp(roughVar.mul(.18).add(.81),.86,1))
-    if(finish==='oldFloor'){
-      const world=positionWorld
-      const local=world.x.sub(floor(world.x.div(17.04).add(.5)).mul(17.04))
-      const dz=world.z.sub(floor(world.z.div(12).add(.5)).mul(12))
-      const mark=texture(aggregate,world.xz.mul(.47)).r
-      const pore=texture(aggregate,world.xz.mul(1.83)).g
-      const arc=texture(abrasions,world.xz.mul(.096)).r
-      const patches=texture(aggregate,world.xz.mul(vec2(.091,.19))).g
-      const foot=smoothstep(.19,1.27,dz.mul(dz).add(local.mul(local))).oneMinus()
-      const dust=smoothstep(3.24,4.32,abs(local))
-      const joint=abs(fract(world.xz.div(vec2(1.83,2.47))).sub(.5))
-      const wear=smoothstep(.48,.5,max(joint.x,joint.y)).mul(.25)
-      diffuseColor.rgb.mulAssign(float(1).sub(wear).mul(float(.64).add(patches.mul(2.6))))
-      const value=clamp(float(.326).add(patches.mul(1.26)).add(pore.mul(1.59)).add(mark.mul(.916)),.29,1.12)
-      diffuseColor.rgb.mulAssign(value.mul(arc).mul(float(1).sub(foot.mul(.51)).sub(dust.mul(.26))))
-      roughVar.assign(clamp(roughVar.add(.066).sub(patches.mul(.43)),.49,.94))
-    }
-    if(finish==='pier'){
+    if(legacyFinishes.has(finish)){
+      this.agedRelief=weatherLegacy(finish,roughVar,metalVar,moving)
+    }else if(finish==='pier'){
       // The recess under the soffit, wash marks near the plinth and the
       // reflected strip of sky each have a different spatial scale.
       const y=positionWorld.y
@@ -655,8 +688,10 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         const d=texture(aggregate,vec2(positionWorld.y.mul(.44),segment.mul(.49))).g
         const dirt=texture(aggregate,vec2(positionWorld.y.mul(.053),segment.mul(2.1))).g
         const rub=smoothstep(.021,.177,d).mul(.165).add(dirt.mul(.565)).add(.842)
-        diffuseColor.rgb.mulAssign(contact.oneMinus().mul(rub).mul(float(1).sub(smoothstep(-.19,.42,y).oneMinus().mul(.31))))
-        roughVar.assign(clamp(roughVar.add(dirt.mul(.38)),.14,.963))
+        // Named finishes carry their own dirt; only add contact shade to those.
+        const film=legacyFinishes.has(finish)?float(1):rub.mul(float(1).sub(smoothstep(-.19,.42,y).oneMinus().mul(.31)))
+        diffuseColor.rgb.mulAssign(contact.oneMinus().mul(film))
+        if(!legacyFinishes.has(finish))roughVar.assign(clamp(roughVar.add(dirt.mul(.38)),.14,.963))
       }
     }
 

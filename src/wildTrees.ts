@@ -12,7 +12,9 @@ const tau = Math.PI * 2
 function canvas(n: number) {
   const c = document.createElement('canvas')
   c.width = c.height = n
-  return c.getContext('2d')!
+  // Tens of thousands of clipped strokes block the shared GPU process for
+  // seconds. The software rasteriser draws the same leaves far sooner.
+  return c.getContext('2d',{willReadFrequently:true})!
 }
 
 function bark() {
@@ -205,9 +207,10 @@ function wood(path: Vector3[], base: number, tip: number, sides: number) {
   return g
 }
 
-export function woodland(group: Group) {
+export function woodland(group: Group, tint = 0xffffff) {
   const rand = random(62631)
   const barkMaterial = bark(), leafMaterial = leaves()
+  leafMaterial.color.setHex(tint)
   const shapes = Array.from({length: 8}, (_, i) => fan(i % 4, i >= 4))
   const axis = new Vector3(0, 1, 0)
   const direction = new Vector3()

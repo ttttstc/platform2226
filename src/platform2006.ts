@@ -1,0 +1,359 @@
+import * as T from 'three'
+import { box, label, paint, random, rod } from './parts'
+import { concrete, paving } from './surface'
+import { lowTracks } from './railsTrack'
+import { woodland } from './wildTrees'
+
+type Place=(g:T.Object3D,name:string,x:number,y:number,z:number,ry?:number,rz?:number)=>T.Object3D
+type Face=(g:T.Object3D,m:T.Material,x:number,y:number,z:number,w:number,h:number,ry?:number,rx?:number)=>T.Mesh
+
+export const oldPillars=Array.from({length:17},(_,j)=>12*(j-8))
+// [x,z] on the walkable platform; carts wait beside a coach window, off the walking line.
+export const oldCarts=[[-2.86,13.9],[-2.82,-17.6]] as const
+export const oldBins=[[.62,.55],[.62,-35.45],[-.62,24.55]] as const
+export const oldBags=[[1.02,2.9],[-1.02,-21.4],[1.05,38.4]] as const
+export const oldBenchEvery=3
+
+// Imported material name -> weathered finish.
+const finishes:Record<string,string>={
+  oldgreen:'coachPaint',oldstripe:'coachPaint',oldroof:'coachPaint',locoblue:'coachPaint',lococream:'coachPaint',
+  dustiron:'brakeDust',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
+  dirtyglass:'dirtyGlass',curtain:'curtain',soffit:'soffit',skyblue:'fascia',redtile:'glaze',binred:'prop',whiteenamel:'prop',lamphouse:'prop',
+  // Interior of 2126, see scripts/orbital.py.
+  palepanel:'moulded',spinegrey:'coated',framedark:'coated',barealloy:'brushed',deckplate:'deck',seatdark:'seatFabric'
+}
+const weathered=new Map<string,T.MeshStandardMaterial>()
+export function weatheredMaterial(source:T.MeshStandardMaterial){
+  const finish=finishes[source.name]
+  if(!finish)return null
+  let m=weathered.get(source.name)
+  if(!m){
+    m=new T.MeshStandardMaterial({color:source.color,roughness:source.roughness,metalness:source.metalness})
+    m.name=source.name
+    m.userData.finish=finish
+    if(finish==='dirtyGlass'){m.transparent=true;m.depthWrite=false;m.side=T.DoubleSide}
+    if(finish==='curtain')m.side=T.DoubleSide
+    weathered.set(source.name,m)
+  }
+  return m
+}
+
+const sans='"Microsoft YaHei","Noto Sans CJK SC",sans-serif'
+const song='SimSun,"Songti SC",serif'
+const hei='SimHei,"Heiti SC","Microsoft YaHei",sans-serif'
+function text(c:CanvasRenderingContext2D,s:string,x:number,y:number,size:number,color:string,weight:string|number=600,font=sans,align:CanvasTextAlign='center'){
+  c.font=weight+' '+size+'px '+font;c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';c.fillText(s,x,y)
+}
+// Yellowing, fly specks and scratches over a printed sheet.
+function age(c:CanvasRenderingContext2D,w:number,h:number,seed:number,amount=1){
+  const r=random(seed)
+  c.fillStyle='rgba(150,122,72,'+(.13*amount)+')';c.fillRect(0,0,w,h)
+  for(let i=0;i<90*amount;i++){
+    c.fillStyle='rgba(60,45,28,'+r()*.2+')'
+    c.fillRect(r()*w,r()*h,1+r()**4*w*.05,1+r()*3)
+  }
+  for(let i=0;i<9*amount;i++){
+    const x=r()*w,g=c.createLinearGradient(x,0,x,h)
+    g.addColorStop(0,'rgba(70,52,34,'+.34*r()+')');g.addColorStop(1,'rgba(70,52,34,0)')
+    c.fillStyle=g;c.fillRect(x,0,2+r()*w*.03,h)
+  }
+}
+function exitIcon(c:CanvasRenderingContext2D,x:number,y:number,s:number,color:string){
+  c.save();c.translate(x,y);c.scale(s,s);c.strokeStyle=c.fillStyle=color;c.lineWidth=.09;c.lineCap='round'
+  c.strokeRect(-.46,-.5,.52,1);c.beginPath();c.arc(.15,-.33,.085,0,7);c.fill()
+  c.beginPath();c.moveTo(.13,-.2);c.lineTo(.09,.1);c.lineTo(.25,.42);c.moveTo(.09,.1);c.lineTo(-.08,.4);c.moveTo(-.1,-.04);c.lineTo(.13,-.17);c.lineTo(.36,-.03);c.stroke()
+  c.restore()
+}
+
+function skyline(g:T.Group,r:()=>number){
+  // Six-storey walk-ups of the 1990s, close enough to read through the haze.
+  const walls=[['#b9b3a6','#8b8a84'],['#a9adab','#74817f'],['#b8a797','#8d7466']].map(([wall,trim],k)=>label(1024,512,c=>{
+    const p=random(500+k)
+    c.fillStyle=wall;c.fillRect(0,0,1024,512)
+    for(let i=0;i<150;i++){c.fillStyle='rgba(50,46,40,'+p()*.09+')';c.fillRect(p()*1024,0,2+p()*16,512)}
+    for(let row=0;row<6;row++)for(let col=0;col<12;col++){
+      const x=16+col*84,y=20+row*84
+      c.fillStyle=trim;c.fillRect(x-5,y+44,66,5)
+      c.fillStyle=p()<.12?'#8a8c7c':['#2d363a','#39444a','#434b4c'][Math.floor(p()*3)];c.fillRect(x,y,56,44)
+      c.fillStyle='rgba(200,214,220,.23)';c.fillRect(x+3,y+3,22,38)
+      c.fillStyle='#a9aba7';c.fillRect(x+27,y,3,44)
+      if(p()<.45){c.fillStyle='rgba(150,153,150,.85)';for(let i=0;i<8;i++)c.fillRect(x+i*8,y-5,1.6,52);c.fillRect(x-3,y+18,62,1.6)}
+      if(p()<.4){c.fillStyle='#c4c5bf';c.fillRect(x+60,y+24,17,15);c.fillStyle='#6c6f6d';c.fillRect(x+63,y+27,10,9)}
+      if(p()<.22)for(let i=0;i<4;i++){c.fillStyle=['#7c4a48','#50688a','#c2beb2','#5d6b52'][Math.floor(p()*4)];c.fillRect(x+4+i*12,y+47,9,15+p()*8)}
+    }
+  }))
+  const cap=new T.MeshStandardMaterial({color:0x8d877b,roughness:.95});cap.userData.finish='render'
+  const tank=paint(0x9ba0a0,.5,.3)
+  for(const s of [-1,1])for(let j=-4;j<=4;j++){
+    const x=s*(49+r()*17),z=j*33+r()*9,h=16.5+r()*3,w=22+r()*6,d=11
+    box(g,cap,x,h/2-1,z,d,h,w)
+    for(const m of [walls[Math.floor(r()*3)]]){
+      const face=new T.Mesh(new T.PlaneGeometry(w,h),m);face.position.set(x-s*(d/2+.03),h/2-1,z);face.rotation.y=-s*Math.PI/2;g.add(face)
+    }
+    box(g,cap,x,h-.8,z,d+.7,.35,w+.7)
+    for(let k=0;k<3;k++)rod(g,tank,x+(r()-.5)*5,h-.4,z+(r()-.5)*w*.8,x+(r()-.5)*5,h+.9,z+(r()-.5)*w*.8,.42,10)
+  }
+}
+
+let plaid:T.MeshStandardMaterial|undefined
+// The red, white and blue bag every migrant worker carried home for new year.
+function wovenBag(g:T.Object3D,x:number,z:number,r:()=>number){
+  plaid??=(()=>{
+    const m=label(512,512,c=>{
+      c.fillStyle='#cfccc4';c.fillRect(0,0,512,512)
+      const lines:[number,number,string][]=[[0,58,'#2f4f8f'],[74,14,'#a8352f'],[104,58,'#2f4f8f'],[184,26,'#a8352f'],[232,8,'#2f4f8f'],[256,58,'#2f4f8f'],[330,14,'#a8352f'],[360,58,'#2f4f8f'],[440,26,'#a8352f'],[488,8,'#2f4f8f']]
+      c.globalAlpha=.62
+      for(const [at,w,color] of lines){c.fillStyle=color;c.fillRect(at,0,w,512);c.fillRect(0,at,512,w)}
+      // Flat polypropylene tapes, over and under.
+      c.globalAlpha=.1
+      for(let i=0;i<128;i++)for(let j=0;j<128;j++){c.fillStyle=(i+j)%2?'#ffffff':'#101820';c.fillRect(i*4,j*4,4,4)}
+      c.globalAlpha=1;age(c,512,512,40)
+    })
+    m.roughness=.62
+    m.map!.wrapS=m.map!.wrapT=T.RepeatWrapping
+    return m
+  })()
+  const w=.62,h=.42,d=.32,geo=new T.BoxGeometry(w,h,d,14,10,8),p=geo.attributes.position,uv=geo.attributes.uv,n=geo.attributes.normal
+  const s=r()*9
+  for(let i=0;i<p.count;i++){
+    const a=p.getX(i),b=p.getY(i),c=p.getZ(i),t=b/h+.5
+    uv.setXY(i,(Math.abs(n.getX(i))>.5?c:a)/.27,(Math.abs(n.getY(i))>.5?c:b)/.27)
+    // Slumped top, bulging flanks, and creases that follow the load.
+    const u=2*a/w,v=2*c/d
+    const crease=.011*Math.sin(17*a+s+9*b)+.008*Math.sin(23*b-14*c+s*2)+.006*Math.sin(41*a+19*b+s)
+    p.setXYZ(i,a*(1+.05*Math.sin(Math.PI*t)-.05*t)+Math.sign(a)*crease*(1-Math.abs(v)*.3),
+      b-t*(.035*u*u+.03*v*v)+t*crease*1.2+.018*t*Math.sin(5*a+s),
+      c*(1+.16*Math.sin(Math.PI*t)-.12*t*t)+Math.sign(c)*crease)
+  }
+  geo.computeVertexNormals()
+  const bag=new T.Group();bag.position.set(x,h/2+.004,z);bag.rotation.y=r()*6
+  const mesh=new T.Mesh(geo,plaid);bag.add(mesh)
+  const strap=paint(0x27324f,.8,0),zip=paint(0x2a2c30,.6,.1)
+  rod(bag,zip,-w*.43,h*.5-.018,0,w*.43,h*.5-.012,0,.007,6)
+  for(const q of [-1,1]){
+    const loop=new T.CatmullRomCurve3([[-.15,-.02,.176],[-.15,h*.42,.165],[-.12,h*.6,.09],[0,h*.64,.06],[.12,h*.6,.09],[.15,h*.42,.165],[.15,-.02,.176]].map(([a,b,c])=>new T.Vector3(a,b,c*q)))
+    const band=new T.Mesh(new T.TubeGeometry(loop,24,.011,5),strap);band.scale.z=1;bag.add(band)
+  }
+  g.add(bag)
+}
+
+export function oldPlatform(g:T.Group,place:Place,face:Face){
+  lowTracks(g)
+  const cement=concrete('concrete_floor_worn_001',0xc8c5bd,.91,.34,'oldFloor')
+  const direction=label(226,1120,c=>{
+    c.fillStyle='#d5d3c6';c.fillRect(0,0,226,1120)
+    c.fillStyle='#244a86';c.fillRect(9,156,208,804)
+    text(c,'↑',113,64,142,'#23282b',900)
+    Array.from('出站请往前走').forEach((ch,i)=>text(c,ch,113,225+132*i,115,'#dedccf'))
+    exitIcon(c,113,1040,112,'#23282b')
+    age(c,226,1120,91)
+  })
+  const goods=label(1280,420,c=>{
+    const sky=c.createLinearGradient(0,0,0,420)
+    sky.addColorStop(0,'#9cc4da');sky.addColorStop(1,'#d9dfd6')
+    c.fillStyle=sky;c.fillRect(0,0,1280,420)
+    c.fillStyle='#b23527';c.fillRect(0,268,1280,152)
+    text(c,'金　湖　饮　用　水',470,130,112,'#23508a',900,hei)
+    text(c,'茶叶蛋　方便面　卤味　瓜子',640,346,88,'#efe3c2',700,hei)
+    c.fillStyle='#e9eee9';c.beginPath();c.ellipse(1096,138,104,104,0,0,7);c.fill()
+    c.fillStyle='#4584ac';c.fillRect(1064,64,64,150);c.fillStyle='#a33226';c.fillRect(1078,42,36,24)
+    age(c,1280,420,17,1.4)
+  })
+  const iron=paint(0x3b352e,.8,.12),tan=paint(0x70543c,.72,.02),grey=paint(0x7e7c74,.85,.02)
+  const render=(hex:number)=>{const m=new T.MeshStandardMaterial({color:hex,roughness:.95});m.userData.finish='render';return m}
+  const plaster=render(0x8f8b82),footing=render(0x5d574d)
+  const capstone=paint(0x5e5f59,.9,.02),fire=paint(0x9c2a1f,.5,.04),pale=paint(0xc3c1b7,.6,.03)
+  const r=random(657)
+
+  // Boundary wall with a fading slogan, trees and housing beyond it.
+  const grove=woodland(g,0xa89da2)
+  box(g,paint(0x4f4a42,.96,.01),0,-1.36,0,236,.86,423)
+  const wall=concrete('concrete_floor_worn_001',0x9a968b,.94,.3,'')
+  for(const side of [-1,1]){
+    paving(g,wall,side*200,0,.01,.01,1)
+    for(let j=-12;j<=12;j++){
+      grove.tree(side*(28+r()*5),-.7,9*j+r()*5,6.4+r()*8,true)
+      if(j%3===0)grove.tree(9*j,-.69,side*(121+r()*12),7+r()*9,true)
+      box(g,plaster,side*26,1.096,j*9,.29,3.42,9.02)
+      box(g,capstone,side*26,2.846,j*9,.42,.12,9.02)
+      box(g,plaster,side*25.87,1.111,j*9,.33,3.51,.39)
+    }
+  }
+  const slogan=label(2048,150,c=>{
+    text(c,'安 全 第 一　　正 点 运 行　　服 务 旅 客',1024,80,104,'#a34638',900,hei)
+    const p=random(8)
+    c.globalCompositeOperation='destination-out'
+    for(let i=0;i<1500;i++){c.fillStyle='rgba(0,0,0,'+(.2+p()*.7)+')';c.fillRect(p()*2048,p()*150,p()*20,p()*7)}
+    c.globalCompositeOperation='source-over'
+  })
+  slogan.transparent=true;slogan.depthWrite=false
+  for(const [s,z] of [[-1,4],[-1,-41],[1,-9],[1,31]])face(g,slogan,s*25.68,1.35,z,17,1.24,-s*Math.PI/2)
+  skyline(g,r)
+
+  for(const x of [-17.04,0,17.04]){
+    box(g,footing,x,-.421,0,8.44,.811,224)
+    paving(g,cement,x,0,8.24,224,1.9)
+    for(const a of [-1,1]){
+      // Kerb stones, none quite level with the next.
+      for(let k=-112;k<112;k++){
+        const near=x===0&&Math.abs(k)<62
+        if(!near&&k%4)continue
+        const w=near?.988:3.98
+        box(g,cement,x+a*(4.178+(r()-.5)*.012),-.09+r()*.007,k+(near?.5:2),.155,.2,w,0,(r()-.5)*.006,(r()-.5)*.012)
+      }
+    }
+    const number=x===0?'5':x<0?'3':'7'
+    const enamel=label(1360,612,c=>{
+      c.fillStyle='#c4c7c2';c.fillRect(0,0,1360,612)
+      c.fillStyle='#2a4f94';c.fillRect(10,10,836,592)
+      text(c,'杭州东',428,236,236,'#e3e6e2',700)
+      text(c,'HANG ZHOU DONG',428,470,84,'#dde1dd',600,'Arial,sans-serif')
+      text(c,number,1100,214,300,'#2a4f94',700,'Arial,sans-serif')
+      text(c,'站  台',1100,418,92,'#2a4f94')
+      text(c,'PLATFORM',1100,520,62,'#2a4f94',600,'Arial,sans-serif')
+      age(c,1360,612,44+x,1.2)
+    },.05)
+    enamel.roughness=.72;enamel.metalness=.02;enamel.userData.finish='matteSign'
+    for(const [j,z] of oldPillars.entries()){
+      place(g,'Old_Shelter',x,0,z,0)
+      if(j%2===1){
+        const s=z+4.6,b=new T.Group();b.position.set(x+(x?0:-.06),3.3,s);b.rotation.z=(r()-.5)*.016;g.add(b)
+        box(b,iron,0,0,0,1.65,.77,.17)
+        for(const a of [-1,1]){
+          face(b,enamel,0,0,a*.0875,1.6,.72,a===1?0:Math.PI)
+          rod(b,iron,a*.62,.38,0,a*.62,1.2,0,.013,8)
+          rod(b,iron,a*.62,.38,.05,a*.62,.44,.0,.02,8)
+        }
+      }
+      if(j%2===0){
+        for(const side of [-1,1]){
+          box(g,iron,x+.05,2.2,z+side*.318,.35,1.62,.03)
+          face(g,direction,x+.05,2.2,z+side*.336,.327,1.58,side===1?0:Math.PI)
+        }
+        for(const a of [-1,1])place(g,'Old_Horn',x+a*3.42,4.13,z+5.9,a*.12)
+      }
+      if(j%oldBenchEvery===0){
+        for(const a of [-1,1]){
+          for(let i=0;i<4;i++)box(g,tan,x+a*(.117+i*.102),.462+(r()-.5)*.006,z+2.077,.086,.038,2.453)
+          for(let i=0;i<3;i++)box(g,tan,x+a*.072,.609+i*.104,z+2.077,.041,.086,2.453)
+          for(const k of [-.934,.934]){
+            rod(g,iron,x+a*.42,0,z+2.077+k,x+a*.40,.44,z+2.077+k,.021,10)
+            rod(g,iron,x+a*.033,0,z+2.077+k,x+a*.033,.94,z+2.077+k,.021,10)
+            rod(g,iron,x+a*.02,.43,z+2.077+k,x+a*.47,.43,z+2.077+k,.018,10)
+          }
+        }
+      }
+    }
+  }
+
+  for(const [x,z] of [...oldCarts,[17.9,20],[-14.1,-6]]){
+    const cart=place(g,'Old_Trolley',x,.002,z,(r()-.5)*.12)
+    for(const a of [-1,1])face(cart,goods,a*.36,.66,0,1.06,.348,a*Math.PI/2)
+  }
+  for(const [x,z] of [...oldBags,[-16,3],[16.2,-20]])wovenBag(g,x,z,r)
+  const extinguisher=label(256,320,c=>{
+    c.fillStyle='#9e2b20';c.fillRect(0,0,256,320)
+    text(c,'消火栓',128,110,72,'#e6dcc6',700,hei);text(c,'火警 119',128,218,50,'#e6dcc6',700,hei)
+    age(c,256,320,31)
+  })
+  for(const [x,z] of [...oldBins,[-16.4,12.55],[17.7,-11.45]])place(g,'Old_Bin',x,.002,z,(r()-.5)*.5)
+  for(const z of [0,-36,24]){
+    box(g,fire,.35,1.74,z-.02,.17,.52,.42)
+    face(g,extinguisher,.437,1.74,z-.02,.4,.5,Math.PI/2)
+  }
+  for(const [x,z] of [...oldBags,[-16,3],[16.2,-20]])place(g,'Old_Luggage',x,.002,z,r()*6)
+
+  // Notices pasted over older notices on the tiled columns.
+  const sheets=[0,1,2].map(k=>label(300,420,c=>{
+    c.fillStyle=['#d9d3bd','#cfd3cf','#dcc7a4'][k];c.fillRect(0,0,300,420)
+    text(c,['旅客须知','列车时刻','寻　人'][k],150,52,50,k===1?'#2a4676':'#9b2f24',700,hei)
+    const p=random(60+k)
+    for(let i=0;i<13;i++){c.fillStyle='#4b4a45';for(let x=26;x<270;x+=9+p()*13)c.fillRect(x,100+i*23,5+p()*7,k===1?6:9)}
+    age(c,300,420,70+k,1.6)
+  }))
+  for(const [j,z] of oldPillars.entries())if(j%2===1&&Math.abs(z)<70)for(let k=0;k<2;k++)
+    face(g,sheets[(j+k)%3],(k-.5)*.2,1.62+k*.09,z+.3+.004*(k+1),.2,.28,0).rotateZ((r()-.5)*.09)
+
+  // Litter gathers between the rails and against the platform wall.
+  const papers=[paint(0xcdcabd,.95,0),paint(0xb5a88d,.95,0),paint(0xa8493d,.8,0),paint(0x7d9cae,.8,0),paint(0xd6d6d0,.5,0)]
+  for(let i=0;i<260;i++){
+    const s=r()<.5?-1:1
+    const x=s*(4.45+r()**1.6*2.9),z=(r()-.5)*112
+    const w=.03+r()*.09
+    box(g,papers[Math.floor(r()*5)],x,-.585+r()*.025,z,w,.004+r()*.012,w*(.5+r()),(r()-.5)*.7,r()*6,(r()-.5)*.7)
+  }
+  const butt=paint(0xc9b48c,.95,0)
+  for(let i=0;i<150;i++){
+    const home=[...oldBins,...oldCarts,[.7,2.1],[-.7,-33.9],[.6,-10]][Math.floor(r()*8)]??[0,0]
+    const t=r()*6.3,d=.35+r()**2*2.4
+    const x=home[0]+Math.cos(t)*d,z=home[1]+Math.sin(t)*d
+    if(Math.abs(x)>4.05||Math.abs(x)<.32)continue
+    if(i%5)rod(g,i%2?butt:pale,x,.005,z,x+Math.cos(t*3)*.026,.005,z+Math.sin(t*3)*.026,.004,5)
+    else box(g,papers[i%4],x,.004,z,.03+r()*.05,.003,.03+r()*.06,0,t)
+  }
+}
+
+/** Lettering, plates and bulkhead notices of one green coach. */
+export function coachLettering(coach:T.Group,face:Face,stencil:(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void)=>T.Material){
+  const plate=stencil(1040,200,c=>{
+    c.fillStyle='#dcdacd';c.fillRect(0,0,1040,200)
+    c.fillStyle='#1d2a3a';c.fillRect(24,128,330,50);c.fillRect(686,128,330,50)
+    text(c,'杭　州',189,68,96,'#191c1e',700,song);text(c,'金华西',851,68,96,'#191c1e',700,song)
+    text(c,'HANGZHOU',189,155,38,'#dcdacd',600,'Arial');text(c,'JINHUAXI',851,155,38,'#dcdacd',600,'Arial')
+    text(c,'8996',520,146,72,'#a02a20',700,'Arial');c.strokeStyle='#a02a20';c.lineWidth=8
+    c.beginPath();c.moveTo(470,60);c.lineTo(570,60);c.moveTo(556,44);c.lineTo(572,60);c.lineTo(556,76);c.stroke()
+    age(c,1040,200,5,1.3)
+  })
+  const stock=stencil(1340,190,c=>{
+    const cream='#d8c896'
+    const put=(s:string,x:number,y:number,size:number,font=hei,weight:string|number=700)=>{
+      c.strokeStyle='rgba(18,28,22,.75)';c.lineWidth=5;c.font=weight+' '+size+'px '+font;c.textAlign='left';c.textBaseline='middle'
+      c.strokeText(s,x,y);c.fillStyle=cream;c.fillText(s,x,y)
+      return c.measureText(s).width
+    }
+    put('硬座车',20,66,96);put('YINGZUOCHE',26,152,47,'"Arial Narrow",Arial')
+    let x=400
+    x+=put('YZ',x,84,140,'"Arial Narrow",Arial')+6
+    x+=put('22B',x,128,66,'"Arial Narrow",Arial')+34
+    put('990126',x,84,140,'"Arial Narrow",Arial')
+    // The stencil has worn thin where hands and brushes pass.
+    const p=random(12)
+    c.globalCompositeOperation='destination-out'
+    for(let i=0;i<800;i++){c.fillStyle='rgba(0,0,0,'+p()*.75+')';c.fillRect(p()*1340,p()*190,p()*9,p()*4)}
+    c.globalCompositeOperation='source-over'
+  })
+  const number=stencil(160,200,c=>{
+    c.fillStyle='#dedbd0';c.fillRect(0,0,160,200);text(c,'7',80,106,170,'#9d2a20',700,'Arial');age(c,160,200,9)
+  })
+  stock.transparent=true;stock.depthWrite=false
+  for(const a of [-1,1])for(const end of [-1,1]){
+    face(coach,stock,a*1.5745,1.215,end*9.55,1.3,.184,a*Math.PI/2)
+    face(coach,number,a*1.579,2.42,end*10.63,.13,.16,a*Math.PI/2)
+  }
+  for(const a of [-1,1])face(coach,plate,a*1.592,1.51,a*1.7,.92,.177,a*Math.PI/2).rotateZ(-.012)
+  const notice=stencil(420,560,c=>{
+    c.fillStyle='#dfdccb';c.fillRect(0,0,420,560);c.strokeStyle='#a8332a';c.lineWidth=16;c.strokeRect(14,14,392,532)
+    text(c,'旅 客 须 知',210,72,54,'#a8332a',700,hei)
+    const p=random(23)
+    for(let i=0;i<17;i++)for(let x=44;x<372;x+=11+p()*12){c.fillStyle='#4a4942';c.fillRect(x,122+i*24,5+p()*7,9)}
+    age(c,420,560,3,1.4)
+  })
+  const smoking=stencil(420,170,c=>{
+    c.fillStyle='#a63026';c.fillRect(0,0,420,170);text(c,'禁止吸烟',210,64,72,'#e9e0cc',700,hei);text(c,'NO SMOKING',210,132,38,'#e9e0cc',700,'Arial');age(c,420,170,4)
+  })
+  const capacity=stencil(460,200,c=>{
+    c.fillStyle='#8f938f';c.fillRect(0,0,460,200);text(c,'YZ22B  990126',230,62,50,'#23292c',700,'Arial');text(c,'定员 CAPACITY 118',230,140,42,'#23292c',700,hei);age(c,460,200,6)
+  })
+  const mirror=stencil(260,400,c=>{
+    const v=c.createLinearGradient(0,0,260,400);v.addColorStop(0,'#a8b1b0');v.addColorStop(.5,'#6e7774');v.addColorStop(1,'#8f9694')
+    c.fillStyle=v;c.beginPath();c.ellipse(130,200,122,192,0,0,7);c.fill()
+    c.strokeStyle='#5c5a50';c.lineWidth=9;c.stroke()
+  })
+  mirror.transparent=true;mirror.depthWrite=false
+  for(const d of [-1,1]){
+    const z=d*10.578,ry=d>0?Math.PI:0
+    face(coach,notice,d*.98,2.22,z,.3,.4,ry);face(coach,mirror,-d*.99,2.17,z,.27,.42,ry)
+    face(coach,capacity,-d*.98,2.62,z,.36,.156,ry);face(coach,smoking,d*.97,2.62,z,.36,.146,ry)
+    face(coach,smoking,0,2.97,z-d*.002,.3,.12,ry)
+  }
+}

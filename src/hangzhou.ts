@@ -78,8 +78,8 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
   const skin=concrete(name,0xffffff,1,.73,name==='upholstery'?'cloth':'')
   if(key==='DoorLiner'||key==='CoachLiner'){
    skin.color.setHex(key==='DoorLiner'?0xe5dfd2:0xd9d5c9)
-   skin.roughness=.95
-   skin.normalScale.setScalar(.12)
+   // Moulded plastic, fresh from the works: colour and gloss are even.
+   skin.map=skin.roughnessMap=skin.normalMap=null;skin.roughness=.42;skin.color.multiplyScalar(.78)
   }
   if(key==='HZ_Panel'){
    skin.color.multiplyScalar(1.44)

@@ -304,12 +304,12 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
       // Black dashes from boot soles, and thumb grease around every latch height.
       const boot=smoothstep(.95,.985,at(vec2(p.x.mul(.9).add(p.y.mul(.3)),p.y.mul(2.3)).add(.4)).g).mul(smoothstep(.62,.1,h)).mul(detail)
       const old=smoothstep(.55,.95,broad.g)
-      diffuseColor.rgb.mulAssign(mix(float(.93),float(1.04),broad.r).mul(mix(float(.97),float(1.02),fine.g)))
+      diffuseColor.rgb.mulAssign(mix(float(.975),float(1.015),broad.r))
       diffuseColor.rgb.mulAssign(vec3(1).sub(vec3(.75,.85,1).mul(touch.add(low))).sub(scratch.mul(.06)))
-      diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.95,.915,.845),old.mul(.8)).mul(skin.sand.mul(.1).add(1)))
+      diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.95,.915,.845),old.mul(.5)).mul(skin.sand.mul(.04).add(1)))
       diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.07,.068,.066),boot.mul(.6)))
       diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.24,.23,.21),smoothstep(.93,.97,mid.g.mul(.5).add(fine.r.mul(.5))).mul(detail).mul(smoothstep(.3,.06,h)).mul(.7)))
-      roughVar.assign(clamp(float(.38).add(mid.r.sub(.5).mul(.1)).sub(touch.mul(.7)).add(low.mul(.6)),.3,.9));metalVar.assign(.03)
+      roughVar.assign(clamp(float(.34).add(mid.r.sub(.5).mul(.06)).sub(touch.mul(.7)).add(low.mul(.6)),.3,.9));metalVar.assign(.03)
       return null
     }
     if(finish==='coated'){
@@ -317,9 +317,9 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
       const skin=grit(p)
       const dust=smoothstep(.6,1,up.y).mul(mid.r.mul(.14).add(.05))
       diffuseColor.rgb.assign(mix(diffuseColor.rgb.mul(skin.sand.mul(.22).add(1)),vec3(.34,.31,.27),dust))
-      diffuseColor.rgb.mulAssign(mix(float(.84),float(1.16),mid.r))
+      diffuseColor.rgb.mulAssign(mix(float(.92),float(1.08),mid.r))
       diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.3,.31,.31),worn.mul(.6)))
-      roughVar.assign(clamp(float(.56).add(fine.g.sub(.5).mul(.05)).sub(worn.mul(.12)),.3,.9));metalVar.assign(mix(float(.35),float(.8),worn))
+      roughVar.assign(clamp(float(.54).sub(worn.mul(.12)),.3,.9));metalVar.assign(mix(float(.35),float(.8),worn))
       return null
     }
     if(finish==='brushed'){

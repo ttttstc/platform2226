@@ -403,7 +403,9 @@ class StationLightingModel extends PhysicalLightingModel {
       const room=smoothstep(1.534,1.608,abs(sx)).oneMinus().mul(smoothstep(.012,.132,ceiling.sub(positionWorld.y)))
       const toLamp=ceiling.sub(positionWorld.y).div(max(.05,reflected.y))
       const strip=abs(abs(sx.add(toLamp.mul(reflected.x))).sub(mix(1.08,.827,upper)))
-      const highlight=smoothstep(.045,roughness.mul(.81).add(.09),strip).oneMinus()
+      const near=smoothstep(.02,roughness.mul(1.1).add(.12),strip).oneMinus()
+      // Satin paint spreads the lamp into a soft pool, weakest on walls that face along the coach.
+      const highlight=near.mul(near).mul(smoothstep(.45,.85,abs(normalWorld.z)).mul(.7).oneMinus())
         .mul(smoothstep(.05,.51,reflected.y)).mul(roughness.oneMinus()).mul(room)
       const tread=upper.mul(smoothstep(.88,.96,normalWorld.y)).mul(smoothstep(.019,.072,abs(positionWorld.y.sub(2.62))).oneMinus())
       if(field.userData.legacy){

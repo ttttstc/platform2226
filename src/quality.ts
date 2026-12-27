@@ -3,7 +3,7 @@
 // simplified shapes take over lowered, one step at a time, and raised again
 // as soon as there is time to spare.
 const steps=[{pixels:1,detail:.8},{pixels:.82,detail:1.1},{pixels:.68,detail:1.5},{pixels:.56,detail:2}]
-const slow=30,fast=20,window=45
+const slow=36,fast=20,window=45
 
 export function adaptiveQuality(changed:()=>void){
   let level=0,last=0,poor=0,good=0,patience=6,raised=-1e9
@@ -23,7 +23,7 @@ export function adaptiveQuality(changed:()=>void){
       spans.length=0
       poor=middle>slow?poor+1:0
       good=middle<fast?good+1:0
-      if(poor>=2&&level<steps.length-1){
+      if(poor>=3&&level<steps.length-1){
         // A step up that did not hold is not tried again soon.
         if(now-raised<15000)patience=Math.min(96,patience*2)
         go(level+1)

@@ -430,12 +430,12 @@ export function coachLettering(coach:T.Group,face:Face,stencil:(w:number,h:numbe
       const step=s.length>1?(w-118)/(s.length-1):0
       ;[...s].forEach((q,k)=>{const at=x-w/2+59+step*k;c.fillText(q,at,88);c.strokeStyle='#17191b';c.lineWidth=3;c.strokeText(q,at,88)})
     }
-    name('杭州',252,350);name('金华西',1018,420)
+    name('杭州',252,350);name('温州',1018,350)
     const latin=(s:string,x:number,space:number)=>{c.font='700 52px "Times New Roman",serif';c.fillStyle='#eceae2';c.textAlign='left';let w=0;for(const q of s)w+=c.measureText(q).width+space;let at=x-(w-space)/2;for(const q of s){c.fillText(q,at,201);at+=c.measureText(q).width+space}}
-    latin('HANGZHOU',252,11);latin('JINHUAXI',1018,11)
+    latin('HANGZHOU',252,11);latin('WENZHOU',1018,11)
     c.fillStyle='#17191b';c.font='700 38px '+hei;c.textAlign='center';c.fillText('普',532,40);c.fillText('快',730,40)
     emblem(c,631,112,88)
-    c.fillStyle='#17191b';c.font='700 32px Arial';c.fillText('8996',631,226)
+    c.fillStyle='#17191b';c.font='700 32px Arial';c.fillText('5142/5143',631,226)
     age(c,1280,256,5,.75)
   })
   for(const a of [-1,1])face(coach,plate,a*1.592,1.545,a*1.7,1.15,.23,a*Math.PI/2).rotateZ(-.006)

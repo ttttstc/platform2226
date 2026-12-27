@@ -394,6 +394,36 @@ function slabTrack(g:T.Group,x:number,top:number,length:number,near:boolean){
  for(let z=-reach;z<=reach;z+=6.4)box(g,joint,x,top+.0405,z,2.5,.003,.06)
  if(near)for(let z=-48;z<=48;z+=.64)for(const a of [-1,1])box(g,clip,x+a*.754,top+.052,z,.34,.028,.15)
 }
+// The platform screens of Hangzhou East keep the layout of the photograph and
+// show the 16:04 to Wenzhou South.
+function departure(c:CanvasRenderingContext2D,x:number){
+ const put=(s:string,at:number,y:number,size:number,color:string,wide:number,glow='#8f6cff')=>{
+  c.save();c.font='600 '+size+'px "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';c.textBaseline='middle';c.textAlign='center'
+  c.shadowColor=glow;c.shadowBlur=16;c.fillStyle=color;c.fillText(s,x+at,y,wide);c.restore()
+ }
+ c.fillStyle='#0b4eb0'
+ c.beginPath();c.roundRect(x+376,44,382,104,52);c.fill()
+ c.beginPath();c.roundRect(x+374,184,1124,106,53);c.fill()
+ c.fillStyle='#14163c';c.fillRect(x+1080,46,380,102)
+ put('C2399',566,98,72,'#f4f6ff',300);put('16:04开',1268,98,78,'#ffd3ea',330)
+ put('杭州东',590,239,78,'#f4f6ff',260);put('温州南',1282,239,78,'#f4f6ff',260)
+ c.strokeStyle='#f4f6ff';c.lineWidth=7;c.beginPath();c.moveTo(x+850,252);c.lineTo(x+1028,252);c.lineTo(x+998,240);c.stroke()
+}
+function dial(c:CanvasRenderingContext2D){
+ const x=1812,y=215,r=160
+ c.fillStyle='#e6e5dc';c.beginPath();c.arc(x,y,r,0,7);c.fill()
+ c.strokeStyle=c.fillStyle='#23262a'
+ c.textAlign='center';c.textBaseline='middle';c.font='30px Arial'
+ for(let i=0;i<60;i++){
+  const a=i*Math.PI/30,s=Math.sin(a),q=-Math.cos(a),l=i%5?9:18
+  c.lineWidth=i%5?2:4;c.beginPath();c.moveTo(x+s*(r-6),y+q*(r-6));c.lineTo(x+s*(r-6-l),y+q*(r-6-l));c.stroke()
+  if(i%5===0)c.fillText(String(i/5||12),x+s*119,y+q*119)
+ }
+ for(const [turn,length,width] of [[15+52/60,82,13],[52/5,128,8]]){
+  const a=turn*Math.PI/6;c.lineWidth=width
+  c.beginPath();c.moveTo(x-Math.sin(a)*20,y+Math.cos(a)*20);c.lineTo(x+Math.sin(a)*length,y-Math.cos(a)*length);c.stroke()
+ }
+}
 function signMaterials(){
  const panel=(image:HTMLImageElement,glow:number,tint:number,rough:number)=>{
   const mat=label(image.width,image.height,c=>c.drawImage(image,0,0),glow)
@@ -429,7 +459,16 @@ function signMaterials(){
   word(c,'便捷换乘向前20m',900,253,42,ink,430,'5px',500)
  })
  name.userData.finish=exit.userData.finish='matteSign'
- const led=panel(ledPhoto,.437,.051,.38),back=panel(reversePhoto,.437,.051,.38)
+ const lit=(draw:(c:CanvasRenderingContext2D)=>void)=>{const m=label(3584,440,draw,.437);m.roughness=.38;m.color.setScalar(.051);return m}
+ const led=lit(c=>{c.drawImage(ledPhoto,0,0);departure(c,0);dial(c)})
+ // Seen from the other side the same track is on the right.
+ const back=lit(c=>{
+  c.drawImage(reversePhoto,0,0)
+  c.drawImage(reversePhoto,2090,20,1100,392,385,20,1100,392)
+  c.drawImage(reversePhoto,0,1,3584,14,0,1,3584,14)
+  c.drawImage(ledPhoto,366,20,1144,392,2062,20,1144,392)
+  departure(c,1696);dial(c)
+ })
  led.metalness=back.metalness=.08
  const strip=panel(platformPhoto,0,1,.63)
  const marker=label(640,148,c=>{
@@ -624,13 +663,16 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
   }
  }
  board(g,sign.exit,0,2.943,17.2,3.89,.714,6.57)
- board(g,sign.led,0,3.803,21.4,6.65,.818,6.56,0,sign.back)
+ // One screen for each part of the train.
+ for(const [z,top] of [[21.4,6.56],[-8.4,7.05],[-39.6,7.05]]){
+ board(g,sign.led,0,3.803,z,6.65,.818,top,0,sign.back)
  for(const x of [-2.07,2.07]){
-  box(g,steel,x,5.486,21.4,.079,2.324,.079)
-  box(g,dark,x,4.292,21.4,.181,.146,.143)
-  rod(g,silver,x,6.52,21.4,x,6.209,21.4,.035)
-  rod(g,white,x,6.206,21.4,x,6.117,21.4,.122)
-  rod(g,black,x,6.113,21.4,x,6.027,21.4,.085)
+  box(g,steel,x,(top+4.41)/2,z,.079,top-4.236,.079)
+  box(g,dark,x,4.292,z,.181,.146,.143)
+  rod(g,silver,x,top-.04,z,x,top-.351,z,.035)
+  rod(g,white,x,top-.354,z,x,top-.443,z,.122)
+  rod(g,black,x,top-.447,z,x,top-.533,z,.085)
+ }
  }
  // South 3. The photo fixes the lightbox and railing. The landings below
  // platform level and the spacing of the other shafts are reconstructed.
@@ -848,7 +890,7 @@ function grounds(g:T.Group,era:number){
   }
   for(let i=-7;i<=7;i++){
    const z=i*8
-   if(!future&&s<0&&z<5&&i%3===0&&z>-48)board(g,stationName,0,3.53,z-6,3.153,.53,7.12)
+   if(!future&&s<0&&z<5&&i%3===0&&z>-48)board(g,stationName,0,3.53,z-(era===0?13:6),3.153,.53,7.12)
    if(s===1)break
   }
  }

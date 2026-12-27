@@ -191,7 +191,7 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   const service=stencil(1024,158,c=>{
     c.fillStyle='#10171b';c.fillRect(0,0,1024,158)
     c.fillStyle=orbital?'#ffd18a':'#ed5947';c.font='bold 94px "Microsoft YaHei"'
-    c.fillText(orbital?'07   杭州东   ▸   轨道港':'杭州东     HANGZHOU EAST',31,114,962)
+    c.fillText(orbital?'07   杭州东   ▸   轨道港':'C2399    杭州东 — 温州南',31,114,962)
   },.84)
   const route=stencil(1024,144,c=>{
     c.fillStyle='#131a1f';c.fillRect(0,0,1024,144)
@@ -328,8 +328,11 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     }
     train.add(copy)
   }
-  for(const [group,matrices] of panels){
-    for(const src of door.children){
+  for(const [group,all] of panels){
+    // In runs of two coaches, so that the far ones can be simplified.
+    const runs=new Map<number,T.Matrix4[]>()
+    for(const m of all){const k=group===fixed?Math.floor(m.elements[14]/40):0;runs.set(k,[...runs.get(k)??[],m])}
+    for(const matrices of runs.values())for(const src of door.children){
       if(!(src instanceof T.Mesh))continue
       const instances=new T.InstancedMesh(src.geometry,src.material,matrices.length)
       matrices.forEach((mat,i)=>instances.setMatrixAt(i,mat))

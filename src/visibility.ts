@@ -67,14 +67,20 @@ function strips(mesh:T.Mesh):Stream[]{
   const parts:Stream[]=[]
   const v=new T.Vector3()
   for(let column=0;column<columns;column++){
-    const first=column*rows
-    if(offsets[first]===offsets[first+rows])continue
+    const begin=column*rows
+    // Dense strips are cut every 14 m, so that the far part of a long platform
+    // can be drawn in its simplified form. Back faces stay by themselves.
+    const dense=offsets[begin+rows]-offsets[begin]>24000
+    const cuts=dense?[0,17,34,51,68,85,102,rows-1,rows]:[0,rows]
+    for(let c=1;c<cuts.length;c++){
+    const first=begin+cuts[c-1],last=begin+cuts[c]
+    if(offsets[first]===offsets[last])continue
     const geometry=new T.BufferGeometry()
     geometry.attributes=g.attributes
     geometry.setIndex(index)
     const spans:Span[]=[]
     const bounds=new T.Box3()
-    for(let id=first;id<first+rows;id++){
+    for(let id=first;id<last;id++){
       if(!counts[id])continue
       const box=new T.Box3()
       const start=offsets[id],end=offsets[id+1]
@@ -82,23 +88,50 @@ function strips(mesh:T.Mesh):Stream[]{
       // Include maximum displacement of wind-driven leaves and pondweed.
       if(material.userData.organic)box.expandByScalar(.07)
       bounds.union(box)
-      spans.push({box,start,end,backFacing:id===first+rows-1})
+      spans.push({box,start,end,backFacing:id===begin+rows-1})
     }
     geometry.boundingBox=bounds
     geometry.boundingSphere=bounds.getBoundingSphere(new T.Sphere())
-    geometry.setDrawRange(offsets[first],offsets[first+rows]-offsets[first])
+    geometry.setDrawRange(offsets[first],offsets[last]-offsets[first])
     const part=new T.Mesh(geometry,material)
-    part.userData.whole=[offsets[first],offsets[first+rows]-offsets[first]]
+    part.userData.whole=[offsets[first],offsets[last]-offsets[first]]
     part.castShadow=mesh.castShadow
     part.receiveShadow=mesh.receiveShadow
     part.matrixAutoUpdate=false
     parts.push({mesh:part,box:bounds,spans,ranged:geometry})
+    }
   }
   return parts
 }
 
 function intersects(box:T.Box3){
   return box.max.y>=reflectionFloor.value && frustum.intersectsBox(box)
+}
+
+// A run of repeated parts along the platform is divided every 24 m. Each piece
+// can then be culled, and drawn in the detail its own distance asks for.
+function splitRun(root:T.Group,o:T.InstancedMesh){
+  const g=o.geometry
+  if(!g.index||g.index.count*o.count<60000||o.instanceColor||o.morphTexture||Object.values(g.attributes).some(a=>a instanceof T.InstancedBufferAttribute))return
+  const groups=new Map<number,T.Matrix4[]>(),m=new T.Matrix4()
+  for(let i=0;i<o.count;i++){
+    o.getMatrixAt(i,m)
+    const key=Math.floor(m.elements[14]/24)
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key)!.push(m.clone())
+  }
+  if(groups.size<2)return
+  root.remove(o)
+  for(const list of groups.values()){
+    const part=new T.InstancedMesh(g,o.material,list.length)
+    list.forEach((q,i)=>part.setMatrixAt(i,q))
+    part.name=o.name;part.userData={...o.userData}
+    part.castShadow=o.castShadow;part.receiveShadow=o.receiveShadow;part.renderOrder=o.renderOrder
+    part.frustumCulled=o.frustumCulled;part.matrixAutoUpdate=false
+    part.matrix.copy(o.matrix)
+    part.computeBoundingSphere()
+    root.add(part)
+  }
 }
 
 // Only the two fixed, world-space station models use these bounds. Moving
@@ -119,7 +152,7 @@ export async function sectionStation(root:T.Group) {
       if(o.userData.studs){
         o.computeBoundingBox()
         paving.push(o)
-      }
+      }else splitRun(root,o)
       continue
     }
     const g=o.geometry

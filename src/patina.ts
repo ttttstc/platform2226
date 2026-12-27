@@ -16,7 +16,7 @@ export async function decayMap(){
   const n=1024,rng=random(101027)
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=n
-  const ctx=canvas.getContext('2d')!
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
   function fracture(x:number,y:number,a:number,d:number,w:number){
     for(let i=0;i<d;i++){
       a+=(rng()-.5)*1.18
@@ -119,8 +119,8 @@ export function agedSurfaceTSL(
   const detail=texture(weather.erosion,q.mul(.851)).rgb.toVar()
   const runs=texture(weather.erosion,q.mul(vec2(2.64,.149))).r.toVar()
   const grainWear=texture(aggregate,q.mul(.7)).r.toVar()
-  const mossBase=texture(weather.moss,q.mul(.39)).rgb.mul(vec3(1.04,1,.8))
-  const velvet=mix(vec3(.096,.084,.052),vec3(.072,.094,.036),detail.g).mul(float(.26).add(detail.r.mul(.85)).add(grainWear.mul(2.24)))
+  const mossBase=texture(weather.moss,q.mul(.39)).rgb.mul(vec3(1.08,1.77,.94))
+  const velvet=vec3(.098,.233,.019).mul(float(.26).add(detail.r.mul(.85)).add(grainWear.mul(2.24)))
   const mossColor=mix(mossBase,velvet,.43).toVar()
   const shadeMap=stain.mul(.58).add(detail.r.mul(.35)).add(runs.mul(.26)).add(detail.b.mul(.076)).add(.052).add(grainWear.mul(.63)).toVar()
   const seam=texture(weather.erosion,q.mul(.151)).g.toVar()
@@ -134,15 +134,13 @@ export function agedSurfaceTSL(
     const banks=smoothstep(.21,1.23,min(edge,abs(edge.sub(3.86)))).oneMinus()
     const margin=waterMarginTSL(weather.bank,q).toVar()
     const rim=smoothstep(.015,.35,abs(margin)).oneMinus()
-    // Moss creeps in as crumbs and cushions, so its edge follows the finest grain.
-    const crumbs=texture(weather.erosion,q.mul(5.3)).rb.toVar()
-    const soil=stain.mul(.57).add(crumbs.x.sub(.5).mul(.34)).add(crumbs.y.sub(.5).mul(.1)).add(detail.r.mul(.46)).add(grainWear.mul(.69)).add(banks.mul(.29)).add(rim.mul(.31))
-    const growth=smoothstep(.7,.83,soil)
+    const soil=stain.mul(.57).add(detail.r.mul(.46)).add(grainWear.mul(.69)).add(banks.mul(.29)).add(rim.mul(.31))
+    const growth=smoothstep(.623,.851,soil)
     const duff=texture(weather.litter,q.mul(.364)).rgb
     const ground=mix(mossColor,duff,smoothstep(.7,.95,stain).mul(.47))
     const pool=smoothstep(-.022,.091,margin)
-    const patina=mix(mix(original,vec3(dot(original,vec3(.3,.6,.1))),.6).mul(vec3(1.2,1.08,.88)).mul(float(.42).add(detail.r.mul(.75)).add(crumbs.x.mul(.45))),ground.mul(float(.62).add(crumbs.x.mul(.76))),growth.mul(float(1).sub(pool.mul(.81))))
-      .mul(float(1).sub(smoothstep(.3,.95,seam).mul(.62).mul(crumbs.x.add(.25)))).toVar()
+    const patina=mix(original.mul(1.27).mul(float(.57).add(detail.r)),ground,growth.mul(float(1).sub(pool.mul(.81))))
+      .mul(float(1).sub(seam.mul(.81))).toVar()
     const baseRelief=grainWear.mul(.002).add(detail.r.mul(.0014)).add(paintLoss.mul(.00085)).sub(seam.mul(.002))
     const relief=baseRelief.add(growth.mul(.006)).add(dot(patina,vec3(.3,.62,.08)).mul(.006)).sub(seam.mul(.009))
       .mul(float(1).sub(pool.mul(.7)))

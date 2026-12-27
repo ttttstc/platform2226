@@ -109,7 +109,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
                            select:(camera:T.Camera,target:T.RenderTarget|null)=>void,
                            filter:PMREMGenerator,progress:(step:number)=>void,future=false,orbital=false,legacy=false) {
   const dusk=new T.Color(.359,.423,.507), night=new T.Color(.037,.082,.106)
-  if(future)dusk.setRGB(.4,.51,.57)
+  if(future)dusk.setRGB(.255,.529,.83)
   if(legacy)dusk.setRGB(.595,.635,.681)
   const fog=scene.fog=new T.FogExp2(dusk,.0076)
   let captured=false

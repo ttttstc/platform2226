@@ -30,7 +30,7 @@ function stuffed(w:number,h:number,d:number,seed:number,slump=.12,fold=.008){
 
 export function belongings(root:T.Group,seats:T.Vector3[]){
   const r=random(2126)
-  const olive=cloth(0x33362a),rust=cloth(0x5a2f1d),navy=cloth(0x212c3a),sand=cloth(0x5b5140),slate=cloth(0x2e3235)
+  const olive=cloth(0x6f7258),rust=cloth(0x7d5647),navy=cloth(0x4c6078),sand=cloth(0x9a968c),slate=cloth(0x868b8c)
   const dark=cloth(0x1f2326),steel=cloth(0xa9adab,'brushed')
   steel.metalness=.8;steel.roughness=.35
   const put=(geometry:T.BufferGeometry,mat:T.Material,x:number,y:number,z:number,ry=0,rx=0,rz=0)=>{

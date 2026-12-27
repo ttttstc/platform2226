@@ -35,7 +35,7 @@ try{
   transit.setAuto(false);run(60)
   expect('manual cancels a change',transit.mode===0&&transit.seconds<0)
   transit.setAuto(true)
-  expect('auto starts a new stroll',transit.steps===0&&transit.platformTime===0)
+  expect('auto starts a new stroll',transit.steps===0)
   return bad
  })
  if(failures.length)throw Error(failures.join('; '))

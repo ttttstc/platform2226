@@ -21,16 +21,15 @@ export function schedule(t:number){
 }
 export const years=[2026,2126,2226,2006]
 // Walking is the clock of the journey: footfalls on the platform add up, and the
-// next era arrives only after a full stroll, a minimum stay and a clear track.
-// About 115 m on foot, a little more than one length of the platform.
-export const stepGoal=150
-export const minimumStay=75
-// Give a passenger who has just stepped off the train time to look around.
-export const alightingRest=12
+// next era arrives with the last of them, wherever the train is.
+export const stepGoal=120
+// The black hole needs an empty track for its fifteen seconds. While a train
+// calls, the eras change with the shorter time front instead.
+const clearFrom=exit+1
 export const oldCenters=Array.from({length:6},(_,i)=>stopZ-32.75-25.5*i)
 export const oldDoors=oldCenters.flatMap(z=>[z-11.407,z+11.407]).filter(z=>Math.abs(z)<53.1)
 export const transit={
-  ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:false,steps:0,platformTime:0,rest:0,
+  ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:false,steps:0,
   get next(){return (this.mode+1)%years.length},
   level:0,mode:0,times:years.map(()=>0),running:true,railSeconds:0,seconds:-1,impactZ:0,
   // With auto off the eras change only when the visitor asks (T, 1-4 or the button).
@@ -43,7 +42,7 @@ export const transit={
     this.pendingManual=manual
     if(this.pending>=0)return
     this.level=0
-    this.steps=this.platformTime=this.rest=0
+    this.steps=0
     this.mode=index
     this.manual=manual
     this.future=index===2
@@ -64,14 +63,14 @@ export const transit={
     if(this.auto===on)return
     this.auto=on
     // Start a fresh stroll, so switching back on never jumps at once.
-    this.steps=this.platformTime=0
+    this.steps=0
     // Call off a crossing that has begun by itself, unless the next era already shows.
     if(!on&&!this.manual&&this.seconds>=0&&this.blend.value===0){
       this.seconds=-1
       this.field.value.set(-1,0,0,0)
     }
   },
-  get strolled(){return this.auto&&this.steps>=stepGoal&&this.platformTime>=minimumStay&&this.rest<=0},
+  get strolled(){return this.auto&&!this.occupied&&this.steps>=stepGoal},
   travel(){
     if(this.occupied||this.seconds>=0||this.blend.value>0)return
     this.pending=this.next
@@ -91,7 +90,6 @@ export const transit={
   advance(dt:number,z:number){
     if(this.occupied){
       this.pending=-1
-      this.rest=alightingRest
       if(this.manual){
         this.manual=false
         this.blend.value=0
@@ -117,8 +115,6 @@ export const transit={
     }
     this.times[this.mode]+=dt
     this.railSeconds=this.times[this.mode]
-    this.platformTime+=dt
-    this.rest=Math.max(0,this.rest-dt)
     if(this.future){
       // No train runs in the ruins, so the time front sets off as soon as the walk is done.
       if(this.pending<0&&this.strolled&&this.ready(this.next)){
@@ -130,7 +126,12 @@ export const transit={
     this.clock=this.seconds>=0?Math.min(period-.001,this.clock+dt):(this.clock+dt)%period
     this.sync()
     if(this.pending>=0||!this.ready(this.next))return
-    if(this.seconds<0&&this.strolled&&this.clock>=43){
+    if(this.seconds<0&&this.strolled){
+      if(this.clock<clearFrom||this.clock>period-9){
+        this.pending=this.next
+        this.pendingManual=true
+        return
+      }
       this.impactZ=z
       this.seconds=0
     }

@@ -32,12 +32,12 @@ function print() {
   put('R002006',66,88,'40px Arial','left','#cf2b38')
   put('杭州',858,84,'38px '+hei,'right');put('售',912,85,'32px '+hei,'center')
   c.strokeStyle=ink;c.lineWidth=4;c.beginPath();c.arc(912,83,25,0,Math.PI*2);c.stroke()
-  put('杭　州',198,142,'bold 62px '+hei,'center');put('北　京',786,142,'bold 62px '+hei,'center')
-  put('Hangzhou',198,204,'bold 33px '+song,'center');put('Beijing',786,204,'bold 33px '+song,'center')
-  put('T32次',482,142,'54px '+song,'center')
+  put('杭　州',198,142,'bold 62px '+hei,'center');put('温　州',786,142,'bold 62px '+hei,'center')
+  put('Hangzhou',198,204,'bold 33px '+song,'center');put('Wenzhou',786,204,'bold 33px '+song,'center')
+  put('5142次',482,142,'54px '+song,'center')
   c.beginPath();c.moveTo(386,205);c.lineTo(570,205);c.lineTo(500,188);c.lineTo(510,199);c.lineTo(386,199);c.fill()
-  put('2006年10月01日22:00 开',44,264,'42px '+hei);put('05车012号',976,264,'42px '+hei,'right')
-  put('￥200.00元',60,340,'50px '+song);put('新空调硬座特快',976,340,'bold 39px '+hei,'right')
+  put('2006年10月01日10:03 开',44,264,'42px '+hei);put('05车012号',976,264,'42px '+hei,'right')
+  put('￥57.00元',60,340,'50px '+song);put('新空调硬座普快',976,340,'bold 39px '+hei,'right')
   put('限乘当日当次车',44,404,'42px '+hei);put('在3日内到有效',44,468,'42px '+hei)
   const r=random(2006)
   c.fillStyle=ink
@@ -58,12 +58,12 @@ function tickets(depth:any) {
   geometry.index=plane.index
   geometry.attributes=plane.attributes
   const rng=random(172446)
-  const count=720
+  const count=150
   const a=new Float32Array(count*4)
   for(let i=0;i<count;i++){
-    // Around the visitor, most of them in the direction of view and thinning out with distance.
-    const x=(i%2?1:-1)*(.3+4.1*rng())
-    const z=(i%6?1:-1)*(.6+34*rng()**1.75)
+    // Two loose files along the platform, about two tickets a metre, as in the original.
+    const x=(i%2?1:-1)*(1.39+1.83*rng())
+    const z=i*.5-9+rng()
     a.set([x,z,rng(),rng()],i*4)
   }
   geometry.setAttribute('seed',new T.InstancedBufferAttribute(a,4))
@@ -86,13 +86,13 @@ function tickets(depth:any) {
     const rise=smoothstep(0,float(1.3).add(seed.z.mul(1.3)),t)
     const fall=max(0,flight.y.sub(lag.mul(.37)).sub(seed.z.mul(.55)))
     const phase=seed.z.mul(161).add(t.mul(float(.45).add(seed.w.mul(.8))))
-    const height=rise.mul(float(.35).add(pow(seed.z,1.3).mul(3.7)).add(sin(phase).mul(.175)))
+    const height=rise.mul(float(.36).add(seed.z.mul(2.29)).add(sin(phase).mul(.175)))
     const lift=max(0,height.sub(fall.mul(fall).mul(.62)).sub(fall.mul(.35))).toVar()
     const free=rise.mul(smoothstep(.4,2.6,fall).oneMinus())
     const center=vec3(
-      seed.x.add(free.mul(sin(phase).mul(.42).add(cos(phase.mul(1.87)).mul(.2)))),
+      seed.x.add(free.mul(sin(phase).mul(.22).add(cos(phase.mul(1.87)).mul(.13)))),
       lift.add(.013),
-      hero.z.add(seed.y.mul(viewDir)).add(free.mul(cos(phase).mul(.62).sub(t.mul(.3))))
+      hero.z.add(seed.y.mul(viewDir)).add(free.mul(cos(phase).mul(.54).sub(t.mul(.275))))
     ).toVar()
     // One ticket rises just ahead of the visitor, slowly enough to be read.
     const drift=flight.x.sub(2.1)
@@ -129,10 +129,10 @@ function tickets(depth:any) {
     p.xy.assign(spin.mul(p.xy)); n.xy.assign(spin.mul(n.xy))
     p.yz.assign(roll.mul(p.yz)); n.yz.assign(roll.mul(n.yz))
     p.xz.assign(yaw.mul(p.xz)); n.xz.assign(yaw.mul(n.xz))
-    const world=center.add(p.mul(select(instanceIndex.equal(0),float(.15),float(.115).add(seed.w.mul(.085)))).mul(fade))
+    const world=center.add(p.mul(select(instanceIndex.equal(0),float(.15),float(.09).add(seed.w.mul(.075)))).mul(fade))
     // Overcast daylight in 2006, the lamps and daylight of the hall in 2026.
     const up=normalize(n).y.abs()
-    vLighting.assign(mix(float(.62),float(1.02),up.mul(.7).add(pow(abs(dot(normalize(n),normalize(vec3(.45,.5,.74)))),2).mul(.4))).mul(mix(1,.9,flight.z)))
+    vLighting.assign(mix(float(.62),float(1.02),up.mul(.7).add(pow(abs(dot(normalize(n),normalize(vec3(.45,.5,.74)))),2).mul(.4))).mul(mix(1,.9,flight.z)).mul(mix(1,.3,transit.field.y)))
     vDepth.assign(cameraViewMatrix.mul(vec4(world,1)).z.negate())
     vTicketUV.assign(uv())
     return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(world,1)))

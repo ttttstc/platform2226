@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mirrorLevel } from './lod'
 import { avatarVisibility } from './avatarShadow'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import {
@@ -16,7 +17,7 @@ import { StationNodeMaterial } from './materials'
 // see the platform retaining wall and the old train's undercarriage.
 export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
   let bounds:ReturnType<typeof reflectionBounds>|undefined
-  type ReflItem={mesh:T.Mesh,base:StationNodeMaterial,refl:StationNodeMaterial,clipped:StationNodeMaterial|null,minY:number}
+  type ReflItem={mesh:T.Mesh,full?:T.BufferGeometry,base:StationNodeMaterial,refl:StationNodeMaterial,clipped:StationNodeMaterial|null,minY:number}
   const caches=new WeakMap<T.Scene,{items:ReflItem[],underwater:T.Object3D[]}>()
   const mirror=new T.PerspectiveCamera()
   const opts={format:T.RGBAFormat,type:T.HalfFloatType}
@@ -78,6 +79,9 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
         reflectionFloor.value=level
         for(const item of clipCache!.items){
           item.mesh.material=(item.clipped && item.minY<level)?item.clipped:item.refl
+          const plain=polished&&!compile?mirrorLevel(item.mesh):undefined
+          item.full=plain&&item.mesh.geometry
+          if(plain)item.mesh.geometry=plain
         }
         renderer.setRenderTarget(target)
         if(compile)return renderer.compileAsync(scene,mirror)
@@ -88,7 +92,10 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
         return reflectPass(puddleLevel,puddle)
       }finally{
         reflectionFloor.value=-1000
-        for(const item of clipCache.items)item.mesh.material=item.base
+        for(const item of clipCache.items){
+          item.mesh.material=item.base
+          if(item.full){item.mesh.geometry=item.full;item.full=undefined}
+        }
         for(const o of hidden)o.visible=true
       }
     }
@@ -229,23 +236,23 @@ export function createShallowsTSL(inp:WaterPassInputs){
         const depth=clamp(level.sub(wetPoint.y),0,2)
         const ct=caustic(wetPoint.xz.add(sunDir.xz.mul(depth).mul(.72)))
         const lit=sampleShadow(wetPoint.add(vec3(0,.045,0)))
-        const shimmer=min(2.6,ct.mul(.8)).mul(lit).mul(smoothstep(0,.34,depth))
+        const shimmer=min(2.6,ct.mul(1.43)).mul(lit).mul(smoothstep(0,.34,depth))
         const bed=baseColor.mul(float(.93).add(shimmer))
         const trans=exp(extinction.negate().mul(depth).div(max(refracted.y.negate(),.3)))
         const tint=texture(erosion,xz.mul(.123)).level(lod0).r
-        const scatter=mix(vec3(.012,.026,.02),vec3(.034,.072,.05),sun)
+        const scatter=mix(vec3(.009,.153,.205),vec3(.016,.47,.54),sun)
           .mul(mix(vec3(.86,1.17,.83),vec3(.81,.82,1.17),tint))
         const transmitted=bed.mul(trans).add(scatter.mul(trans.oneMinus()).mul(float(.74).add(shimmer.mul(.49))))
-        const amount=min(.96,float(.1).add(fresnel.mul(1.25)))
+        const amount=min(.94,float(.07).add(fresnel.mul(.95)))
         water.assign(mix(transmitted,reflection.mul(vec3(.88,.99,1.04)),amount))
       }).Else(()=>{
         // Shallow runoff has essentially no optical path through coloured water.
-        const film=mix(baseColor.mul(vec3(.53,.59,.61)),reflection,min(.96,float(.25).add(fresnel.mul(.95))))
+        const film=mix(baseColor.mul(vec3(.53,.59,.61)),reflection,min(.96,float(.34).add(fresnel.mul(.95))))
         water.assign(mix(baseColor,film,wet))
       })
       const spec=max(dot(reflected,sunDir),0)
       water.addAssign(vec3(1,.99,.91).mul(sun).mul(wet).mul(pow(spec,1860).mul(17).add(pow(spec,140).mul(.67))))
-      water.assign(mix(water,vec3(.3,.41,.46),exp(range.mul(range).mul(-.00003)).oneMinus()))
+      water.assign(mix(water,vec3(.255,.529,.83),exp(range.mul(range).mul(-.000045)).oneMinus()))
       outColor.assign(vec4(water,max(1,p.z.negate().mul(d))))
     })
     return outColor

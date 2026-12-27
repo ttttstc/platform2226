@@ -19,6 +19,7 @@
     "@pixiv/three-vrm": "^3.6.1",
     "gputex": "^0.16.0",
     "ktx-parse": "1.1.0",
+    "meshoptimizer": "~1.1.1",
     "three": "0.187.0"
   },
   "devDependencies": {

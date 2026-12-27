@@ -2,7 +2,7 @@ import * as T from 'three'
 import { box, label, paint, random, rod, slab } from './parts'
 import { concrete, paving } from './surface'
 import { lowTracks } from './railsTrack'
-import { woodland } from './wildTrees'
+import { streetTrees } from './streetTrees'
 
 type Place=(g:T.Object3D,name:string,x:number,y:number,z:number,ry?:number,rz?:number)=>T.Object3D
 type Face=(g:T.Object3D,m:T.Material,x:number,y:number,z:number,w:number,h:number,ry?:number,rx?:number)=>T.Mesh
@@ -17,10 +17,10 @@ export const oldBenchEvery=3
 // Imported material name -> weathered finish.
 const finishes:Record<string,string>={
   oldgreen:'coachPaint',oldstripe:'coachPaint',oldroof:'coachPaint',locoblue:'coachPaint',locoglass:'cabGlass',lococream:'coachPaint',locoroof:'coachPaint',
-  dustiron:'brakeDust',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
+  dustiron:'brakeDust',wornrail:'coated',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
   dirtyglass:'dirtyGlass',curtain:'curtain',soffit:'soffit',skyblue:'fascia',redtile:'glaze',binred:'prop',whiteenamel:'prop',lamphouse:'prop',
   // Interior of 2126, see scripts/orbital.py.
-  palepanel:'moulded',spinegrey:'coated',framedark:'coated',barealloy:'brushed',deckplate:'deck',seatdark:'seatFabric',gripbar:'seatFabric'
+  palepanel:'moulded',spinegrey:'coated',framedark:'coated',barealloy:'brushed',deckplate:'coated',panelgrey:'coated',cushion:'seatFabric',cushaccent:'seatFabric',seatdark:'seatFabric',carpet:'seatFabric'
 }
 const weathered=new Map<string,T.MeshStandardMaterial>()
 export function weatheredMaterial(source:T.MeshStandardMaterial){
@@ -33,6 +33,8 @@ export function weatheredMaterial(source:T.MeshStandardMaterial){
     m.userData.finish=finish
     // DF11-0302 has a medium blue waist and a cream band above it.
     if(source.name==='locoblue')m.color.setHex(0x175490)
+    // Grab handles of the benches: plain steel tube.
+    if(source.name==='wornrail')m.color.setHex(0x9b9d9a)
     if(finish==='dirtyGlass'){m.transparent=true;m.depthWrite=false;m.side=T.DoubleSide}
     if(finish==='curtain')m.side=T.DoubleSide
     weathered.set(source.name,m)
@@ -48,6 +50,7 @@ function text(c:CanvasRenderingContext2D,s:string,x:number,y:number,size:number,
 }
 // Yellowing, fly specks and scratches over a printed sheet.
 function age(c:CanvasRenderingContext2D,w:number,h:number,seed:number,amount=1){
+  amount*=.45
   const r=random(seed)
   c.fillStyle='rgba(150,122,72,'+(.13*amount)+')';c.fillRect(0,0,w,h)
   for(let i=0;i<90*amount;i++){
@@ -169,7 +172,7 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
   const r=random(657)
 
   // Boundary wall with a fading slogan, trees and housing beyond it.
-  const grove=woodland(g,0xc6bfb4,true)
+  const grove=streetTrees(g,0xc6bfb4)
   box(g,paint(0x4f4a42,.96,.01),0,-1.36,0,236,.86,423)
   const wall=concrete('concrete_floor_worn_001',0x9a968b,.94,.3,'')
   for(const side of [-1,1]){
@@ -314,14 +317,14 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
 
   // Litter gathers between the rails and against the platform wall.
   const papers=[paint(0xcdcabd,.95,0),paint(0xb5a88d,.95,0),paint(0xa8493d,.8,0),paint(0x7d9cae,.8,0),paint(0xd6d6d0,.5,0)]
-  for(let i=0;i<260;i++){
+  for(let i=0;i<80;i++){
     const s=r()<.5?-1:1
     const x=s*(4.45+r()**1.6*2.9),z=(r()-.5)*112
     const w=.03+r()*.09
     box(g,papers[Math.floor(r()*5)],x,-.585+r()*.025,z,w,.004+r()*.012,w*(.5+r()),(r()-.5)*.7,r()*6,(r()-.5)*.7)
   }
   const butt=paint(0xc9b48c,.95,0)
-  for(let i=0;i<150;i++){
+  for(let i=0;i<40;i++){
     const home=[...oldBins,...oldCarts,[.7,2.1],[-.7,-33.9],[.6,-10]][Math.floor(r()*8)]??[0,0]
     const t=r()*6.3,d=.35+r()**2*2.4
     const x=home[0]+Math.cos(t)*d,z=home[1]+Math.sin(t)*d
@@ -427,12 +430,12 @@ export function coachLettering(coach:T.Group,face:Face,stencil:(w:number,h:numbe
       const step=s.length>1?(w-118)/(s.length-1):0
       ;[...s].forEach((q,k)=>{const at=x-w/2+59+step*k;c.fillText(q,at,88);c.strokeStyle='#17191b';c.lineWidth=3;c.strokeText(q,at,88)})
     }
-    name('杭州',252,350);name('金华西',1018,420)
+    name('杭州',252,350);name('温州',1018,350)
     const latin=(s:string,x:number,space:number)=>{c.font='700 52px "Times New Roman",serif';c.fillStyle='#eceae2';c.textAlign='left';let w=0;for(const q of s)w+=c.measureText(q).width+space;let at=x-(w-space)/2;for(const q of s){c.fillText(q,at,201);at+=c.measureText(q).width+space}}
-    latin('HANGZHOU',252,11);latin('JINHUAXI',1018,11)
+    latin('HANGZHOU',252,11);latin('WENZHOU',1018,11)
     c.fillStyle='#17191b';c.font='700 38px '+hei;c.textAlign='center';c.fillText('普',532,40);c.fillText('快',730,40)
     emblem(c,631,112,88)
-    c.fillStyle='#17191b';c.font='700 32px Arial';c.fillText('8996',631,226)
+    c.fillStyle='#17191b';c.font='700 32px Arial';c.fillText('5142/5143',631,226)
     age(c,1280,256,5,.75)
   })
   for(const a of [-1,1])face(coach,plate,a*1.592,1.545,a*1.7,1.15,.23,a*Math.PI/2).rotateZ(-.006)

@@ -66,14 +66,15 @@ def pipe(m,a,b,r,n=12,r2=None):
 material('walnut','9e6849',.47,.02)
 material('ceiling','d3cfc1',.69,.04)
 material('charcoal','293139',.68,.17)
+material('panelgrey','99a3aa',.5,.1)
 material('harness','a94f1e',.74,.08)
 material('coldled','bce5ef',.24,.1)
-material('tanbar','a8895e',.5,.1)
+material('tanbar','aeb7be',.35,.6)
 material('warmled','ffe6c0',.24,.1)
-material('palepanel','b9b6ab',.5,.05)
-material('spinegrey','59636a',.5,.35)
-material('framedark','262b2f',.46,.42)
-material('deckplate','7e8486',.5,.5)
+material('palepanel','e4e9ec',.5,.02)
+material('spinegrey','a9b2b8',.5,.1)
+material('framedark','4a535a',.5,.12)
+material('deckplate','7d878e',.5,.2)
 material('softled','cfe3e6',.4,.05)
 material('dimled','93a6aa',.4,.05)
 material('warmsoft','f3cf9c',.4,.05)
@@ -192,7 +193,7 @@ material('machined','7c8283',.33,.72)
 material('graphite','27292b',.57,.32)
 material('sleeve','4b5153',.82,.03)
 material('warningred','a43124',.48,.17)
-for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','PierWide','PierEdge','PierRake','PierPost','DayMast','Lift','Terminal','Pillar','Gate','Seat','Railcar','Nose','Cradle','Dock','Trunk','Wheel','Cargo','Barrier','ConcourseFlight','DisplayArmor','CableRace','GateMotor','HZ_Lift','HZ_Railcar','HZ_Nose','HZ_Terminal','HZ_DisplayArmor','HZ_GateMotor','HZ_Dock','HZ_Switchgear','HZ_Impeller','HZ_Cargo','HZ_ControlRoom','Coach','HZ_Coach','PlugDoor','HZ_PlugDoor','CoachRow','CabEnd','HZ_CabEnd']:
+for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','PierWide','PierEdge','PierRake','PierPost','DayMast','Lift','Terminal','Pillar','Gate','Seat','Railcar','Nose','Cradle','Dock','Trunk','Wheel','Cargo','ConcourseFlight','DisplayArmor','CableRace','GateMotor','HZ_Lift','HZ_Railcar','HZ_Nose','HZ_Terminal','HZ_DisplayArmor','HZ_GateMotor','HZ_Dock','HZ_Switchgear','HZ_Impeller','HZ_Cargo','HZ_ControlRoom','Coach','HZ_Coach','PlugDoor','HZ_PlugDoor','CoachRow','CabEnd','HZ_CabEnd']:
  orbital=kitname.startswith('HZ_')
  start(kitname.removeprefix('HZ_'))
  if kit=='Lift':
@@ -491,10 +492,9 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    for a in [-1,1]:
     pipe('tanbar',(a*1.058,4.64,z-.9),(a*1.058,4.64,z+.9),.017,10)
     # Lamp cassette: louvred diffuser between screwed end caps.
-    lamp='warmsoft' if j%5==2 else 'dimled' if (j+(a>0))%3==0 else 'softled'
+    lamp='softled'
     box('framedark',a*.86,4.768,z,.3,.03,1.8,.008)
     box(lamp,a*.86,4.75,z,.2,.012,1.2,.003)
-    for k in range(12):box('spinegrey',a*.86,4.743,z-.55+k*.1,.2,.014,.005)
     for d in [-1,1]:
      box('palepanel',a*.86,4.745,z+d*.7,.26,.03,.2,.008)
      box('spinegrey',a*.86+d*.107,4.744,z,.008,.022,1.2)
@@ -507,17 +507,16 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     box('framedark',a*.64,4.777,z,.12,.038,1.863,.01)
     for k in range(7):box('spinegrey',a*.64,4.748,z-.803+k*.078,.136,.019,.033)
     box('coal',a*.299,2.63,z,.019,.007,1.926)
-   box('spinegrey',0,4.759,z,.391,.064,1.872,.021)
+   box('palepanel',0,4.759,z,.391,.064,1.872,.021)
    for a in [-1,1]:
     box('palepanel',a*.42,4.752,z,.3,.03,1.84,.008)
     box('framedark',a*.42,4.735,z,.18,.006,.5)
     for k in range(6):box('palepanel',a*.42,4.732,z-.2+k*.08,.17,.005,.03)
-   box('ink',0,4.718,z,.252,.019,.813)
-   for k in range(8):box('alloy',0,4.705,z-.353+k*.096,.249,.014,.018)
+   box('softled',0,4.722,z,.2,.01,1.6,.003)
   # Inspection bridge above the passenger deck. The stair well is open through
   # the actual slab and has a landing at each end.
   for x,z,w,d in [(.545,0,2.05,19.68),(-1.025,-5.94,1.09,7.8),(-1.025,5.94,1.09,7.8)]:
-   box('charcoal',x,2.475,z,w,.244,d,.026)
+   box('palepanel',x,2.475,z,w,.244,d,.026)
    box('spinegrey',x,2.609,z,w,.024,d,.009)
   for k in range(16):
    h=(k+1)*2.62/16
@@ -525,7 +524,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    # Folded plate treads on perforated stringers; daylight passes between them.
    box('deckplate',-.97,h-.013,z,.86,.026,.27,.006)
    box('framedark',-.97,h-.045,z+.118,.86,.05,.018,.004)
-   box('amber',-.97,h+.001,z+.118,.84,.004,.022)
+   box('tanbar',-.97,h+.001,z+.118,.84,.004,.022)
    box('coldled',-.97,h-.036,z-.02,.7,.006,.014)
    for a in [-1,1]:
     box('framedark',-.97+a*.44,h-.09,z,.026,.23,.262)
@@ -539,18 +538,17 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
   for x in [-1.413,-.511]:
    for i in range(6):pipe('spinegrey',(x,i*.524,2-.8*i),(x,.879+i*.524,2-.8*i),.023)
   for h in [3.01,3.53]:
-   pipe('amber',(-.49,h,2.06),(-.49,h,-2.03),.028)
-   pipe('amber',(-.49,h,2.06),(-1.47,h,2.06),.028)
+   pipe('tanbar',(-.49,h,2.06),(-.49,h,-2.03),.028)
+   pipe('tanbar',(-.49,h,2.06),(-1.47,h,2.06),.028)
   for i in range(5):pipe('alloy',(-.49,2.62,2-i),(-.49,3.53,2-i),.023)
   for a in [-1,1]:
    box('coal',a*1.53,2.89,0,.225,1.083,19.68,.044)
    for i in range(10):
     z=(i-4.5)*1.931
     box('palepanel',a*1.41,2.98,z,.014,.6,1.75,.01)
-    box('framedark',a*1.4,2.86,z-.45,.012,.2,.56,.004)
-    for k in range(12):box('spinegrey',a*1.393,2.86,z-.68+k*.042,.008,.17,.014)
+    box('panelgrey',a*1.4,2.95,z,.012,.44,1.7,.004)
     box('palepanel',a*1.4,3.36,z,.05,.1,1.87,.016)
-    box('warmled' if i%4==1 else 'coldled',a*1.404,2.665,z,.012,.01,1.5)
+    box('coldled',a*1.404,2.665,z,.012,.01,1.5)
     for d in [-.8,.8]:
      for y in [2.73,3.23]:pipe('framedark',(a*1.404,y,z+d),(a*1.399,y,z+d),.011,8)
    box('carpane',a*1.577,3.962,0,.021,1.203,19.43)
@@ -1262,35 +1260,6 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     pipe('alloy',(x,.35*sign,0),(x,.462*sign,0),.065,6)
     pipe('ink',(x,.462*sign,0),(x,.57*sign,0),.046,12)
   box('coal',0,-.209,.256,.244,.098,.045,.011)
- elif kit=='Barrier':
-  # Front of cabinet looks towards the platform centre (-X).
-  box('chalk',0,.794,0,.337,1.588,.531,.021)
-  box('ink',0,.08,0,.344,.042,.538,.005)
-  box('coal',-.169,.79,0,.008,1.481,.439,.003)
-  box('chalk',-.177,.79,0,.017,1.475,.433,.006)
-  box('ink',-.187,1.283,0,.006,.411,.268,.003)
-  box('glass',-.191,1.285,0,.005,.395,.251,.002)
-  for i in range(7):
-   z=[-.15,-.092,-.034,.024,.082,.141,.186][i]
-   r=.006 if i<5 else .011
-   pipe('coal',(-.168,1.551,z),(-.177,1.551,z),r+.0015,20)
-   pipe('teal',(-.177,1.551,z),(-.18,1.551,z),r,20)
-  for y in [.14,.76,1.465]:
-   pipe('alloy',(-.184,y,.194),(-.194,y,.194),.012,20)
-   box('ink',-.195,y,.194,.002,.011,.003)
-   box('alloy',-.182,y,-.222,.026,.065,.009,.003)
-  for s in [-1,1]:
-   box('coal',-.023,.895,s*.267,.036,1.361,.013,.006)
-   for v in range(3):box('shell',-.024,.394+.226*v,s*.275,.023,.177,.006,.002)
-   box('shell',-.019,1.657,s*.125,.153,.14,.149,.008)
-   box('glass',-.098,1.657,s*.125,.006,.124,.113,.003)
-   box('glass',-.019,1.657,s*.201,.145,.124,.007,.003)
-   box('amber',-.019,1.744,s*.135,.225,.033,.229,.009)
-   box('chalk',-.132,1.744,s*.135,.003,.018,.162,.001)
-   for i in range(5):pipe('teal',(-.104,1.22+i*.036,s*.266),(-.104,1.22+i*.036,s*.272),.007,14)
-   for y in [.129,1.492]:
-    for x in [-.126,.123]:pipe('alloy',(x,y,s*.265),(x,y,s*.269),.006,12)
-  pipe('ink',(.101,1.578,.019),(.101,1.704,.019),.003)
  elif kit=='ConcourseFlight':
   # Clad underside and steel/glass sides of the upper flight visible across the tracks.
   slope=math.atan2(6.85,13.35)
@@ -1432,7 +1401,7 @@ for o in scene.objects:
 # Export only the assemblies visible in each period. Keep every study piece in the editable kit.
 common={'Pillar','CableRace','Seat','Trunk','Gate'}
 groups={
- 'hangzhou':{'PierWide','PierEdge','PierRake','PierPost','DayMast','Barrier','ConcourseFlight','Coach','PlugDoor','CoachRow','Nose','CabEnd'},
+ 'hangzhou':{'PierWide','PierEdge','PierRake','PierPost','DayMast','ConcourseFlight','Coach','PlugDoor','CoachRow','Nose','CabEnd'},
  'orbital':common|{o.name for o in scene.objects if not o.parent and o.name.startswith('HZ_') and o.name not in {'HZ_Railcar','HZ_CabEnd'}},
  'legacy':{o.name for o in scene.objects if not o.parent and o.name.startswith('Old_')},
  'summer':common|{'GateMotor','DisplayArmor','Dock','Lift','Terminal','Cargo'},

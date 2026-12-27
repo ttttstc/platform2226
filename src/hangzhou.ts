@@ -27,6 +27,8 @@ const library=new T.Group()
 const benchZ=(z:number)=>z+4.66+(z===-16?2.16:0)
 const caseZ=(z:number)=>z+(z===32?-1.28:z===-32||z===-48?-4.38:-2.82)
 const gantryZ=(j:number)=>j*8-([1,-4].includes(j)?.32:0)
+// The kit's second-class seat is a touch tall; a real one ends 1.17 m above the floor.
+export const seatScale=.87
 export const bays=[32,16,0,-16,-32,-48]
 export function place(g:T.Object3D,name:string,x:number,y:number,z:number,ry=0,rz=0){
  const original=library.getObjectByName(name)
@@ -139,6 +141,23 @@ function trainFinish(kit:string,name:string){
  }
  return clads.get(name)!
 }
+// Tourism board print carried on the head cloths and the folded tables.
+export function lakeAdvert(c:CanvasRenderingContext2D,w:number,h:number){
+ c.save();c.beginPath();c.rect(0,0,w,h);c.clip();c.scale(w/600,h/300)
+ const sky=c.createLinearGradient(0,0,0,300);sky.addColorStop(0,'#3f9cb4');sky.addColorStop(.62,'#c9e4dc');sky.addColorStop(1,'#5fb1a6')
+ c.fillStyle=sky;c.fillRect(0,0,600,300)
+ for(const [y,a,k,color] of [[176,26,.011,'#8fc3bd'],[190,20,.017,'#5b9f98'],[203,11,.026,'#37807a']] as [number,number,number,string][]){
+  c.fillStyle=color;c.beginPath();c.moveTo(0,216);for(let x=0;x<=600;x+=12)c.lineTo(x,y-a*Math.sin(x*k+y)-a*.5*Math.sin(x*k*2.3));c.lineTo(600,216);c.fill()
+ }
+ // Leifeng Pagoda above the lake.
+ c.fillStyle='#8a4a2a'
+ for(let i=0;i<5;i++){const y=196-i*17,r=27-i*3.4;c.fillRect(498-r*.72,y-13,r*1.44,14);c.beginPath();c.moveTo(498-r-5,y-11);c.lineTo(498+r+5,y-11);c.lineTo(498+r*.6,y-18);c.lineTo(498-r*.6,y-18);c.fill()}
+ c.fillRect(496,86,4,24)
+ c.fillStyle='rgba(255,255,255,.35)';for(let i=0;i<16;i++)c.fillRect((i*137)%560,218+(i*31)%46,60,1.5)
+ text(c,'诗画江南  活力浙江',262,84,58,'#ffffff',700)
+ c.fillStyle='#f3f1ea';c.fillRect(0,262,600,38);text(c,'浙 江 欢 迎 您',300,282,24,'#23656d',600)
+ c.restore()
+}
 async function loadKit(era:number){
  const group=await preloadKit(era)
  if(group.userData.prepared)return
@@ -150,12 +169,15 @@ async function loadKit(era:number){
  metal.metalness=era===1?.9:.71
  // Bare machined steel is darker than white paint, and must not clip in the sun.
  if(era===1){metal.color.multiplyScalar(.62);metal.roughness=.7}
- const linen=era!==0?white:label(736,592,c=>{
-  c.drawImage(clothPhoto,0,0)
-  // Neutral fabric under the scene lights, with a plain reverse hem.
-  const hem=c.createLinearGradient(0,0,0,99)
+ const linen=era!==0?white:label(736,992,c=>{
+  c.drawImage(clothPhoto,0,400)
+  // Neutral fabric under the scene lights, running over the top of the seat.
+  c.fillStyle='#d5d4ce';c.fillRect(0,0,736,400)
+  const hem=c.createLinearGradient(0,400,0,499)
   hem.addColorStop(0,'#d5d4ce');hem.addColorStop(1,'#d5d4ce00')
-  c.fillStyle=hem;c.fillRect(0,0,736,99)
+  c.fillStyle=hem;c.fillRect(0,400,736,99)
+  // The strip hangs down behind, so this end of the print is upside down.
+  c.translate(736,400);c.rotate(Math.PI);c.translate(74,118);lakeAdvert(c,588,226)
  })
  if(era===0){linen.userData.finish='cloth';linen.roughness=.98;linen.color.setHex(0xf4fbff)}
  group.traverse(o=>{
@@ -190,7 +212,7 @@ async function loadKit(era:number){
     const x=p.getX(i),h=p.getY(i)
     const centre=[-1.221,-.726,-.231,.703,1.196].reduce((a,b)=>Math.abs(x-b)<Math.abs(x-a)?b:a)
     uv[2*i]=.5+(x-centre)/.268
-    uv[2*i+1]=p.getZ(i)<-.274?.97:T.MathUtils.clamp((h-1.085)/.218,0,1)
+    uv[2*i+1]=p.getZ(i)<-.274?(592+T.MathUtils.clamp((1.357-h)/.247,0,1)*400)/992:T.MathUtils.clamp((h-1.085)/.218,0,1)*592/992
    }
    g.setAttribute('uv',new T.BufferAttribute(uv,2))
    o.material=linen
@@ -203,8 +225,8 @@ async function loadKit(era:number){
    signArt??=stationName();o.material=mat.name==='signplate'?signArt.plate:signArt.face
   }
   if(mat.name==='warmled')o.material=paint(0xfff6e6,.45,.02,1.43)
-  if(mat.name==='softled')o.material=paint(0xd3e4e6,.4,.02,1.02)
-  if(mat.name==='dimled')o.material=paint(0x9fb6bb,.4,.02,.62)
+  if(mat.name==='softled')o.material=paint(0xf6f4ee,.4,.02,1.3)
+  if(mat.name==='dimled')o.material=paint(0xf0efe9,.4,.02,.9)
   if(mat.name==='warmsoft')o.material=paint(0xffd9a6,.4,.02,.95)
   if(mat.name==='coldled')o.material=paint(0xbedde7,.29,.09,1.94)
   if(mat.name==='carpane'){
@@ -372,6 +394,36 @@ function slabTrack(g:T.Group,x:number,top:number,length:number,near:boolean){
  for(let z=-reach;z<=reach;z+=6.4)box(g,joint,x,top+.0405,z,2.5,.003,.06)
  if(near)for(let z=-48;z<=48;z+=.64)for(const a of [-1,1])box(g,clip,x+a*.754,top+.052,z,.34,.028,.15)
 }
+// The platform screens of Hangzhou East keep the layout of the photograph and
+// show the 16:04 to Wenzhou South.
+function departure(c:CanvasRenderingContext2D,x:number){
+ const put=(s:string,at:number,y:number,size:number,color:string,wide:number,glow='#8f6cff')=>{
+  c.save();c.font='600 '+size+'px "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';c.textBaseline='middle';c.textAlign='center'
+  c.shadowColor=glow;c.shadowBlur=16;c.fillStyle=color;c.fillText(s,x+at,y,wide);c.restore()
+ }
+ c.fillStyle='#0b4eb0'
+ c.beginPath();c.roundRect(x+376,44,382,104,52);c.fill()
+ c.beginPath();c.roundRect(x+374,184,1124,106,53);c.fill()
+ c.fillStyle='#14163c';c.fillRect(x+1080,46,380,102)
+ put('C2399',566,98,72,'#f4f6ff',300);put('16:04开',1268,98,78,'#ffd3ea',330)
+ put('杭州东',590,239,78,'#f4f6ff',260);put('温州南',1282,239,78,'#f4f6ff',260)
+ c.strokeStyle='#f4f6ff';c.lineWidth=7;c.beginPath();c.moveTo(x+850,252);c.lineTo(x+1028,252);c.lineTo(x+998,240);c.stroke()
+}
+function dial(c:CanvasRenderingContext2D){
+ const x=1812,y=215,r=160
+ c.fillStyle='#e6e5dc';c.beginPath();c.arc(x,y,r,0,7);c.fill()
+ c.strokeStyle=c.fillStyle='#23262a'
+ c.textAlign='center';c.textBaseline='middle';c.font='30px Arial'
+ for(let i=0;i<60;i++){
+  const a=i*Math.PI/30,s=Math.sin(a),q=-Math.cos(a),l=i%5?9:18
+  c.lineWidth=i%5?2:4;c.beginPath();c.moveTo(x+s*(r-6),y+q*(r-6));c.lineTo(x+s*(r-6-l),y+q*(r-6-l));c.stroke()
+  if(i%5===0)c.fillText(String(i/5||12),x+s*119,y+q*119)
+ }
+ for(const [turn,length,width] of [[15+52/60,82,13],[52/5,128,8]]){
+  const a=turn*Math.PI/6;c.lineWidth=width
+  c.beginPath();c.moveTo(x-Math.sin(a)*20,y+Math.cos(a)*20);c.lineTo(x+Math.sin(a)*length,y-Math.cos(a)*length);c.stroke()
+ }
+}
 function signMaterials(){
  const panel=(image:HTMLImageElement,glow:number,tint:number,rough:number)=>{
   const mat=label(image.width,image.height,c=>c.drawImage(image,0,0),glow)
@@ -407,7 +459,16 @@ function signMaterials(){
   word(c,'便捷换乘向前20m',900,253,42,ink,430,'5px',500)
  })
  name.userData.finish=exit.userData.finish='matteSign'
- const led=panel(ledPhoto,.437,.051,.38),back=panel(reversePhoto,.437,.051,.38)
+ const lit=(draw:(c:CanvasRenderingContext2D)=>void)=>{const m=label(3584,440,draw,.437);m.roughness=.38;m.color.setScalar(.051);return m}
+ const led=lit(c=>{c.drawImage(ledPhoto,0,0);departure(c,0);dial(c)})
+ // Seen from the other side the same track is on the right.
+ const back=lit(c=>{
+  c.drawImage(reversePhoto,0,0)
+  c.drawImage(reversePhoto,2090,20,1100,392,385,20,1100,392)
+  c.drawImage(reversePhoto,0,1,3584,14,0,1,3584,14)
+  c.drawImage(ledPhoto,366,20,1144,392,2062,20,1144,392)
+  departure(c,1696);dial(c)
+ })
  led.metalness=back.metalness=.08
  const strip=panel(platformPhoto,0,1,.63)
  const marker=label(640,148,c=>{
@@ -544,17 +605,19 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
    place(g,track?'PierWide':'PierPost',x,0,z)
   }
  }
+ // The exit: one glazed well, wide stair on the left, narrow escalator on the right.
+ const rail=1.95,split=.6
  for(const s of [-1,1]){
   place(g,'PierRake',s*16.38,0,5.14)
   place(g,'PierEdge',s*3.53,0,8.5)
   for(let i=0;i<9;i++){
    const z=6.35+i*1.136
-   for(const y of [.13,1.012])box(g,silver,1.422*s,y,z,.068,.069,1.15)
-   box(g,pane,1.422*s,.593,z,.026,.855,1.11)
-   box(g,steel,1.422*s,.554,z-.56,.066,1.055,.061)
-   box(g,dark,1.422*s,1.067,z,.094,.054,1.15)
+   for(const y of [.13,1.012])box(g,silver,rail*s,y,z,.068,.069,1.15)
+   box(g,pane,rail*s,.593,z,.026,.855,1.11)
+   box(g,steel,rail*s,.554,z-.56,.066,1.055,.061)
+   box(g,dark,rail*s,1.067,z,.094,.054,1.15)
   }
-  box(g,wall,s*1.41,-2,10.9,.12,4,10.3)
+  box(g,wall,s*(rail-.012),-2,10.9,.12,4,10.3)
  }
  const panel=label(1024,512,c=>{
   const grad=c.createLinearGradient(0,0,1024,512);grad.addColorStop(0,'#eefaff');grad.addColorStop(1,'#acdafa');c.fillStyle=grad;c.fillRect(0,0,1024,512)
@@ -581,66 +644,70 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
    c.fillStyle='#b8eafa';c.fillRect(x-53,336,106,11);c.fillRect(x-34,355,68,6)
   }
  },.67)
- slab(g,silver,0,1.05,16,2.914,2.09,.24,.097)
- face(g,panel,0,1.135,16.123,2.777,1.65)
- box(g,steel,0,.134,16,2.94,.268,.348)
+ slab(g,silver,0,1.05,16,rail*2+.07,2.09,.24,.097)
+ face(g,panel,0,1.135,16.123,rail*2-.067,1.65)
+ box(g,steel,0,.134,16,rail*2+.1,.268,.348)
  for(const sign of [-1,1]){
-  const x=sign*1.397
+  const x=sign*(rail-.025)
   box(g,dark,x,1.136,16.124,.016,1.68,.013)
-  box(g,dark,0,1.135+sign*.836,16.124,2.804,.021,.013)
+  box(g,dark,0,1.135+sign*.836,16.124,rail*2-.04,.021,.013)
   box(g,silver,x,1.06,16.129,.027,1.877,.019)
   for(let k=0;k<8;k++)rod(g,steel,x,.314+k*.225,16.139,x,.314+k*.225,16.143,.008,8)
   for(let k=0;k<=8;k++){
    const z=5.79+1.136*k
-   box(g,silver,1.422*sign,.084,z,.126,.132,.137)
+   box(g,silver,rail*sign,.084,z,.126,.132,.137)
    for(const h of [.212,.924])for(const dz of [-.065,.065]){
-    rod(g,silver,1.39*sign,h,z+dz,1.456*sign,h,z+dz,.029,16)
-    rod(g,steel,1.456*sign,h,z+dz,1.464*sign,h,z+dz,.014,8)
+    rod(g,silver,(rail-.032)*sign,h,z+dz,(rail+.034)*sign,h,z+dz,.029,16)
+    rod(g,steel,(rail+.034)*sign,h,z+dz,(rail+.042)*sign,h,z+dz,.014,8)
    }
   }
  }
  board(g,sign.exit,0,2.943,17.2,3.89,.714,6.57)
- board(g,sign.led,0,3.803,21.4,6.65,.818,6.56,0,sign.back)
+ // One screen for each part of the train.
+ for(const [z,top] of [[21.4,6.56],[-8.4,7.05],[-29.6,7.05]]){
+ board(g,sign.led,0,3.803,z,6.65,.818,top,0,sign.back)
  for(const x of [-2.07,2.07]){
-  box(g,steel,x,5.486,21.4,.079,2.324,.079)
-  box(g,dark,x,4.292,21.4,.181,.146,.143)
-  rod(g,silver,x,6.52,21.4,x,6.209,21.4,.035)
-  rod(g,white,x,6.206,21.4,x,6.117,21.4,.122)
-  rod(g,black,x,6.113,21.4,x,6.027,21.4,.085)
+  box(g,steel,x,(top+4.41)/2,z,.079,top-4.236,.079)
+  box(g,dark,x,4.292,z,.181,.146,.143)
+  rod(g,silver,x,top-.04,z,x,top-.351,z,.035)
+  rod(g,white,x,top-.354,z,x,top-.443,z,.122)
+  rod(g,black,x,top-.447,z,x,top-.533,z,.085)
+ }
  }
  // South 3. The photo fixes the lightbox and railing. The landings below
  // platform level and the spacing of the other shafts are reconstructed.
  const stone=paint(0xaaa9a0,.71,.04),inlay=paint(0x494947,.88,.02)
  const stainless=paint(0xb8bdbe,.34,.66),rubber=paint(0x242524,.79,.01)
  const rise=.16,run=.311
+ const wide=rail-.07+split,centre=split-wide/2
  for(let i=0;i<24;i++){
   const z=5.8+run*i+(i>=12?1.21:0),y=-rise*(i+1)
-  box(g,stone,0,y-.099,z+run/2,2.71,.198,run)
-  for(const d of [.034,.057,.08])box(g,inlay,0,y+.002,z+run-d,2.69,.004,.012)
-  box(g,silver,0,y-.009,z+run-.008,2.69,.017,.016)
+  box(g,stone,centre,y-.099,z+run/2,wide,.198,run)
+  for(const d of [.034,.057,.08])box(g,inlay,centre,y+.002,z+run-d,wide-.02,.004,.012)
+  box(g,silver,centre,y-.009,z+run-.008,wide-.02,.017,.016)
   if(i%3===0)for(const side of [-1,1]){
-   const x=side*1.245
+   const x=centre+side*(wide/2-.115)
    rod(g,stainless,x,y+.81,z,x,y+.674,z,.016,12)
-   rod(g,stainless,x,y+.674,z,side*1.36,y+.674,z,.016,12)
+   rod(g,stainless,x,y+.674,z,x+side*.115,y+.674,z,.016,12)
   }
  }
  const mid=5.8+12*run
- box(g,stone,0,-2.013,mid+.605,2.71,.184,1.21)
- box(g,stone,0,-3.94,15.25,2.71,.2,1.5)
+ box(g,stone,centre,-2.013,mid+.605,wide,.184,1.21)
+ box(g,stone,0,-3.94,15.25,rail*2-.14,.2,1.5)
  for(const side of [-1,1]){
-  const x=side*1.245
+  const x=centre+side*(wide/2-.115)
   for(const [z,y] of [[5.8,.65],[mid+1.21,-1.27]]){
    rod(g,stainless,x,y,z,x,y-1.92,z+12*run,.037,18)
   }
   rod(g,stainless,x,-1.27,mid,x,-1.27,mid+1.21,.037,18)
   for(let i=0;i<7;i++){
-   box(g,silver,side*1.342,-1.95,6.18+1.45*i,.018,3.86,.015)
-   box(g,lamp,side*1.331,-.27,6.83+1.45*i,.023,.035,1.24)
+   box(g,silver,side*(rail-.08),-1.95,6.18+1.45*i,.018,3.86,.015)
+   box(g,lamp,side*(rail-.09),-.27,6.83+1.45*i,.023,.035,1.24)
   }
  }
- // Recessed escalator with comb plates, ribbed steps and curved handrail returns.
+ // Escalator with comb plates, ribbed steps and curved handrail returns.
  const escalator=new T.Group()
- escalator.position.z=-8
+ escalator.position.set(1.262,0,5.8);escalator.rotation.y=Math.PI;escalator.scale.x=.8
  g.add(escalator)
  const yellow=paint(0xe6b731,.59,.12)
  for(let i=0;i<24;i++){
@@ -649,6 +716,8 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
   for(let k=-23;k<=23;k++)box(escalator,inlay,k*.0216,y+.002,z,.009,.004,.369)
   box(escalator,yellow,0,y+.005,z+.17,1.01,.01,.021)
   for(const s of [-1,1])box(escalator,yellow,s*.492,y+.005,z,.025,.009,.34)
+  // The truss is closed towards the stair beside it.
+  box(escalator,wall,.77,(y-4.02)/2,z,.05,y+4,.38)
  }
  box(escalator,stainless,0,.006,.362,1.58,.012,.724)
  for(let k=-38;k<=38;k++)box(escalator,steel,k*.019,.014,.362,.007,.005,.71)
@@ -667,15 +736,7 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
   }
   box(escalator,pane,x,.546,.128,.037,.716,.184)
   box(escalator,steel,x,.147,.202,.23,.294,.577)
-  box(escalator,wall,.874*s,-1.943,-4.71,.15,3.89,9.42)
-  box(escalator,pane,s*.865,.56,-4.71,.037,1.03,9.42)
-  rod(escalator,stainless,s*.865,1.078,0,s*.865,1.078,-9.42,.039,16)
-  for(let i=0;i<=8;i++)box(escalator,steel,s*.865,.54,-1.166*i,.051,1.08,.056)
  }
- box(escalator,wall,0,-1.95,0,1.79,3.84,.05)
- box(escalator,stone,0,-3.85,-4.71,1.8,.19,9.42)
- box(escalator,pane,0,.54,-9.41,1.74,1.08,.04)
- box(escalator,silver,0,1.08,-9.41,1.8,.056,.06)
  // Closed accessible lift. Leave the platform-side call station visible.
  const shaft=new T.Group()
  shaft.position.z=-21
@@ -697,10 +758,10 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
  box(shaft,steel,.956,1.062,1.341,.127,.371,.04)
  rod(shaft,lamp,.956,1.018,1.362,.956,1.018,1.375,.032,24)
  for(let j=0;j<4;j++)box(shaft,steel,0,2.723+j*1.379,0,2.27,.111,2.51)
- box(g,dark,0,-3.91,10.9,2.815,.145,10.28)
- box(g,wall,0,-1.99,5.78,2.819,3.945,.041)
+ box(g,dark,0,-3.91,10.9,rail*2-.03,.145,10.28)
+ box(g,wall,0,-1.99,5.78,rail*2-.02,3.945,.041)
  // The passage continues under the slab. Recess the far wall past the landing.
- for(const [z,d,w] of [[16,1,2.71],[-17.42,-1,1.75]]){
+ for(const [z,d,w] of [[16,1,rail*2-.14]]){
   box(g,wall,0,-.89,z,w,1.78,.081)
   box(g,steel,0,-1.78,z,w,.093,.095)
   box(g,lamp,0,-1.844,z+d*.078,w*.78,.024,.081)
@@ -708,18 +769,6 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
   box(g,dark,0,-2.78,z+d*4,w,2.16,.08)
   for(const s of [-1,1])box(g,wall,s*w/2,-2.79,z+d*2,.082,2.18,4.02)
   for(let i=1;i<8;i++)box(g,silver,0,-.22*i,z-d*.042,w,.009,.008)
- }
- const commands=label(1024,64,c=>{
-  c.fillStyle='#ecece6';c.fillRect(0,0,1024,64)
-  for(const [i,v] of ['进站','出站','上车','停播','','升到位','降到位'].entries())
-   text(c,v,[139,276,413,550,687,826,932][i],31,36,'#303436',500)
- })
- for(const side of [-1,1]){
-  for(let i=0;i<11;i++){
-   const z=i*10-45.55,x=3.807*side
-   place(g,'Barrier',x,0,z,side>0?0:Math.PI)
-   face(g,commands,x-.17*side,1.575,z,.44,.018,-side*Math.PI/2)
-  }
  }
  for(const x of [-17.04,0,17.04]){
   place(g,'ConcourseFlight',x,0,47.5,Math.PI)
@@ -751,10 +800,9 @@ function grounds(g:T.Group,era:number){
  }
  if(future)part(0,0,6,108)
  else{
-  part(0,-35.71,6,36.58);part(0,-1.1,6,13.8)
-  for(const s of [-1,1])part(s*1.94,-12.71,2.12,9.42)
+  part(0,-24.1,6,59.8)
   part(0,35,6,38)
-  for(const side of [-1,1])part(2.21*side,10.9,1.58,10.2)
+  for(const side of [-1,1])part(2.475*side,10.9,1.05,10.2)
   tactile(g)
  }
  const warning=label(1024,84,c=>{c.fillStyle='#f2b739';c.fillRect(0,0,1024,84);text(c,'禁止跨越股道   禁止将烟蒂丢入股道',512,44,51,'#181b22')})
@@ -808,20 +856,8 @@ function grounds(g:T.Group,era:number){
      if(z<30)board(g,stationName,x,3.6,z,3.42,.61,6.55)
      continue
     }
-    else if(wreck&&j%2){
-     // The roof was lost here. Support both faces from the surviving slab.
-     const y=1.947
-     const sign=board(g,stationName,x,y,z,3.31,.553,0)
-     for(const a of [-1,1]){
-      const u=a*3.31*.359
-      box(g,rust,x+u,.879,z,.096,1.758,.102)
-      box(g,steel,x+u,.046,z,.357,.092,.406)
-      box(g,rust,x+u,.119,z,.189,.088,.22)
-      rod(g,rust,x+u,.63,z,x+u+.33*a,.092,z,.035,9)
-      for(const d of [-1,1])box(g,rust,x+u+.123*d,.099,z,.036,.039,.044)
-      box(sign,rust,u,-.292,0,.165,.102,.184)
-     }
-    }else if(!future||!wreck&&j%2){
+    // Neither roof nor name boards are left on the outer platforms of the ruin.
+    if(!future||!wreck&&j%2){
      if(future)box(g,steel,x+s*.32,7.144,z,3.719,.168,.194)
      board(g,stationName,x,3.29,z,3.31,.553,7.15)
     }
@@ -854,7 +890,7 @@ function grounds(g:T.Group,era:number){
   }
   for(let i=-7;i<=7;i++){
    const z=i*8
-   if(!future&&s<0&&z<5&&i%3===0&&z>-48)board(g,stationName,0,3.53,z-6,3.153,.53,7.12)
+   if(!future&&s<0&&z<5&&i%3===0&&z>-48)board(g,stationName,0,3.53,z-(era===0?13:6),3.153,.53,7.12)
    if(s===1)break
   }
  }
@@ -903,7 +939,7 @@ function grounds(g:T.Group,era:number){
     const x=s*23.04
     place(g,'Nose',x,0,23.86)
     place(g,'CabEnd',x,0,23.86)
-    const rows=place(new T.Group(),'CoachRow',0,0,0)
+    const rows=place(new T.Group(),'CoachRow',0,0,0);rows.scale.y=seatScale
     rows.updateMatrixWorld(true)
     rows.traverse(o=>{
      if(!(o instanceof T.Mesh))return
@@ -1078,7 +1114,7 @@ function orbital(g:T.Group,wreck:boolean){
    box(g,steel,s*1.59,.36,z+1.2,.108,.66,.142)
    box(g,wreck?rust:lens,s*1.59,.714,z+1.2,.102,.097,.13)
   }
-  if(wreck&&i!==1)place(g,'Lift',0,i%3===2?3.93:.69,z,.064,i%3===2?.084:-.214)
+  if(wreck&&i!==1)place(g,'Lift',0,i%3===2?3.93:3.21+i*.13,z,.064,i%3===2?.084:-.134)
   const terminal=place(g,wreck?'Terminal':'HZ_Terminal',1.14,0,z+1.72,.51,wreck?.19:0)
   place(g,'Seat',-3.038,0,benchZ(z),Math.PI/2,wreck?.15:0)
   if(!wreck&&i%2===1){
@@ -1243,16 +1279,24 @@ export function boundaries(era:number){
   return
  }
  if(!era){
-  block(0,-12.5,1.91,10.24)
   block(0,-21,2.42,2.84)
-  block(0,10.98,3.04,10.91)
+  block(0,10.82,4.02,11.3)
   block(0,47.5,3.86,15.2)
   for(const x of [-3.13,3.13])for(let z=-48;z<=0;z+=16)block(x,z,.61,.61)
   for(const x of [-3.53,3.53])block(x,8.5,.76,.76)
  }else{
   for(const [i,z] of bays.entries()){
-   block(0,z,3.31,2.519)
-   block(1.14,z+1.72,.919,.716)
+   if(era===2){
+    // The cars hang in their shafts, so only the posts and handrails are in the way.
+    for(const s of [-1,1]){
+     block(s*1.59,z+.03,.1,2.42)
+     for(const t of [-.745,.745])block(s*1.25,z+t,.4,.42)
+    }
+    block(1.14,z+1.72,.7,.6)
+   }else{
+    block(0,z,3.31,2.519)
+    block(1.14,z+1.72,.919,.716)
+   }
    block(-3.04,benchZ(z),.716,1.739)
    block(-2.79,caseZ(z),.989,1.798)
    if(era===1||i%2===0)block(1.21,z+4.68,1.26,2.051)

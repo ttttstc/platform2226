@@ -12,6 +12,8 @@ import { checkTextureSupport, readTexture, refineTextures } from './ktx'
 import { coatings,loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
 import { compressCanvases, prewarmCompression, releaseCompression, releaseUploadedCpuMemory } from './compress'
 import { perfMonitor } from './perf'
+import { chooseLevels, simplify } from './lod'
+import { adaptiveQuality } from './quality'
 import { lightMaterials, loadProbes } from './materials'
 import { optics } from './optics'
 import { walker } from './walk'
@@ -20,7 +22,7 @@ import { dust } from './dust'
 import { windfall } from './windfall'
 import { pondPlants } from './pond'
 import { riverGrass } from './rivergrass'
-import { preloadPlants } from './leafAtlas'
+import { preloadPlants } from './plantAtlas'
 import { shoals } from './fish'
 import { transit,years } from './transit'
 
@@ -79,7 +81,7 @@ async function boot() {
   async function construct(era:number){
     const future=era===2,orbital=era===1
     const [sky,probes,weather]=await Promise.all([
-      texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,Promise.all([preloadKit(era),future?preloadPlants('leaves','undergrowth'):era===3?preloadPlants('leaves'):undefined]),
+      texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,Promise.all([preloadKit(era),era===3?preloadPlants('leaves'):undefined]),
       loadSurfaces(texture,era),
       loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?[]:['porcelain','upholstery','veneer','granite']),adapterReady
     ])
@@ -138,6 +140,7 @@ async function boot() {
   ui.bindPerf(()=>perf.toggle())
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
+  const quality=adaptiveQuality(()=>layout())
   const walk=walker(canvas,camera,ui)
   const {gate}=ui
   gate.onEnter(()=>{
@@ -145,7 +148,7 @@ async function boot() {
     if(!transit.future)transit.times[first]=8.4
     walk.listen()
   })
-  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera}})
+  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera,quality}})
   let prevMode=transit.mode
   boundaries(prevMode)
   let platformLens=61
@@ -159,7 +162,7 @@ async function boot() {
     platformLens=camera.fov
     camera.updateProjectionMatrix()
     const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
-    const scale=(!isMobile && perf.pixelRatio) || auto
+    const scale=(!isMobile && perf.pixelRatio) || auto*Math.sqrt(quality.pixels)
     film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)))
   }
   const width=innerWidth,height=innerHeight,dpr=devicePixelRatio
@@ -168,14 +171,15 @@ async function boot() {
   // shadows, interior, mirrors and post-processing. Keep other kits off its path.
   async function prepare(world:Stage){
     await film.prepare(world,i=>progress(80+5*i))
-    releaseUploadedCpuMemory(renderer,[world.scene],[world.sky,world.probes])
     worlds[world.era]=world
+    // The simplifier still reads the shapes; their copies in memory go after that.
+    void simplify(world.scene,renderer).catch(console.warn).then(()=>releaseUploadedCpuMemory(renderer,[world.scene],[world.sky,world.probes]))
     performance.mark('station-'+years[world.era]+'-ready')
   }
   walk.update(0,0)
   await prepare(current)
   initial=false
-  paceBackground(()=>transit.pending>=0||gate.waiting?22:7)
+  paceBackground(()=>gate.waiting?48:transit.pending>=0?34:12)
   let warming=false
   async function warm(){
     if(warming||lost||!queue.length)return
@@ -239,8 +243,11 @@ async function boot() {
     world.traffic?.(transit.railSeconds,camera.position)
     perf.setFuture(transit.age.value>=.5)
     perf.begin(now)
+    chooseLevels(world.scene,camera,canvas.height,quality.detail)
+    if(transit.blend.value>0&&next)chooseLevels(next.scene,camera,canvas.height,quality.detail)
     film.draw(elapsed,speed,world,next)
     perf.end(now)
+    quality.frame(now,!queue.length&&!warming&&transit.blend.value===0)
     // Compile one world at a time, prioritising a requested destination.
     if(queue.length&&!warming&&transit.seconds<0&&elapsed>.5)void warm()
     requestAnimationFrame(frame)

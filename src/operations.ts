@@ -2,7 +2,7 @@ import { coachLettering, locoLettering, trainNumbers } from './platform2006'
 import * as T from 'three'
 import {SpriteNodeMaterial} from 'three/webgpu'
 import {attribute} from 'three/tsl'
-import {bays,displays,face,place,screen} from './hangzhou'
+import {bays,displays,face,lakeAdvert,place,screen,seatScale} from './hangzhou'
 import {box,paint,rod,label as stencil} from './parts'
 import { belongings } from './belongings'
 import {batchScene} from './batch'
@@ -175,7 +175,12 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   if(orbital){
     for(const z of rowLayout(true))for(const x of singleAndPair)seat(raw,spots,x,0,z)
     place(rowRaw,'HZ_Console',-.505,0,-.1)
-  }else place(rowRaw,'CoachRow',0,0,0)
+  }else{
+    place(rowRaw,'CoachRow',0,0,0).scale.y=seatScale
+    // Folded tables carry the same campaign as the head cloths.
+    const poster=stencil(600,300,c=>lakeAdvert(c,600,300));poster.roughness=.45
+    for(const x of [-1.221,-.726,-.231,.703,1.196])face(rowRaw,poster,x,.823*seatScale,-.3975,.3,.15,Math.PI)
+  }
   if(orbital)belongings(near,spots)
   const door=await batchScene(doorRaw),row=await batchScene(rowRaw)
   lightMaterials(door,field,true)
@@ -186,14 +191,8 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   const service=stencil(1024,158,c=>{
     c.fillStyle='#10171b';c.fillRect(0,0,1024,158)
     c.fillStyle=orbital?'#ffd18a':'#ed5947';c.font='bold 94px "Microsoft YaHei"'
-    c.fillText(orbital?'07   杭州东   ▸   轨道港':'杭州东     HANGZHOU EAST',31,114,962)
+    c.fillText(orbital?'07   杭州东   ▸   轨道港':'C2399    杭州东 — 温州南',31,114,962)
   },.84)
-  const coachName=stencil(1536,178,c=>{
-    if(orbital){c.fillStyle='#272d2e';c.fillRect(0,0,1536,178)}
-    c.fillStyle=orbital?'#f9b552':'#242928'
-    c.font='italic bold 123px "Microsoft YaHei"';c.fillText(orbital?'HZ   /   ORBITAL    07':'和  谐  号       CRH',56,134,1410)
-  })
-  if(!orbital){coachName.transparent=true;coachName.depthWrite=false}
   const route=stencil(1024,144,c=>{
     c.fillStyle='#131a1f';c.fillRect(0,0,1024,144)
     c.fillStyle='#fac066';c.font='bold 76px "Microsoft YaHei"'
@@ -201,9 +200,9 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   },.8)
   for(const sign of [-1,1]){
     face(raw,service,sign*(orbital?1.702:1.657),2.171,5.85,1.422,.184,sign*Math.PI/2)
-    if(!orbital)face(raw,coachName,sign*1.649,2.239,-1.232,2.223,.174,sign*Math.PI/2)
     face(raw,route,0,2.27,sign*9.672,.828,.117,sign>0?Math.PI:0)
   }
+  const names=orbital?undefined:await trainNames(field)
   const bridge=new T.Group(),gates:T.Group[]=[]
   const plate=paint(0x818b90,.34,.73),rubber=paint(0x292e34)
   for(const d of doorPositions){
@@ -324,10 +323,16 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
       interiors.push({seats,z:copy.position.z})
       copy.add(seats)
     }
+    if(names&&(j===0||j===11)){
+      const mark=names.clone();mark.rotation.y=j?Math.PI:0;copy.add(mark)
+    }
     train.add(copy)
   }
-  for(const [group,matrices] of panels){
-    for(const src of door.children){
+  for(const [group,all] of panels){
+    // In runs of two coaches, so that the far ones can be simplified.
+    const runs=new Map<number,T.Matrix4[]>()
+    for(const m of all){const k=group===fixed?Math.floor(m.elements[14]/40):0;runs.set(k,[...runs.get(k)??[],m])}
+    for(const matrices of runs.values())for(const src of door.children){
       if(!(src instanceof T.Mesh))continue
       const instances=new T.InstancedMesh(src.geometry,src.material,matrices.length)
       matrices.forEach((mat,i)=>instances.setMatrixAt(i,mat))
@@ -345,10 +350,9 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   // Prepare the same sight lines used by the destination's first frame.
   train.position.set(-5.99,0,schedule(0).z)
   scene.add(train)
-  const arm=orbital?await serviceArm(scene,field):undefined
   return (z:number,eye:T.Vector3)=>{
     train.position.z=z
-    arm?.(z,eye);fittings?.(z,eye)
+    fittings?.(z,eye)
     const open=transit.open
     for(const gate of gates)gate.position.set(-.195*Math.min(1,open*8),0,gate.userData.direction*1.541*open)
     steps.visible=open>.85
@@ -375,6 +379,30 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
       item.g.setDrawRange(start,item.counts.last[lo]-start)
     }
   }
+}
+
+// Only the two end cars are lettered: 和谐号 over the windows behind the first
+// door, the CRH mark on the plain panel at the other end of the same car.
+async function trainNames(field:T.Data3DTexture){
+  const g=new T.Group()
+  const name=stencil(1024,256,c=>{
+    c.fillStyle='#20262c';c.textAlign='center';c.textBaseline='middle'
+    c.font='bold 214px STXingkai,KaiTi,"Kaiti SC",serif';c.transform(1,0,-.1,1,14,0)
+    ;[...'和谐号'].forEach((q,i)=>c.fillText(q,196+i*300,134))
+  })
+  const crh=stencil(512,256,c=>{
+    c.fillStyle='#1c3f86';c.strokeStyle='#1c3f86'
+    c.font='italic 900 150px Arial,sans-serif';c.textBaseline='middle';c.fillText('CRH',168,136,330)
+    for(let i=0;i<4;i++){c.lineWidth=17-i*2;c.beginPath();c.arc(176+i*4,128,150-i*34,Math.PI*.78,Math.PI*1.3);c.stroke()}
+  })
+  for(const m of [name,crh]){m.transparent=true;m.depthWrite=false}
+  for(const s of [-1,1]){
+    face(g,name,s*1.649,1.985,3.3,1.12,.28,s*Math.PI/2)
+    face(g,crh,s*1.645,1.32,-9.53,.52,.26,s*Math.PI/2)
+  }
+  const part=await batchScene(g)
+  lightMaterials(part,field,true)
+  return part
 }
 
 function steam(){
@@ -683,10 +711,10 @@ function cabinMarkings(g:T.Object3D){
     // Bay numbers 01 to 11, black plates.
     for(let k=0;k<11;k++){
       const x=k*170,y=256
-      c.fillStyle='#1b2023';c.fillRect(x,y,170,204)
-      put(String(k+1).padStart(2,'0'),x+22,y+122,126,'#dad8cc')
-      c.fillStyle=k%3===1?'#d5672a':'#7fa8b5';c.fillRect(x+22,y+148,126,10)
-      put('HZ-07',x+42,y+188,30,'#9a9a92')
+      c.fillStyle='#3f484f';c.fillRect(x,y,170,204)
+      put(String(k+1).padStart(2,'0'),x+22,y+122,126,'#e9eef0')
+      c.fillStyle='#8fd0e0';c.fillRect(x+22,y+148,126,10)
+      put('HZ-07',x+42,y+188,30,'#aab4ba')
     }
     // Instruction card.
     c.fillStyle='#d7d3c5';c.fillRect(0,460,620,564);c.strokeStyle='#8f2f27';c.lineWidth=8;c.strokeRect(14,474,592,536)
@@ -813,44 +841,5 @@ async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.
       for(const m of car.seats){m.count=n;m.instanceMatrix.needsUpdate=true}
     }
     for(const m of hero){m.count=used;m.visible=used>0;m.instanceMatrix.needsUpdate=true}
-  }
-}
-
-// Inspection arm on the ceiling rails of whichever carriage the visitor is in.
-async function serviceArm(scene:T.Scene,field:T.Data3DTexture){
-  const part=async(name:string)=>{
-    const g=new T.Group();place(g,name,0,0,0)
-    const b=await batchScene(g);lightMaterials(b,field,true);return b
-  }
-  const [base,upper,fore,tool]=await Promise.all(['HZ_ArmBase','HZ_ArmUpper','HZ_ArmFore','HZ_ArmTool'].map(part))
-  const root=new T.Group();root.add(base)
-  const turret=new T.Group();turret.position.y=-.1;base.add(turret);turret.add(upper)
-  upper.position.y=-.035;fore.position.z=.36;upper.add(fore);tool.position.z=.34;fore.add(tool)
-  scene.add(root)
-  const stops=[-6.2,-3.4,-1.1,1.6,4.3,6.3]
-  let at=stops[0],goal=1,reach=0,wait=0,last=performance.now(),yaw=1
-  const ease=(v:number)=>v*v*(3-2*v)
-  return (train:number,eye:T.Vector3)=>{
-    const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now
-    root.visible=transit.occupied&&transit.level<1.3
-    if(!root.visible)return
-    const car=Math.round((-17.25-(eye.z-train))/20),centre=train-17.25-20*car
-    const near=Math.abs(eye.z-centre-at)<1.25
-    // It never opens above a passenger, and never sweeps across one.
-    if(reach<.02&&Math.abs(stops[goal]-at)>.01){
-      const step=stops[goal]-at
-      at+=Math.sign(step)*Math.min(Math.abs(step),.28*dt*Math.min(1,Math.abs(step)*3+.15))
-    }else if(wait<7&&!near){wait+=dt;reach=Math.min(1,reach+dt/1.7)}
-    else{
-      reach=Math.max(0,reach-dt/1.5)
-      if(reach===0){goal=(goal+1+(near?1:0))%stops.length;wait=0;yaw=-yaw}
-    }
-    const r=ease(reach),scan=Math.sin(now*.0011)*r
-    root.position.set(-5.99,2.19,centre+at)
-    turret.rotation.y=yaw*r*(1.35+.16*scan)
-    upper.rotation.x=.05+r*.22
-    fore.rotation.x=(Math.PI-.06)*(1-r)-r*.62
-    tool.rotation.x=r*(.35+.2*scan)
-    tool.rotation.z=r*now*.0004
   }
 }

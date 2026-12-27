@@ -9,7 +9,7 @@ try{
  await p.goto('http://127.0.0.1:5392/door-test')
  const errors=await p.evaluate(async()=>{
   const {constrain}=await import('/src/walk.ts')
-  const {transit,doorPositions,oldDoors,coachCenters,stepGoal,minimumStay}=await import('/src/transit.ts')
+  const {transit,doorPositions,oldDoors,coachCenters,stepGoal}=await import('/src/transit.ts')
   const {boundaries}=await import('/src/hangzhou.ts')
   const failures=[]
   const {flightPose}=await import('/src/operations.ts')
@@ -40,7 +40,7 @@ try{
     move(0,(doorPositions[i^1]-d)/290,290)
     if(Math.abs(a.y-doorPositions[i^1])>.15)failures.push([era,d,'aisle',{...a}])
     move(.06,0,60)
-    if(transit.occupied||a.x< -2.25)failures.push([era,d,'exit',{...a}])
+    if(transit.occupied||a.x< -2.3)failures.push([era,d,'exit',{...a}])
    }
   }
   // Enter the far-side staircase from its lower landing, turn on the
@@ -96,12 +96,12 @@ try{
     for(let i=0;i<stepGoal*3;i++)transit.step()
     if(transit.steps)failures.push('onboard steps')
     transit.steps=stepGoal
-    transit.platformTime=minimumStay-48
     const clock=transit.clock
     tick(1800);transit.travel();transit.select(year)
     if(transit.clock!==clock||transit.mode===year||transit.pending>=0)failures.push('onboard crossing')
     transit.occupied=false
-    tick(990)
+    // Back on the platform with the walk done, the next era sets off at once.
+    tick(4)
     if(transit.seconds<=0||transit.mode===year)failures.push('missing approach')
     tick(300)
     if(transit.mode!==year||transit.steps!==0)failures.push('missed crossing')
@@ -112,9 +112,7 @@ try{
   if(transit.blend.value!==0||transit.seconds!==-1||transit.mode!==0)failures.push('blended cabin')
   transit.occupied=false;transit.select(2)
   for(let i=0;i<stepGoal;i++)transit.step()
-  tick(minimumStay*20-20)
-  if(transit.mode!==2||transit.seconds>=0)failures.push('hurried ruins')
-  tick(200)
+  tick(110)
   if(transit.mode!==3||transit.steps)failures.push('ruins crossing')
   transit.select(2)
   transit.travel();tick(48)

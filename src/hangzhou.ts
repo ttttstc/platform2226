@@ -2,7 +2,7 @@ import * as T from 'three'
 import { kitsByEra, stationBytes } from './startup'
 import {doorOffsets,doorPositions} from './transit'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {box,rod,paint,label,block,random,slab,obstacles} from './parts'
+import {box,rod,paint,label,glazing,block,random,slab,obstacles} from './parts'
 import {concrete,paving} from './surface'
 import {oldPlatform,oldPillars,oldCarts,oldBins,oldBags,oldBenchEvery,weatheredMaterial} from './platform2006'
 import {buildTrack,adjacentTrack} from './railsTrack'
@@ -22,7 +22,7 @@ lens=label(128,128,c=>{
  c.fillStyle=d;c.fillRect(11,11,106,106)
  for(let i=0;i<9;i++){c.fillStyle='rgba(60,36,14,.38)';c.fillRect(11,17+i*12,106,3)}
 },1.05)
-const glass=paint(0x274654,.16,.43)
+const glass=paint(0x14232a,.07,0)
 const library=new T.Group()
 const benchZ=(z:number)=>z+4.66+(z===-16?2.16:0)
 const caseZ=(z:number)=>z+(z===32?-1.28:z===-32||z===-48?-4.38:-2.82)
@@ -73,16 +73,21 @@ const skins:Record<string,[string,string,number,number]>={
  HZ_Dock:['dock','shade',1.58,.27]
 }
 const coated=new Map<string,T.MeshStandardMaterial>()
+const plain=(name:string,color:number,roughness:number,finish:string)=>{const m=new T.MeshStandardMaterial({color,roughness,metalness:0});m.name=name;m.userData.finish=finish;return m}
+const rep=plain('rep',0x1e3863,.93,'ribbed'),flooring=plain('flooring',0x4a4744,.5,'rubberFloor'),liner=plain('liner',0xd5d7d6,.4,'plastic'),greyTrim=plain('greytrim',0xa9adae,.42,'plastic')
+// The bodywork of the 2026 train: one smooth coat of white, lacquered.
+const blackLacquer=plain('blackLacquer',0x0c0f12,.12,'carbody'),blueLacquer=plain('blueLacquer',0x123f86,.16,'carbody')
+const lacquer=plain('lacquer',0xc6c9c8,.15,'carbody')
+// Glass with a dark room behind it.
+const darkGlass=plain('darkGlass',0x0a1014,.045,'darkGlass')
 function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
  const [name,finish,span,metalness]=skins[key]
  if(source.name!==finish)return false
+ if(key==='Coach'||key==='Nose'||key==='PlugDoor'){o.material=lacquer;return true}
+ if(key==='CoachRow'){o.material=rep;return true}
+ if(key==='DoorLiner'||key==='CoachLiner'){o.material=liner;return true}
  if(!coated.has(key)){
   const skin=concrete(name,0xffffff,1,.73,name==='upholstery'?'cloth':'')
-  if(key==='DoorLiner'||key==='CoachLiner'){
-   skin.color.setHex(key==='DoorLiner'?0xe5dfd2:0xd9d5c9)
-   // Moulded plastic, fresh from the works: colour and gloss are even.
-   skin.map=skin.roughnessMap=skin.normalMap=null;skin.roughness=.42;skin.color.multiplyScalar(.78)
-  }
   if(key==='HZ_Panel'){
    skin.color.multiplyScalar(1.44)
    skin.roughness=.81
@@ -101,16 +106,11 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
   if(key==='HZ_Mechanic'||key==='HZ_ControlRoom'||key==='HZ_Dock'){
    skin.color.multiplyScalar(key==='HZ_Mechanic'?1.1:1.78)
   }
-  if(key==='Coach'||key==='Nose'||key==='PlugDoor'){
-   // Clear-coated white: the ceiling lamps and the platform edge slide along it.
-   skin.roughness=.42;skin.normalScale.setScalar(.12)
-  }
   if(key==='HZ_Joint'){
    // Graphite castings between the white arm covers.
    skin.color.multiplyScalar(.42);skin.normalScale.setScalar(.3)
   }
   if(key==='HZ_Cover')skin.color.multiplyScalar(.5)
-  if(key==='CoachRow')skin.color.setHex(0xb4bbcc)
   if(key.startsWith('HZ_')&&finish==='ivory')skin.color.multiplyScalar(1.39)
   skin.metalness=metalness
   coated.set(key,skin)
@@ -229,12 +229,17 @@ async function loadKit(era:number){
   if(mat.name==='dimled')o.material=paint(0xf0efe9,.4,.02,.9)
   if(mat.name==='warmsoft')o.material=paint(0xffd9a6,.4,.02,.95)
   if(mat.name==='coldled')o.material=paint(0xbedde7,.29,.09,1.94)
-  if(mat.name==='carpane'){
-   mat.transparent=true;mat.opacity=era===1?.07:.24;mat.depthWrite=false;mat.roughness=.094;mat.metalness=.29;mat.color.setHex(0x2e4149);mat.side=T.DoubleSide
+  if(mat.name==='carpane')glazing(mat,era===1?.88:.7,.012)
+  if(mat.name==='glass'&&era!==3)o.material=darkGlass
+  if(era===0&&['Coach','Nose','CabEnd','PlugDoor'].includes(o.parent?.name??'')){
+   if(mat.name==='ink')o.material=blackLacquer
+   if(mat.name==='blue')o.material=blueLacquer
   }
+  if(mat.name==='liner')o.material=liner
+  if(mat.name==='greytrim')o.material=greyTrim
+  if(mat.name==='rubber')o.material=flooring
   if(mat.name==='laminate'){
-   mat.transparent=true;mat.opacity=.26;mat.depthWrite=false
-   mat.color.setHex(0x94c1c8);mat.roughness=.087
+   mat.color.setHex(0x94c1c8);glazing(mat,.86,.05)
   }
   if(mat.name==='lamp'){
    const group=o.parent?.name
@@ -242,7 +247,7 @@ async function loadKit(era:number){
     const lens=new T.MeshStandardMaterial({color:0x565c5d,roughness:.19,metalness:.27,emissive:0xffe6bc,emissiveIntensity:1.72})
     lens.userData.finish='dieselLens'
     o.material=lens
-   }else o.material=group==='HZ_Coach'||group==='Coach'||group==='HZ_Railcar'||group==='HZ_Lift'||group==='HZ_ControlRoom'?lamp:signal
+   }else o.material=group==='HZ_Coach'||group==='CabEnd'||group==='Coach'||group==='HZ_Railcar'||group==='HZ_Lift'||group==='HZ_ControlRoom'?lamp:signal
   }
   if(mat.name==='alloy'&&o.parent?.name==='HZ_Mechanic')skinPart(o,'HZ_Cover',mat)
   else if(mat.name==='alloy'){
@@ -398,8 +403,8 @@ function slabTrack(g:T.Group,x:number,top:number,length:number,near:boolean){
 // show the 16:04 to Wenzhou South.
 function departure(c:CanvasRenderingContext2D,x:number){
  const put=(s:string,at:number,y:number,size:number,color:string,wide:number,glow='#8f6cff')=>{
-  c.save();c.font='600 '+size+'px "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';c.textBaseline='middle';c.textAlign='center'
-  c.shadowColor=glow;c.shadowBlur=16;c.fillStyle=color;c.fillText(s,x+at,y,wide);c.restore()
+  c.save();c.font='bold '+size+'px SimHei,"Heiti SC","PingFang SC","Noto Sans SC",sans-serif';c.textBaseline='middle';c.textAlign='center'
+  c.shadowColor=glow;c.shadowBlur=11;c.fillStyle=color;c.fillText(s,x+at,y,wide);c.restore()
  }
  c.fillStyle='#0b4eb0'
  c.beginPath();c.roundRect(x+376,44,382,104,52);c.fill()
@@ -573,7 +578,7 @@ function roof(g:T.Group,era:number){
 }
 function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
  const wall=paint(0x918f89,.61,.11),tile=paint(0x151920,.68,.08),fin=paint(0xafa998,.49,.25)
- const pane=new T.MeshStandardMaterial({side:T.DoubleSide,color:0x9ec5bc,roughness:.18,metalness:.25,transparent:true,opacity:.29,depthWrite:false})
+ const pane=glazing(new T.MeshStandardMaterial({color:0x9ec5bc}),.9,.035)
  // Soffit of the cross-platform structure, alternating grilles and service strips
  box(g,wall,0,7.44,49,57,1.22,82)
  for(let i=0;i<10;i++){

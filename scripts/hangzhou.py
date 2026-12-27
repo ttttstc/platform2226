@@ -18,6 +18,9 @@ def material(n,h,r=.43,m=.23):
  bsdf.inputs['Metallic'].default_value=m
  pal[n]=a
 for row in [('shell','d9dfdf',.28,.17),('chalk','f4f5f1',.22,.15),('blue','15418b'),('coal','222b33',.38,.54),('alloy','909da4',.26,.76),('shade','46535d',.47,.45),('ink','10171d'),('glass','1a3442',.12,.38),('gasket','192125',.84,0),('amber','f6a423'),('lamp','ffe4a3'),('ivory','b8bdb6'),('copper','975635',.4,.65),('teal','27867b')]:material(*row)
+material('liner','e3e4e2',.42,0)
+material('greytrim','b9bcbc',.44,.05)
+material('rubber','55514d',.6,0)
 material('laminate','7ba5ae',.116,.39)
 material('fabric','405677',.86,.025)
 material('trim','beb8a9',.43,.32)
@@ -104,6 +107,59 @@ def cloth(x):
   if last:
    for j in range(10):bm.faces.new((last[j],last[j+1],line[j+1],line[j])).smooth=True
   last=line
+# A panel drawn along the coach; it faces the point given.
+def sheet(m,pts,z0,z1,towards=(0,1.2),away=False):
+ bm=be(m,0)
+ a,b=[[bm.verts.new(xyz(x,y,z)) for x,y in pts] for z in (z0,z1)]
+ for i in range(len(pts)-1):
+  (x0,y0),(x1,y1)=pts[i],pts[i+1]
+  # Normal of a[i],a[i+1],b[i+1],b[i] in the x,y plane.
+  nx,ny=(y1-y0),-(x1-x0)
+  mx,my=(x0+x1)/2-towards[0],(y0+y1)/2-towards[1]
+  out=nx*mx+ny*my>0
+  q=(a[i],a[i+1],b[i+1],b[i])
+  bm.faces.new(q if out==away else q[::-1]).smooth=True
+# Cross section of the steel body above the platform: upright sides, a rolled roof.
+def roofline(n=44):
+ pts=[(1.642,2.036)]
+ for i in range(n+1):
+  t=i*pi/n;c=cos(t)
+  pts.append((1.642*math.copysign(abs(c)**(2/2.4),c),2.055+.545*sin(t)**(2/2.4) if 0<i<n else 2.055))
+ return pts+[(-1.642,2.036)]
+def in_body(x,y):
+ x=abs(x)
+ if y>=2.055:return (x/1.642)**2.4+((y-2.055)/.545)**2.4<=1
+ if y>=-.3:return x<=1.642
+ return (x/1.642)**4+((-.3-y)/.39)**4<=1
+NOSE=[(0,1.642,2.60,-.69),(1,1.64,2.585,-.69),(2,1.625,2.50,-.67),(3,1.58,2.28,-.65),(4,1.49,1.86,-.61),(5,1.33,1.24,-.53),(6,1.11,.62,-.42),(6.8,.85,.22,-.335),(7.25,.57,.07,-.265),(7.42,.04,-.09,-.12)]
+nose_cache={}
+def nose_ring(z):
+ # 64 points anticlockwise from the right-hand side.
+ z=max(-.05,min(7.42,z));key=round(z,4)
+ if key in nose_cache:return nose_cache[key]
+ j=max(0,min(len(NOSE)-2,sum(p[0]<=z for p in NOSE)-1))
+ a,b=NOSE[j],NOSE[j+1];d=b[0]-a[0];t=max(0,(z-a[0])/d)
+ def slope(i,k):
+  if i==0:return 0
+  if i==len(NOSE)-1:return (NOSE[i][k]-NOSE[i-1][k])/(NOSE[i][0]-NOSE[i-1][0])
+  return (NOSE[i+1][k]-NOSE[i-1][k])/(NOSE[i+1][0]-NOSE[i-1][0])
+ w,h,f=[(2*t**3-3*t*t+1)*a[k]+(t**3-2*t*t+t)*d*slope(j,k)+(3*t*t-2*t**3)*b[k]+(t**3-t*t)*d*slope(j+1,k) for k in (1,2,3)]
+ e=.45+.36*(max(0,z)/7.4)**2;mix=max(0,min(1,(z-.5)/3.6));mix=mix*mix*(3-2*mix)
+ out=[]
+ for k in range(64):
+  c,s=cos(k*pi/32),sin(k*pi/32)
+  x=w*math.copysign(abs(c)**e,c);y=(h+f)/2+(h-f)/2*math.copysign(abs(s)**e,s)
+  if mix<1:
+   # The same direction, met with the coach section.
+   dx,dy=c*1.642,s*1.645;lo,hi=0,3
+   for _ in range(30):
+    m=(lo+hi)/2
+    if in_body(dx*m,.955+dy*m):lo=m
+    else:hi=m
+   x=dx*lo+(x-dx*lo)*mix;y=.955+dy*lo+(y-.955-dy*lo)*mix
+  out.append((x,y))
+ nose_cache[key]=out
+ return out
 # Kits seen from two coaches away or more: small parts dropped, edges left sharp.
 COARSE={'Cabin':(.3,.55),'Upper':(.3,.6),'Seat':(.11,.2)}
 def coarse(size,ratio):
@@ -715,12 +771,30 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
   stripe='amber' if orbital else 'blue'
   outer='ivory' if orbital else 'chalk'
   box('shade',0,-.282,0,3.121,.478,19.68,.106)
-  box('aisle',0,-.043,0,3.185,.105,19.728,.031)
+  box('aisle' if orbital else 'rubber',0,-.043,0,3.185,.105,19.728,.031)
   if not orbital:
-   box(outer,0,2.369,0,3.214,.477,19.69,.202)
-   box('ivory',0,2.189,0,2.629,.167,19.416,.044)
-  wall='charcoal' if orbital else 'ceiling'
-  for j in range(0 if orbital else 16):
+   top=roofline()
+   sheet(outer,top,-9.845,9.845,away=True)
+   for t in [-1,1]:
+    bm=be('coal',0);cap=[bm.verts.new(xyz(x,y,t*9.843)) for x,y in top];bm.faces.new(cap if t>0 else cap[::-1])
+   # Vaulted ceiling between two light coves, open luggage shelves in front of them.
+   sheet('liner',[(-.82+.082*i,2.235-.07*((i-10)/10)**2) for i in range(21)],-7.68,7.68)
+   for a in [-1,1]:
+    sheet('liner',[(a*x,y) for x,y in [(.835,2.158),(.93,2.147),(1.02,2.125)]],-7.68,7.68)
+    sheet('dimled',[(a*x,y) for x,y in [(1.02,2.125),(1.1,2.097),(1.2,2.05),(1.32,1.96),(1.41,1.84)]],-7.68,7.68)
+    sheet('greytrim',[(a*.82,2.165),(a*.822,2.148),(a*.836,2.146),(a*.838,2.16)],-7.68,7.68)
+    sheet('liner',[(a*x,y) for x,y in [(.888,1.944),(.874,1.93),(.872,1.91),(.882,1.894),(.9,1.887),(1.07,1.848),(1.244,1.80)]],-7.68,7.68)
+    pipe('alloy',(a*.876,1.946,-7.68),(a*.876,1.946,7.68),.011,12)
+    pipe('alloy',(a*1.247,1.797,-7.68),(a*1.247,1.797,7.68),.006,8)
+    sheet('greytrim',[(a*x,y) for x,y in [(1.25,1.798),(1.312,1.777),(1.366,1.742),(1.408,1.694),(1.434,1.634)]],-7.68,7.68)
+    sheet('warmled',[(a*1.434,1.634),(a*1.446,1.612),(a*1.452,1.6)],-7.6,7.6)
+   for t in [-1,1]:
+    box('liner',0,2.115,t*8.74,3.0,.05,1.95)
+    box('liner',0,2.105,t*7.72,2.92,.33,.084,.01)
+    box('ink',0,2.03,t*7.72,.35,.215,.13,.012)
+    box('ink',-t*.62,2.02,t*7.72,.66,.13,.126,.008)
+  wall='charcoal' if orbital else 'liner'
+  for j in range(0):
    z=(j-7.5)*1.199
    box(wall,0,2.098,z,1.13,.068,1.194,.015)
    if orbital:
@@ -733,15 +807,16 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     box('alloy',0,2.051,z,.55,.025,.393,.01)
     box('glass',0,2.035,z,.511,.013,.347)
   for a in [-1,1]:
-   for j in range(0 if orbital else 14):
+   for j in range(0):
     z=(j-6.5)*1.082
-    box('coal' if orbital else 'trim',a*.98,.018,z,.991,.008,1.078)
+    box('coal' if orbital else 'greytrim',a*.98,.018,z,.991,.008,1.078)
     if orbital:
      box('amber',a*.492,.024,z,.021,.009,.59)
      for dx in [.56,.91,1.34]:box('ink',a*dx,.025,z,.018,.013,1.07)
      for k in range(4):box('alloy',a*.519,.033,z+.33+k*.046,.076,.011,.018)
    if not orbital:
-    box('trim',a*.46,.024,0,.016,.011,15.61)
+    # The sheet turns up at the walls.
+    sheet('rubber',[(a*1.4,.0095),(a*1.44,.014),(a*1.458,.032),(a*1.463,.09)],-7.68,7.68)
    for z in [] if orbital else [-7.72,7.72]:
     box('coal' if orbital else 'walnut',a*1.061,1.031,z,.81,2.041,.092,.032)
     box('alloy',a*.643,1.033,z,.035,2.034,.104,.011)
@@ -751,9 +826,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
      box('safety',a*.71,1.19,z+.061,.037,.772,.024)
      for k in range(6):box('ink',a*1.04,.54+k*.04,z+.061,.48,.023,.023)
   for z in [] if orbital else [-7.72,7.72]:
-   box('shade' if orbital else 'ceiling',0,1.971,z,1.303,.182,.112,.024)
-   box('ink',0,1.966,z+.06,1.074,.145,.012)
-   box('ink',0,1.966,z-.06,1.074,.145,.012)
+   box('shade' if orbital else 'liner',0,1.971,z,1.303,.182,.112,.024)
    for d in [-1,1]:
     for k in range(8):
      box('charcoal' if orbital else 'walnut',d*(.73+k*.082),1.81,z-.052,.057,.43,.041)
@@ -780,15 +853,17 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     box(stripe,a*1.645,.529,z,.015,.091,length)
     box('alloy',a*1.641,.394,z,.012,.013,length)
     box(wall,a*1.486,.389,z,.044,.742,length,.013)
-    if not orbital:box('ivory',a*1.48,.764,z,.161,.056,length,.019)
-   box(outer,x,2.143,0,.131,.237,19.654,.046)
-   box(outer,x,1.931,.1,.15,.364,15.99,.045)
+    if not orbital:box('liner',a*1.48,.764,z,.161,.056,length,.019)
+   if orbital:
+    box(outer,x,2.143,0,.131,.237,19.654,.046)
+    box(outer,x,1.931,.1,.15,.364,15.99,.045)
+   else:box(outer,x,1.902,.1,.15,.306,15.99,.002)
    box('ink',a*1.587,1.718,.1,.134,.127,15.99)
    box(wall,a*1.482,1.843,.1,.059,.362,15.956)
    box(outer,x,1.364,-9.523,.143,1.362,.646,.028)
    box(wall,a*1.481,1.202,-9.524,.041,1.562,.638)
    for t in [-8.55,8.75]:
-    box(outer,x,2.111,t,.143,.117,1.402,.018)
+    if orbital:box(outer,x,2.111,t,.143,.117,1.402,.018)
     box('ink',a*1.484,2.039,t,.065,.044,1.296)
     box('warmled' if not orbital else 'coldled',a*1.429,2.011,t,.066,.018,.745)
     for h in [.092,.206,.32]:box('alloy',a*1.565,h,t+.651,.136,.024,.023)
@@ -802,9 +877,6 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     flange('gasket',a*1.594,1.234,z,.112,(1.169,.946,.067,0),(1.062,.808,.112,0),4)
     flange('ink',a*1.649,1.234,z,.007,(1.118,.859,.135,0),(1.089,.83,.12,0),4)
     for h in [.817,1.649]:box('alloy',a*1.518,h,z,.127,.027,1.122)
-    if not orbital:box('shade',a*1.466,1.632,z,.063,.044,1.114)
-    for k in range(0 if orbital else 3):box('trim',a*1.394,1.932,z+(k-1)*.13,.168,.039,.022)
-    if not orbital:box('alloy',a*1.18,1.882,z-.633,.626,.118,.032,.009)
     box('shade',a*1.628,-.237,z,.029,.281,1.279,.013)
     box('alloy',a*1.65,-.183,z+.427,.017,.029,.12)
     if orbital:
@@ -831,7 +903,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
       pipe('alloy',(a*1.34,h-.042,t+d*.697),(a*1.34,h+.042,t+d*.697),.022,18)
     box('gasket',a*1.41,.016,t,.046,.024,1.293,.007)
     for k in range(6):box('alloy',a*(1.444+.024*k),.032,t,.014,.011,1.248,.004)
-    box('coal' if orbital else 'trim',a*1.23,2.073,t,.48,.061,1.238,.023)
+    box('coal' if orbital else 'greytrim',a*1.23,2.073,t,.48,.061,1.238,.023)
     box('coldled' if orbital else 'warmled',a*1.225,2.037,t,.083,.013,.911,.005)
    if not orbital:
     for t in [-8.55,8.75]:
@@ -842,9 +914,6 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
      box('shade',a*1.641,.153,zz,.005,.388,.009)
      for y in [.057,.311]:
       pipe('alloy',(a*1.638,y,zz+.042),(a*1.645,y,zz+.042),.011,10)
-    for j in range(7):
-     zz=(j-3)*2.6
-     box('alloy',a*1.639,2.146,zz,.003,.169,.008)
    if orbital:
     # Cable raceways, a ventral field rail and interlocking roof heat exchangers.
     for y in [-.39,-.322,-.254]:
@@ -874,18 +943,14 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
      box('amber',a*1.692,.811,t,.042,.054,.114)
 
    if not orbital:
-    box('shade' if orbital else 'ceiling',a*1.221,1.787,0,.598,.043,15.666,.014)
-    box('coal' if orbital else 'trim',a*.911,1.811,0,.061,.084,15.661,.024)
-    pipe('alloy',(a*.914,1.875,-7.75),(a*.914,1.875,7.75),.018,12)
-    box('charcoal' if orbital else 'ceiling',a*1.117,2.088,0,.703,.08,19.439,.029)
-    box('coldled' if orbital else 'warmled',a*1.297,1.758,0,.197,.013,15.32)
+    pass
    for j in range(0 if orbital else 12):
     z=(j-5.5)*1.3
-    box('gasket' if orbital else 'trim',a*1.464,1.595,z,.081,.052,1.129,.009)
+    box('gasket' if orbital else 'greytrim',a*1.464,1.595,z,.081,.052,1.129,.009)
     box(wall,a*1.46,1.589-(j%4)*.018,z,.036,.091+(j%4)*.036,1.091)
     box('alloy',a*1.44,1.538-(j%4)*.036,z,.037,.017,1.098)
     for q in [-1,1]:
-     box('coal' if orbital else 'ceiling',a*1.454,1.18,z+q*.532,.086,.821,.067,.018)
+     box('coal' if orbital else 'liner',a*1.454,1.18,z+q*.532,.086,.821,.067,.018)
     if orbital:
      if a<0 and abs(z)<3.5:continue
      box('coal',a*1.159,1.924,z,.493,.219,1.272,.039)
@@ -897,17 +962,16 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
      pipe('alloy',(a*1.25,1.69,z-.644),(a*.887,1.932,z-.644),.051,8)
      pipe('shade',(a*.887,1.932,z-.644),(a*.476,2.034,z-.644),.058,8)
     else:
-     pipe('alloy',(a*1.44,2.02,z-.636),(a*.924,1.873,z-.636),.014,10)
      if j in (1,3,4,8,10):
       bag=['ink','walnut','shade','charcoal'][(j+a)%4]
-      box(bag,a*1.222,1.925,z,.341,.229,.533,.05)
-      for q in [-1,1]:box('gasket',a*1.222,1.926,z+q*.15,.353,.235,.019,.007)
-      box('alloy',a*1.042,1.947,z,.026,.039,.149,.008)
-   for j in range(0 if orbital else 16):
+      box(bag,a*1.09,1.965,z,.28,.15,.46,.05)
+      for q in [-1,1]:box('gasket',a*1.09,1.966,z+q*.13,.29,.156,.019,.007)
+      box('alloy',a*.945,1.97,z,.022,.03,.13,.008)
+   for j in range(0):
     z=(j-7.5)*1.199
     if orbital and a<0 and abs(z)<2.4:continue
     box('coldled' if orbital else 'warmled',a*.776,2.046,z,.105 if orbital else .173,.028,.849 if orbital else 1.191,.007)
-    box('shade' if orbital else 'trim',a*.584,2.058,z,.168,.037,1.19)
+    box('shade' if orbital else 'greytrim',a*.584,2.058,z,.168,.037,1.19)
     for k in range(4):box('ink' if orbital else 'shade',a*(.524+k*.036),2.038,z,.014,.011,1.141)
     if orbital:
      for k in range(3):pipe(['copper','ink','alloy'][k],(a*(.518+k*.055),2.007,z-.6),(a*(.518+k*.055),2.007,z+.6),.022,8)
@@ -920,10 +984,10 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    if orbital:continue
    for j in range(8):
     z=(j-3.5)*2.23
-    box('alloy',a*.911,2.622,z,.532,.066,2.162,.031)
-    for n in range(5):box('shade',a*.902,2.664,z+.119*n,.448,.026,.044)
-  if not orbital:box('coal',0,2.675,-3.16,1.242,.163,2.613,.045)
-  for j in range(0 if orbital else 14):box('alloy',0,2.762,-4.21+j*.155,1.088,.023,.056)
+    box('greytrim',a*.86,2.545,z,.5,.05,2.162,.02)
+    for n in range(5):box('shade',a*.86,2.572,z+.119*n,.42,.02,.044)
+  if not orbital:box('coal',0,2.625,-3.16,1.242,.12,2.613,.04)
+  for j in range(0 if orbital else 14):box('alloy',0,2.69,-4.21+j*.155,1.088,.02,.056)
  elif kit=='PlugDoor':
   outer='ivory' if orbital else 'chalk'
   for name,x,d,w,h in [('gasket',0,.081,1.269,2.046),(outer,.047,.033,1.227,1.998),('linen',-.047,.032,1.227,1.998)]:
@@ -995,7 +1059,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     if x in (-.231,.703):
      q=1 if x<0 else -1
      # Tapered grab with a dished front and raised rim.
-     bm=be('trim',0)
+     bm=be('greytrim',0)
      last=None
      for y,w,d,bend in [(1.248,.025,.022,0),(1.304,.036,.03,-.002),(1.356,.035,.026,-.009),(1.39,.041,.028,-.007),(1.401,.041,.029,-.006),(1.409,.036,.022,-.006),(1.413,.021,.012,-.005)]:
       ring=[]
@@ -1010,7 +1074,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
       last=ring
      bm.faces.new(last[::-1]).smooth=True
    box('charcoal' if orbital else 'shade',x,.824,-.347,.384,.547,.044,.018)
-   box('charcoal' if orbital else 'trim',x,.84,-.372,.359,.374,.022,.009)
+   box('charcoal' if orbital else 'greytrim',x,.84,-.372,.359,.374,.022,.009)
    pipe('alloy',(x,1.045,-.39),(x,1.045,-.409),.034,12)
    box('gasket',x,.591,-.384,.361,.132,.019,.008)
    for k in range(9):box('shade',x+(k-4)*.038,.59,-.395,.006,.121,.006)
@@ -1020,24 +1084,86 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    box('gasket',x,.663,-.398,.342,.017,.018)
    for d in [-1,1]:
     box('shade',x+.229*d,.625,-.022,.036,.066,.413,.016)
-    box('trim',x+.229*d,.667,-.022,.039,.021,.327,.009)
+    box('greytrim' if not orbital else 'trim',x+.229*d,.667,-.022,.039,.021,.327,.009)
    if orbital:
     box('coal',x,.888,-.419,.297,.191,.048,.018)
     box('ink',x,.874,-.448,.284,.151,.023)
     box('teal',x,.881,-.465,.24,.113,.013)
  elif kit=='CabEnd':
-  for s in [-1,1]:
-   for k in range(3):
-    x=s*(.617+k*.116)
-    pipe('alloy',(x,.313,6.287),(x,.313,6.324),.053,20)
-    pipe('lamp',(x,.313,6.324),(x,.313,6.332),.041,20)
-   for y in [.61,1.32]:
-    pipe('shade',(s*1.574,y,.243),(s*1.574,y,2.053),.014,8)
-   for i in range(5):box('alloy',s*.466,-.303+i*.021,6.616,.501,.01,.023)
-   for j in range(4):box('shade',s*1.625,.818,.431+.091*j,.017,.302,.041)
-   box('alloy',s*.91,2.297,.615,.326,.056,.471,.023)
-   pipe('ink',(s*.04,1.732,3.86),(s*.833,1.784,3.423),.023,10)
-   pipe('ink',(s*.833,1.784,3.423),(s*1.221,1.812,3.217),.012,10)
+  # Everything here is laid on the shell of the nose itself.
+  def surf(z,k):
+   r=nose_ring(z);i=int(math.floor(k));t=k-i;p,q=r[i%64],r[(i+1)%64]
+   return Vector((p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,z))
+  def flank(s):
+   def at(z,y):
+    r=nose_ring(z);side=[r[i%64] for i in range(48,81)]
+    for p,q in zip(side,side[1:]):
+     if p[1]<=y<=q[1]:
+      t=(y-p[1])/max(1e-6,q[1]-p[1]);return Vector((s*(p[0]+(q[0]-p[0])*t),y,z))
+    return Vector((s*side[-1 if y>0 else 0][0],y,z))
+   return at
+  def lay(m,at,u,v,ru,rv,off,sq=2.0,rings=8,n=64):
+   # A rounded patch that follows the surface at a small distance.
+   bm=be(m,0)
+   out=[]
+   def put(a,b):
+    e=.01;p=at(a,b);w=(at(a+e,b)-at(a-e,b)).cross(at(a,b+e)-at(a,b-e));w.normalize()
+    if w.dot(p-Vector((0,.7,min(p.z,3))))<0:w=-w
+    out.append(xyz(*w));return bm.verts.new(xyz(*(p+w*off)))
+   c=put(u,v);last=None
+   for j in range(1,rings+1):
+    ring=[]
+    for i in range(n):
+     q=i*2*pi/n;f=lambda h:math.copysign(abs(h)**(2/sq),h)
+     ring.append(put(u+ru*j/rings*f(cos(q)),v+rv*j/rings*f(sin(q))))
+    for i in range(n):
+     g=bm.faces.new((ring[i-1],ring[i],c) if last is None else (ring[i-1],ring[i],last[i],last[i-1]));g.smooth=True
+    last=ring
+   # Turn the whole patch outwards.
+   bm.faces.ensure_lookup_table();bm.normal_update()
+   new=bm.faces[-n*rings:]
+   if new[-1].normal.dot(out[-1])<0:bmesh.ops.reverse_faces(bm,faces=new)
+  def band(m,s,z0,z1,lo,hi,off,n=40):
+   bm=be(m,0);at=flank(s);last=None
+   for i in range(n+1):
+    z=z0+(z1-z0)*i/n;line=[]
+    for j in range(5):
+     p=at(z,lo(z)+(hi(z)-lo(z))*j/4);line.append(bm.verts.new(xyz(p.x+s*off,p.y,p.z+off*.3)))
+    if last:
+     for j in range(4):
+      q=(last[j],line[j],line[j+1],last[j+1]);bm.faces.new(q if s<0 else q[::-1]).smooth=True
+    last=line
+  soft=lambda t:max(0,min(1,t))**2*(3-2*max(0,min(1,t)))
+  lay('gasket',surf,3.55,16,1.29,7.75,.007,3.4,10,80)
+  lay('glass',surf,3.55,16,1.25,7.5,.013,3.4,12,80)
+  for d in [-1,1]:
+   a,b=surf(4.72,16+d*1.2),surf(3.75,16+d*3.6)
+   pipe('ink',(a.x,a.y+.025,a.z),(b.x,b.y+.03,b.z),.012,8)
+   a,b=surf(4.1,16+d*2.1),surf(3.45,16+d*4.6)
+   pipe('ink',(a.x,a.y+.035,a.z),(b.x,b.y+.03,b.z),.008,8)
+   # Slanted lamp units: two lenses in a black well.
+   kc=16+d*8.6
+   lay('ink',surf,5.62,kc,.43,1.55,.007,2.5,8,48)
+   for z in [5.42,5.72]:
+    w=(surf(z,kc+.5)-surf(z,kc-.5)).length
+    lay('alloy',surf,z,kc,.115,.105/w,.013,2,4,32)
+    lay('lamp',surf,z,kc,.088,.08/w,.019,2,4,32)
+   w=(surf(5.93,kc+.5)-surf(5.93,kc-.5)).length
+   lay('signalred' if 'signalred' in pal else 'copper',surf,5.93,kc,.05,.05/w,.013,2,3,24)
+   at=flank(d)
+   mid=lambda z:1.218+.13*soft(z/2.6);half=lambda z:.562*(1-.3*soft(z/2.6))*math.sqrt(max(.0004,1-(max(0,z)/2.5)**7))
+   band('ink',d,-.02,2.5,lambda z:mid(z)-half(z),lambda z:mid(z)+half(z),.006,56)
+   band('blue',d,-.02,6.1,lambda z:.484-.33*soft(z/6.4),lambda z:.575-.36*soft(z/6.4),.006,60)
+   # Side light of the cab and its door.
+   lay('gasket',at,.62,1.25,.4,.36,.011,4,4,40)
+   lay('glass',at,.62,1.25,.36,.32,.016,4,4,40)
+   for z in [.12,1.12]:
+    for i in range(12):
+     p,q=at(z,-.42+i*.2),at(z,-.42+(i+1)*.2)
+     pipe('shade',(p.x,p.y,z),(q.x,q.y,z),.005,6)
+  for z in [6.52]:
+   r=nose_ring(z)
+   for i in range(64):pipe('shade',(*r[i-1],z),(*r[i],z),.006,6)
  elif kit=='Railcar':
   if orbital:
    # Longitudinal seam rails and independent bogie housings.
@@ -1122,8 +1248,19 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    box('shade',1.634*s,-.419,0,.013,.043,18.988,.004)
    box('alloy',1.634*s,1.676,0,.011,.021,19.038,.003)
  elif kit=='Nose':
-  # Continuous aerodynamic end shell with wraparound glazing
-  profiles=[(0,1.625,2.319,-.692),(1,1.627,2.313,-.69),(2,1.62,2.246,-.67),(3,1.58,2.06,-.65),(4,1.497,1.691,-.61),(5,1.33,1.102,-.53),(6,1.116,.54,-.423),(6.8,.857,.193,-.338),(7.25,.572,.067,-.267),(7.39,.04,-.09,-.12)]
+  # The nose of the 2026 train grows out of the coach section without a step.
+  if not orbital:
+   bm=be('chalk',0);last=None
+   zs=[-.02]+[i*.16 for i in range(1,40)]+[6.4+i*.07 for i in range(1,12)]+[7.24,7.3,7.35,7.39,7.41,7.419]
+   for z in zs:
+    row=[bm.verts.new(xyz(x,y,z)) for x,y in nose_ring(z)]
+    if last:
+     for k in range(64):bm.faces.new((last[k],last[(k+1)%64],row[(k+1)%64],row[k])).smooth=True
+    last=row
+   bm.faces.new(last)
+   box('gasket',0,.85,-.03,2.9,2.6,.05,.2)
+   finish();continue
+  profiles=None
   if orbital:
    # Short armoured pressure bow, raised cockpit and recessed docking collar.
    profiles=[(0,1.625,2.54,-.692),(1.35,1.652,2.601,-.689),(2.49,1.629,2.476,-.668),(3.42,1.604,2.23,-.644),(4.55,1.518,1.698,-.596),(5.38,1.47,1.295,-.541),(6.19,1.29,1.146,-.417),(6.66,1.073,1.066,-.29),(6.85,.862,.972,-.235),(6.89,.812,.911,-.223)]

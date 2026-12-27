@@ -1,5 +1,5 @@
 import { type Group, Mesh, MeshStandardMaterial, CylinderGeometry } from 'three'
-import { block, box, label, paint, rod, slab, random } from './parts'
+import { block, box, glazing, label, paint, rod, slab, random } from './parts'
 import { group, rect, txt, sheet, ink, mincho, white } from './stationArt'
 import { coffee, recyclingMark } from './stationCoffee'
 
@@ -10,9 +10,7 @@ const dark = paint(0x1f2424,.4,.18)
 const aqua = paint(0x1287a5,.32,.28)
 const accent = paint(0xff9816,.28,.12,.34)
 const glow = paint(0xe2f9fe,.5,.08,1.42)
-const glass = new MeshStandardMaterial({
-  color:0x9dc3c7,transparent:true,depthWrite:false,opacity:.079,roughness:.081,metalness:.26
-})
+const glass = glazing(new MeshStandardMaterial({color:0x9dc3c7}),.95,.02)
 
 const brands = [
   ['天然水','ALPS', '#daebfb','#077597',0xb3dbed],

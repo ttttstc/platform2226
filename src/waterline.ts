@@ -8,7 +8,7 @@ export const trackLevel=-.5
 export const puddleLevel=.008
 export const waterExtinction=new T.Vector3(.66,.28,.19)
 export const reflectionFloor=uniform(-1000).setGroup(renderGroup)
-export const waterSSR=uniform(true)
+export const waterSSR=uniform(false)
 const width=384,length=4096
 const {sin,cos,abs,max,min}=Math
 

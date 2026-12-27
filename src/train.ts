@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box, label, paint, rod, slab } from './parts'
+import { box, glazing, label, paint, rod, slab } from './parts'
 import { group, rect, sheet, txt } from './stationArt'
 import { batchScene } from './batch'
 import { compressCanvases } from './compress'
@@ -16,9 +16,7 @@ const orange=paint(0xdf5412,.44,.24)
 const dark=paint(0x343536,.59,.54)
 const warm=paint(0xfff6df,.46,.07,1.67)
 const windscreen=paint(0x233238,.16,.55)
-const glass=new T.MeshStandardMaterial({
-  color:0x1a373b,roughness:.12,metalness:.33,transparent:true,opacity:.56,depthWrite:false
-})
+const glass=glazing(new T.MeshStandardMaterial({color:0x1a373b}),.55,.12)
 const count=trainLength/20
 
 function screens() {

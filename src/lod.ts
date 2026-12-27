@@ -11,7 +11,7 @@ const items=new WeakMap<T.Scene,Item[]>()
 const v=new T.Vector3()
 
 function suitable(o:T.Object3D):o is T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
-  if(!(o instanceof T.Mesh)||!o.geometry.index||o instanceof T.SkinnedMesh)return false
+  if(!(o instanceof T.Mesh)||!o.geometry.index||o instanceof T.SkinnedMesh||o.userData.near)return false
   const m=o.material as T.MeshStandardMaterial&{positionNode?:unknown}
   const {organic,sway,swim}=m.userData
   if(m.transparent||m.alphaTest||m.alphaMap||m.positionNode||organic||sway||swim||o.userData.studs||o.userData.underwater)return false

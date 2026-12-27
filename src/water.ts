@@ -7,6 +7,7 @@ import {
   mat3, max, min, mix, normalize, pow, reflect, refract, select, smoothstep,
   texture, transpose, vec2, vec3, vec4
 } from 'three/tsl'
+import { transit } from './transit'
 import { traceWater } from './ssr'
 import { createRippleTSL } from './ripples'
 import { reflectionBounds } from './reflectionBounds'
@@ -54,6 +55,8 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
       for(const o of clipCache.underwater){
         if(o.visible){o.visible=false;hidden.push(o)}
       }
+      // Seen from its own seats, a train never appears in the floor beyond its windows.
+      if(polished&&!compile&&transit.occupied)for(const o of scene.children)if(o.userData.consist&&o.visible){o.visible=false;hidden.push(o)}
       mirror.copy(camera,false)
       mirror.coordinateSystem=camera.coordinateSystem
       ;(mirror as unknown as {_reversedDepth:boolean})._reversedDepth=(camera as unknown as {_reversedDepth:boolean})._reversedDepth
@@ -79,7 +82,7 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
         reflectionFloor.value=level
         for(const item of clipCache!.items){
           item.mesh.material=(item.clipped && item.minY<level)?item.clipped:item.refl
-          const plain=polished&&!compile?mirrorLevel(item.mesh):undefined
+          const plain=compile?undefined:mirrorLevel(item.mesh)
           item.full=plain&&item.mesh.geometry
           if(plain)item.mesh.geometry=plain
         }

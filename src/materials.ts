@@ -33,14 +33,47 @@ export async function loadProbes(future=false,orbital=false,legacy=false) {
 
 // Skip PMREM irradiance sampling because StationLightingModel replaces
 // iblIrradiance with the 3D station probe field on every surface.
+// Where a reflected ray meets the walls of the room, seen from where its picture was taken.
+function roomRay(at:any,ray:any,eye:any,lo:any,hi:any){
+  const d=ray.add(vec3(.00001))
+  const far:any=max(lo.sub(at).div(d),hi.sub(at).div(d))
+  return at.add(d.mul(max(0,min(far.x,min(far.y,far.z))))).sub(eye)
+}
+// Coordinates within the coach a point belongs to: across, above its floor, along.
+const eyes={saloon:1.5,bench:1.45}
+function coachPlace(field:T.Data3DTexture){
+  const {legacy,orbital}=field.userData,length=legacy?25.5:20
+  const local=positionWorld.z.sub(nose).add(legacy?32.75:17.25)
+  const deck=legacy?float(.817):orbital?select(positionWorld.y.greaterThan(2.596),2.62,0):float(0)
+  return vec3(positionWorld.x.add(5.99),positionWorld.y.sub(deck),local.sub(floor(local.div(length).add(.5)).mul(length)))
+}
 class RadianceOnlyEnvironmentNode extends EnvironmentNode {
+  constructor(private opts:StationMaterialOptions){super()}
   setup(builder:any):any{
     const envTex=builder.scene?.environment
     if(!envTex)return null
     const refDir:any=positionViewDirection.negate().reflect(normalView)
     const mixed:any=mix(refDir,normalView,pow4(roughness)).normalize()
     const worldDir=mixed.transformDirection(cameraWorldMatrix)
-    const radiance=pmremTexture(envTex,worldDir,roughness).mul(materialEnvIntensity)
+    const {field,moving,finish}=this.opts,{ruin,legacy,orbital,cabin}=field.userData
+    // The station was photographed from the platform. Shift the picture to this place.
+    let seen=worldDir
+    if(!ruin){
+      const p=positionWorld,top=legacy?4.6:orbital?6.2:7
+      const at=vec3(clamp(p.x,-13.5,13.5),clamp(p.y,.02,top-.1),clamp(p.z.sub(8.4),-22,22))
+      seen=roomRay(at,worldDir,vec3(2,1.57,0),vec3(-14,-.02,-44),vec3(14,top,44))
+    }
+    let radiance:any=pmremTexture(envTex,seen,roughness).mul(materialEnvIntensity)
+    const pane=finish==='glazing'||finish==='dirtyGlass'
+    if(moving&&cabin&&(!legacy||pane)){
+      const at=coachPlace(field).toVar()
+      const eye=legacy?eyes.bench:eyes.saloon,ceiling=legacy?2.3:orbital?2.3:2.2
+      const half=legacy?12.3:9.6
+      const inside=pane?max(step(0,sign(at.x).mul(worldDir.x).negate() as any),smoothstep(1.42,1.4,abs(at.x)))
+        :smoothstep(1.5,1.56,abs(at.x)).oneMinus().mul(smoothstep(ceiling+.03,ceiling+.09,at.y).oneMinus()).mul(smoothstep(-.06,-.03,at.y))
+      const room=roomRay(clamp(at,vec3(-1.47,.02,-half),vec3(1.47,ceiling-.02,half)),worldDir,vec3(0,eye,0),vec3(-1.5,0,-half),vec3(1.5,ceiling,half))
+      radiance=mix(radiance,pmremTexture(cabin,room,roughness),inside)
+    }
     builder.context.radiance.addAssign(radiance)
     return null
   }
@@ -125,6 +158,7 @@ type StationMaterialOptions={
   field:T.Data3DTexture
   abrasions:T.Texture
   aggregate:T.Texture
+  clear?:number
   sunVec:T.Vector3
   moving:boolean
   weather?:AgeMaps
@@ -228,7 +262,7 @@ class StationLightingModel extends PhysicalLightingModel {
       // The car is excluded from the baked station shadow; test its own roof.
       const sun=this.opts.sunVec
       const {orbital,legacy}=this.opts.field.userData
-      const top=legacy?float(3.19):orbital?select(positionWorld.y.greaterThan(2.596),4.81,2.342):float(2.076)
+      const top=legacy?float(3.19):orbital?select(positionWorld.y.greaterThan(2.596),4.81,2.342):float(2.25)
       const rayX=positionWorld.x.add(5.99).add(top.sub(positionWorld.y).mul(sun.x/sun.y))
       const roof=smoothstep(1.46,1.61,abs(rayX)).oneMinus().mul(smoothstep(-.04,.04,top.sub(positionWorld.y)))
       const cabin=smoothstep(1.43,1.57,abs(positionWorld.x.add(5.99))).oneMinus().mul(legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
@@ -329,13 +363,13 @@ class StationLightingModel extends PhysicalLightingModel {
       const lateral=abs(positionWorld.x.add(5.99))
       const inside=smoothstep(1.43,1.595,lateral).oneMinus()
       const spill=sin(positionWorld.z.sub(nose).mul(4.84)).mul(.085).add(.96)
-      const fill=vec3(1.21,1.16,1.03).mul(inside).mul(normalWorld.y.mul(.42).add(.86)).mul(spill)
+      const fill=vec3(.34,.335,.32).mul(inside).mul(normalWorld.y.mul(.42).add(.86)).mul(spill)
       builder.context.iblIrradiance.addAssign(fill)
     }
     if(this.opts.moving){
       const deck=field.userData.legacy?float(.817):field.userData.orbital?select(positionWorld.y.greaterThan(2.596),2.62,0):float(0)
       const h=positionWorld.y.sub(deck)
-      const cover=smoothstep(1.513,1.615,abs(positionWorld.x.add(5.99))).oneMinus().mul(smoothstep(field.userData.orbital||field.userData.legacy?2.34:2.074,field.userData.orbital||field.userData.legacy?2.47:2.204,h).oneMinus())
+      const cover=smoothstep(1.513,1.615,abs(positionWorld.x.add(5.99))).oneMinus().mul(smoothstep(field.userData.orbital||field.userData.legacy?2.34:2.25,field.userData.orbital||field.userData.legacy?2.47:2.31,h).oneMinus())
         // The locomotive ahead of the coaches is solid; its nose stands in the open.
         .mul(field.userData.legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
       // Local metres relative to a moving 20 m coach. Both vestibules have
@@ -370,7 +404,7 @@ class StationLightingModel extends PhysicalLightingModel {
         .add(vec3(2.98,2.74,2.37).mul(top)).add(vec3(1.63,1.88,2.01).mul(side).mul(sin(z.mul(4.833)).mul(.25).add(.94))).mul(occlusion)
       // Project a soft daylight footprint from each real glazing bay. All
       // coordinates move with the coach, including when it is braking.
-      const soft=(field.userData.orbital?pool.mul(vec3(1.43,1.45,1.47)):pool).toVar()
+      const soft=(field.userData.orbital?pool.mul(vec3(1.43,1.45,1.47)):legacy?pool:pool.mul(vec3(.86,.89,.92))).toVar()
       if(!legacy){
         const upstairs=field.userData.orbital?smoothstep(2.59,2.631,positionWorld.y):float(0)
         const period=mix(1.3,1.931,upstairs)
@@ -383,7 +417,7 @@ class StationLightingModel extends PhysicalLightingModel {
         const shade=smoothstep(.51,1.34,abs(sx)).mul(smoothstep(.11,.44,h).oneMinus())
         const beneath=smoothstep(.81,1.48,abs(sx)).mul(smoothstep(1.52,1.948,h))
         soft.mulAssign(float(.891).sub(shade.mul(.38)).sub(beneath.mul(.22)))
-        soft.addAssign(vec3(1.68,1.746,1.792).mul(tilt).mul(aperture).mul(band).mul(vestibule.oneMinus()))
+        soft.addAssign(vec3(1.68,1.746,1.792).mul(field.userData.orbital?1:.3).mul(tilt).mul(aperture).mul(band).mul(vestibule.oneMinus()))
       }
       if(field.userData.orbital){
         const upper=smoothstep(2.58,2.69,positionWorld.y)
@@ -487,7 +521,7 @@ class StationLightingModel extends PhysicalLightingModel {
       const reflected=view.negate().reflect(normalWorld)
       const sx=positionWorld.x.add(5.99)
       const upper=field.userData.orbital?smoothstep(2.59,2.63,positionWorld.y):float(0)
-      const ceiling=field.userData.legacy?float(3.17):field.userData.orbital?mix(2.307,4.776,upper):float(2.041)
+      const ceiling=field.userData.legacy?float(3.17):field.userData.orbital?mix(2.307,4.776,upper):float(2.2)
       const room=smoothstep(1.534,1.608,abs(sx)).oneMinus().mul(smoothstep(.012,.132,ceiling.sub(positionWorld.y)))
         .mul(field.userData.legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
       const toLamp=ceiling.sub(positionWorld.y).div(max(.05,reflected.y))
@@ -517,7 +551,7 @@ class StationLightingModel extends PhysicalLightingModel {
         // Bulkheads and seat backs face along the coach and only catch a trace of it.
         const crosswise=smoothstep(.45,.85,abs(normalWorld.z)).mul(.86).oneMinus()
         builder.context.reflectedLight.indirectSpecular.addAssign(sky.mul(open).mul(lustre).mul(room).mul(crosswise).mul(.6).mul(step(wall,30)))
-      }else builder.context.reflectedLight.indirectSpecular.addAssign(vec3(.835,.789,.714).mul(highlight).mul(float(1).sub(tread.mul(.753))))
+      }else if(!field.userData.cabin)builder.context.reflectedLight.indirectSpecular.addAssign(vec3(.835,.789,.714).mul(highlight).mul(float(1).sub(tread.mul(.753))))
     }
     if(this.leafOpt && backside){
       builder.context.reflectedLight.indirectDiffuse.addAssign(
@@ -528,6 +562,18 @@ class StationLightingModel extends PhysicalLightingModel {
 
   finish(builder:any){
     super.finish(builder)
+    if(this.opts.finish==='glazing'||this.opts.finish==='dirtyGlass'){
+      // Two faces of clear glass: 8% straight on, nearly all of it at a grazing angle.
+      const {reflectedLight,radiance,outgoingLight}=builder.context
+      const facing=clamp(abs(dot(normalView,positionViewDirection)),0,1)
+      const one=pow4(facing.oneMinus()).mul(facing.oneMinus()).mul(.957).add(.043)
+      const mirror=one.mul(2).div(one.add(1)).toVar()
+      const film=diffuseColor.a.add(0).toVar()
+      const cover=film.oneMinus().mul(mirror.oneMinus()).mul(this.opts.clear??1).oneMinus().max(.001).toVar()
+      const lit=reflectedLight.directDiffuse.add(reflectedLight.indirectDiffuse).mul(film)
+      outgoingLight.assign(lit.add(radiance.mul(mirror).mul(film.mul(.6).oneMinus())).add(reflectedLight.directSpecular).div(cover))
+      diffuseColor.a.assign(cover)
+    }
     if(this.opts.weather)return
     const {reflectedLight,outgoingLight}=builder.context
     const t=transit.field.x
@@ -572,7 +618,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.opts=opts
     this.cacheKey=[
       opts.moving,!!opts.weather,opts.organic,!!source.userData.sway,!!source.userData.swim,!!source.userData.blades,
-      !!opts.field.userData.orbital,!!opts.field.userData.legacy,opts.aged,opts.finish,opts.packedRoughness,opts.packedAO,opts.hasEmissive,!!source.userData.atlasEmissive,!!source.userData.paintEmissive,!!opts.clipFloor,!!opts.reflection
+      !!opts.field.userData.orbital,!!opts.field.userData.legacy,opts.aged,opts.finish,opts.clear,opts.packedRoughness,opts.packedAO,opts.hasEmissive,!!source.userData.atlasEmissive,!!source.userData.paintEmissive,!!opts.clipFloor,!!opts.reflection
     ].join('-')
     this.color.copy(source.color)
     this.roughness=source.roughness
@@ -664,7 +710,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
 
   setupEnvironment(builder:any){
     if(this.opts.reflection && (this.opts.finish==='groundcover' || this.opts.finish==='crown')) return null
-    return builder.scene?.environment ? new RadianceOnlyEnvironmentNode() : null
+    return builder.scene?.environment ? new RadianceOnlyEnvironmentNode(this.opts) : null
   }
 
   setupLightingModel(){
@@ -700,6 +746,30 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.pavingSlope=null
     this.agedRelief=null
 
+    if(finish==='rubberFloor'||finish==='ribbed'){
+      const at=vec3(positionWorld.x.add(5.99),positionWorld.y,positionWorld.z.sub(nose)).toVar()
+      const grain=max(fwidth(at.x),max(fwidth(at.y),fwidth(at.z))).toVar()
+      if(finish==='rubberFloor'){
+        // Sheet rubber: dark grey with small pale and dark flakes, polished by feet along the aisle.
+        const cell=floor(at.xz.mul(260)),near=smoothstep(.0012,.006,grain).oneMinus()
+        const chance=fract(sin(dot(cell,vec2(12.9898,78.233))).mul(43758.5453))
+        const flake=smoothstep(.955,.975,chance).mul(.75).sub(smoothstep(.06,.03,chance).mul(.3)).mul(near).add(near.oneMinus().mul(.012))
+        const cloud=texture(grunge(),at.xz.mul(vec2(.9,.31))).toVar()
+        const walked=smoothstep(.34,.12,abs(at.x.sub(.236)))
+        diffuseColor.rgb.mulAssign(cloud.r.mul(.09).add(.95).add(flake))
+        roughVar.assign(clamp(float(.5).add(cloud.g.mul(.16)).sub(walked.mul(.09)),.3,.8))
+      }else{
+        // Blue rep: fine cross ribs with a lighter thread on every ridge.
+        const flat=smoothstep(.5,.8,abs(normalWorldGeometry.y))
+        const across=mix(at.y,at.z,flat).mul(Math.PI*2/.0062)
+        const near=smoothstep(.0009,.0032,grain).oneMinus()
+        const rib=sin(across).mul(.5).add(.5)
+        const thread=sin(at.x.mul(Math.PI*2/.0034)).mul(.5).add(.5).mul(near)
+        diffuseColor.rgb.mulAssign(mix(float(1),rib.mul(rib).mul(thread.mul(.5).add(.75)).mul(1.5).add(.42),near))
+        roughVar.assign(.93)
+      }
+      metalVar.assign(0)
+    }
     if(finish==='cloth')roughVar.assign(clamp(roughVar.mul(.18).add(.81),.86,1))
     if(legacyFinishes.has(finish)){
       this.agedRelief=weatherLegacy(finish,roughVar,metalVar,moving)
@@ -949,13 +1019,14 @@ export function lightMaterials(model:T.Group, field:T.Data3DTexture,moving=false
       const floor=finish==='floor'||finish==='edge'||finish==='machineDeck'
       const organic=!!m.userData.organic||(!!m.alphaTest&&m.side===T.DoubleSide)
       const hasEmissive=!!(m.emissiveIntensity && m.emissive.getHex())
-      const aged=!weather && !m.map && !m.transparent && !hasEmissive
+      const plain=['glazing','darkGlass','carbody','plastic','rubberFloor','ribbed'].includes(finish)
+      const aged=!weather && !plain && !m.map && !m.transparent && !hasEmissive
       const packedRoughness=!!m.map && m.roughnessMap===m.map
       const packedAO=!!m.map && m.aoMap===m.map
       nodeMat=new StationNodeMaterial(m,{
         field,abrasions,aggregate,sunVec,moving,weather,finish,organic,aged,floor,
         packedRoughness,packedAO,baseRoughness:m.roughness,baseAOIntensity:m.aoMapIntensity,
-        sourceMap:m.map,hasEmissive
+        sourceMap:m.map,hasEmissive,clear:m.userData.clear
       })
       converted.set(m,nodeMat)
     }

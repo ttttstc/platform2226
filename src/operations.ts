@@ -3,7 +3,7 @@ import * as T from 'three'
 import {SpriteNodeMaterial} from 'three/webgpu'
 import {attribute} from 'three/tsl'
 import {bays,displays,face,lakeAdvert,place,screen,seatScale} from './hangzhou'
-import {box,paint,rod,label as stencil} from './parts'
+import {box,paint,rod,ledText,label as stencil} from './parts'
 import { belongings } from './belongings'
 import {batchScene} from './batch'
 import {lightMaterials} from './materials'
@@ -188,19 +188,25 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   // The 48 panels share just three rigid motions relative to the consist.
   const fixed=new T.Group(),forward=new T.Group(),aft=new T.Group()
   const panels=new Map([[fixed,[] as T.Matrix4[]],[forward,[] as T.Matrix4[]],[aft,[] as T.Matrix4[]]])
-  const service=stencil(1024,158,c=>{
+  const service=!orbital?stencil(1536,238,c=>{
+    c.fillStyle='#0b0d0f';c.fillRect(0,0,1536,238)
+    ledText(c,'C2399 杭州东—温州南',768,119,9.4,'#ff5a2c')
+  },1.5):stencil(1024,158,c=>{
     c.fillStyle='#10171b';c.fillRect(0,0,1024,158)
     c.fillStyle=orbital?'#ffd18a':'#ed5947';c.font='bold 94px "Microsoft YaHei"'
     c.fillText(orbital?'07   杭州东   ▸   轨道港':'C2399    杭州东 — 温州南',31,114,962)
   },.84)
-  const route=stencil(1024,144,c=>{
+  const route=!orbital?stencil(1024,144,c=>{
+    c.fillStyle='#0b0d0f';c.fillRect(0,0,1024,144)
+    ledText(c,'本站 杭州东',512,72,7.4,'#ff3b30')
+  },1.4):stencil(1024,144,c=>{
     c.fillStyle='#131a1f';c.fillRect(0,0,1024,144)
     c.fillStyle='#fac066';c.font='bold 76px "Microsoft YaHei"'
     c.fillText('本站   杭州东     HANGZHOU EAST',19,101,984)
   },.8)
   for(const sign of [-1,1]){
-    face(raw,service,sign*(orbital?1.702:1.657),2.171,5.85,1.422,.184,sign*Math.PI/2)
-    face(raw,route,0,2.27,sign*9.672,.828,.117,sign>0?Math.PI:0)
+    face(raw,service,sign*(orbital?1.702:1.6475),orbital?2.171:1.93,5.85,1.422,.184,sign*Math.PI/2)
+    face(raw,route,0,orbital?2.27:2.045,sign*9.672,orbital?.828:.5,orbital?.117:.07,sign>0?Math.PI:0)
   }
   const names=orbital?undefined:await trainNames(field)
   const bridge=new T.Group(),gates:T.Group[]=[]
@@ -247,11 +253,14 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     }
   })
   for(const [i,z] of rows.entries())for(const a of [-1,1]){
-    const plate=face(raw,id,a*.878,orbital?2.002:1.736,z,.292,.056,-a*Math.PI/2)
+    const plate=face(raw,id,a*(orbital?.878:1.42),orbital?2.002:1.592,z,.292,.056,-a*Math.PI/2)
     const geo=plate.geometry=plate.geometry.clone(),uv=geo.attributes.uv
     for(let k=0;k<uv.count;k++)uv.setXY(k,(uv.getX(k)+(a>0?1:0))/2,(uv.getY(k)+count-1-i)/count)
   }
-  const destination=stencil(2304,270,c=>{
+  const destination=!orbital?stencil(1536,264,c=>{
+    c.fillStyle='#0b0d0f';c.fillRect(0,0,1536,264)
+    ledText(c,'本站 杭州东  07车',768,132,10.6,'#ff3b30')
+  },1.5):stencil(2304,270,c=>{
     c.scale(1.5,1.5)
     c.fillStyle='#111419';c.fillRect(0,0,1536,180)
     c.font='bold 106px "Microsoft YaHei"';c.fillStyle=orbital?'#8fdada':'#ef6945'
@@ -273,11 +282,33 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
       for(let j=0;j<6;j++)c.fillRect(297,172+i*143+15*j,278-(i+j)%3*31,5)
     }
   })
-  const displayY=orbital?2.219:1.953
+  const displayY=orbital?2.219:2.02
   for(const z of [-7.72,7.72]){
-    face(raw,destination,0,displayY,z+.068,1.05,.135)
-    face(raw,destination,0,displayY,z-.068,1.05,.135,Math.PI)
+    // Beside the screen over the door in 2026, across it in 2126.
+    const aside=orbital?0:-.62*Math.sign(z),wide=orbital?1.05:.64,high=orbital?.135:.11
+    face(raw,destination,aside,displayY,z+.068,wide,high)
+    face(raw,destination,aside,displayY,z-.068,wide,high,Math.PI)
     for(const a of [-1,1])face(raw,placard,a*1.044,1.246,z+.074,.499,.596)
+  }
+  if(!orbital){
+    // The screen over each gangway door and the lake pictures under the shelves.
+    const film=stencil(768,440,c=>lakeAdvert(c,768,440),.8)
+    const shelf=stencil(1536,240,c=>{
+      const sky=c.createLinearGradient(0,0,0,240);sky.addColorStop(0,'#8fbccb');sky.addColorStop(.6,'#d8e6e0');sky.addColorStop(1,'#a9cfc9')
+      c.fillStyle=sky;c.fillRect(0,0,1536,240)
+      for(const [y,h,k,color] of [[142,46,.0042,'#b3cfd0'],[158,38,.0069,'#8bb3b6'],[172,24,.0108,'#5f9296'],[184,11,.021,'#437a7c']] as [number,number,number,string][]){
+        const mist=c.createLinearGradient(0,y-h*1.6,0,192);mist.addColorStop(0,color);mist.addColorStop(1,'#cfe2dd')
+        c.fillStyle=mist;c.beginPath();c.moveTo(0,192);for(let x=0;x<=1536;x+=8)c.lineTo(x,y-h*(Math.sin(x*k+y)+.45*Math.sin(x*k*2.7+1)+.16*Math.sin(x*k*7.1)));c.lineTo(1536,192);c.fill()
+      }
+      const lake=c.createLinearGradient(0,190,0,240);lake.addColorStop(0,'#c3ddd8');lake.addColorStop(1,'#7fb3b2');c.fillStyle=lake;c.fillRect(0,191,1536,49)
+      c.fillStyle='#ffffff55';for(let i=0;i<40;i++)c.fillRect((i*211)%1500,197+(i*17)%40,34+(i*13)%60,1.4)
+    });shelf.roughness=.32
+    for(const z of [-7.72,7.72])for(const s of [-1,1])face(raw,film,0,2.034,z+s*.067,.31,.175,s>0?0:Math.PI)
+    for(const a of [-1,1])for(let k=-3;k<4;k++){
+      const m=face(raw,shelf,a*1.071,1.8455,k*2.18+(k<0?.02:-.02),2.06,.322)
+      // Flat against the slope of the shelf, read from the aisle.
+      m.rotation.set(0,0,0);m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0,0,a),new T.Vector3(a*-.97,.243,0).normalize(),new T.Vector3(a*-.243,-.97,0).normalize()))
+    }
   }
   if(orbital)cabinMarkings(near)
   const fittings=orbital?await cabinDetail(train,near,far,spots,field):undefined
@@ -350,8 +381,18 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   // Prepare the same sight lines used by the destination's first frame.
   train.position.set(-5.99,0,schedule(0).z)
   scene.add(train)
+  // From a seat the coach hides most of the station: draw it first, so that what
+  // is behind its walls is never shaded.
+  train.userData.consist=true
+  const solid:T.Mesh[]=[]
+  train.traverse(o=>{if(o instanceof T.Mesh&&!(o.material as T.Material).transparent)solid.push(o)})
+  let aboard=false
   return (z:number,eye:T.Vector3)=>{
     train.position.z=z
+    if(aboard!==transit.occupied){
+      aboard=transit.occupied
+      for(const o of solid)o.renderOrder=aboard?(o.userData.near?-3:o instanceof T.InstancedMesh?-2:-1):0
+    }
     fittings?.(z,eye)
     const open=transit.open
     for(const gate of gates)gate.position.set(-.195*Math.min(1,open*8),0,gate.userData.direction*1.541*open)
@@ -397,7 +438,7 @@ async function trainNames(field:T.Data3DTexture){
   })
   for(const m of [name,crh]){m.transparent=true;m.depthWrite=false}
   for(const s of [-1,1]){
-    face(g,name,s*1.649,1.985,3.3,1.12,.28,s*Math.PI/2)
+    face(g,name,s*1.6475,1.917,3.3,.96,.24,s*Math.PI/2)
     face(g,crh,s*1.645,1.32,-9.53,.52,.26,s*Math.PI/2)
   }
   const part=await batchScene(g)
@@ -471,8 +512,8 @@ async function heritageTraffic(scene:T.Scene,field:T.Data3DTexture){
   const train=assemble(parts[0],parts[1],parts[2])
   train.position.set(-5.99,0,-160)
   scene.add(train)
-  return ()=>{
-    train.position.z=transit.position
+  return (_t:number,_eye:T.Vector3,front=transit.position)=>{
+    train.position.z=front
     for(const panel of hinges)panel.rotation.y=-1.535*transit.open
   }
 }
@@ -486,7 +527,7 @@ export function flightPose(t:number,i:number){
 export async function operations(tech:T.Scene,techField:T.Data3DTexture,era:number){
   if(era===3)return heritageTraffic(tech,techField)
   const train=await rollingStock(tech,techField,era===1)
-  if(era===0)return (_t:number,eye:T.Vector3)=>train(transit.position,eye)
+  if(era===0)return (_t:number,eye:T.Vector3,front=transit.position)=>train(front,eye)
   const hull=new T.Group(),rotor=new T.Group()
   place(hull,'HZ_Skiff',0,0,0)
   place(rotor,'HZ_Rotor',0,0,0)
@@ -614,8 +655,8 @@ export async function operations(tech:T.Scene,techField:T.Data3DTexture,era:numb
   const live=new T.MeshBasicMaterial({map:matrix,color:0xe0ded4})
   for(const z of displays)for(const s of [-1,1])face(tech,live,0,4.085,z+s*.083,4.16,1.04,s===1?0:Math.PI)
   let second=-1
-  return function traffic(t:number,eye:T.Vector3){
-    train(transit.position,eye)
+  return function traffic(t:number,eye:T.Vector3,front=transit.position){
+    train(front,eye)
     patrol.forEach((unit,i)=>{
       const p=flightPose(t,i)
       const at=craftAt[i].value,step=craftStep[i].value
@@ -795,6 +836,8 @@ async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.
   const hero=fine.children.filter((o):o is T.Mesh=>o instanceof T.Mesh).map(src=>{
     const m=new T.InstancedMesh(src.geometry,src.material,close)
     m.setMatrixAt(0,new T.Matrix4().makeTranslation(0,0,-640))
+    // Its instances follow the visitor, so it is always close.
+    m.userData.near=true
     m.frustumCulled=false;m.count=1;m.receiveShadow=true;train.add(m);return m
   })
   // Include both interiors and a seat in both preflight views. Otherwise

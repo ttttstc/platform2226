@@ -3,9 +3,9 @@ import {
   MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3,
 } from 'three'
 import { random } from './parts'
-import { plantMaterial } from './leafAtlas'
 
 type Rng = () => number
+type Context = CanvasRenderingContext2D
 type Point = [number, number, number]
 const tau = Math.PI * 2
 
@@ -56,13 +56,100 @@ export function bark() {
   return m
 }
 
+// A spray has visible petioles, bifurcating twigs and two-tone blades.
+// Its origin is on the lower edge, where the 3D twig terminates.
+function spray(c: Context, rand: Rng, variant: number) {
+  const hue = [85, 77, 97, 81][variant]
+  function leaf(x: number, y: number, angle: number, h: number) {
+    const w = h * (.135 + .24 * rand())
+    const tilt = rand() * .67 - .33
+    const lum = 22 + 21 * rand() + 7 * (1 - y / 768)
+    const tone = hue + rand() * 19 - 8
+    c.save()
+    c.translate(x, y)
+    c.rotate(angle)
+    c.strokeStyle = '#524a21'
+    c.lineWidth = 1.5
+    c.beginPath()
+    c.moveTo(0, 0)
+    c.lineTo(w * tilt, -.24 * h)
+    c.stroke()
+    c.translate(w * tilt, -.21 * h)
+    for (const side of [-1, 1]) {
+      c.fillStyle = `hsl(${tone + side * 3},${42 + rand() * 23}%,${lum + side * 4}%)`
+      c.beginPath()
+      c.moveTo(-side * .65, 0)
+      c.bezierCurveTo(side * w, -.13 * h, side * w + tilt * w, -.55 * h, tilt * w, -h)
+      c.quadraticCurveTo(w * tilt * .18 - side, -.6 * h, -side * .65, 0)
+      c.fill()
+    }
+    c.restore()
+  }
+  function twig(x: number, y: number, a: number, length: number, rank: number) {
+    c.strokeStyle = rank > 1 ? '#443620' : '#66552b'
+    c.lineWidth = 1.2 + rank * rank * .64
+    const dx = Math.sin(a) * length, dy = -Math.cos(a) * length
+    const bent = (rand() - .5) * .17
+    c.beginPath()
+    c.moveTo(x, y)
+    c.quadraticCurveTo(x + .5 * dx + bent * dy, y + .5 * dy - bent * dx, x + dx, y + dy)
+    c.stroke()
+    if (rank === 0) {
+      for (let i = 0; i < 7; i++) {
+        const t = .14 + .134 * i
+        const bend = 2 * (1 - t) * t * bent
+        const ax = x + dx * t + bend * dy, ay = y + dy * t - bend * dx
+        leaf(ax, ay, a + (i % 2 ? -1 : 1) * (.48 + rand() * .98), 19 + rand() * 23)
+      }
+      leaf(x + dx, y + dy, a, 25 + rand() * 23)
+      return
+    }
+    const count = rank === 1 ? 5 : 3
+    for (let i = 0; i < count; i++) {
+      const t = (i + 1.7) / (count + .7)
+      const spread = i === count - 1 ? rand() * .47 - .235
+        : (i % 2 ? -1 : 1) * (.46 + rand() * .68)
+      const bend = 2 * (1 - t) * t * bent
+      twig(x + dx * t + bend * dy, y + dy * t - bend * dx,
+        a * .87 + spread, length * (.55 + rand() * .21), rank - 1)
+    }
+  }
+  c.lineCap = 'round'
+  for (const side of [-1, 1, 0]) {
+    twig(384, 760, side * (.61 + rand() * .26) + (variant - 1.5) * .084,
+      side === 0 ? 239 : 192, 3)
+  }
+}
+
+function leaves() {
+  const c = canvas(1536)
+  const rand = random(21621)
+  for (let i = 0; i < 4; i++) {
+    c.save()
+    c.translate((i % 2) * 768, (i >> 1) * 768)
+    c.beginPath()
+    c.rect(5, 5, 758, 758)
+    c.clip()
+    spray(c, rand, i)
+    c.restore()
+  }
+  const map = new CanvasTexture(c.canvas)
+  map.colorSpace = SRGBColorSpace
+  map.anisotropy = 4
+  const m = new MeshStandardMaterial({
+    map, vertexColors: true, side: DoubleSide, alphaTest: .31, roughness: .83,
+  })
+  m.userData = { organic: true, sway: true, finish: 'crown' }
+  return m
+}
+
 function attribute(geometry: BufferGeometry, key: string, data: number[], channels = 3) {
   geometry.setAttribute(key, new Float32BufferAttribute(data, channels))
 }
 
 // Slightly folded sprays catch light on different surfaces and break up the
 // silhouettes. Less detail is required on the far side of the viaduct.
-function fan(variant: number, near: boolean) {
+export function fan(variant: number, near: boolean, base = .37) {
   const g = new BufferGeometry()
   const positions: number[] = [], uv: number[] = [], colors: number[] = [], index: number[] = []
   const n = near ? 2 : 1
@@ -72,7 +159,7 @@ function fan(variant: number, near: boolean) {
       const x = u - .5
       positions.push(x, v, near ? x * x * .44 - v * v * .21 : 0)
       uv.push((u + variant % 2) / 2, (v + 1 - (variant >> 1)) / 2)
-      const shade = .5 + .5 * v
+      const shade = base + (1 - base) * v
       colors.push(shade, shade, shade)
       const k = j * (n + 1) + i
       if (i && j) index.push(k - n - 2, k - n - 1, k, k - n - 2, k, k - 1)
@@ -86,7 +173,7 @@ function fan(variant: number, near: boolean) {
   return g
 }
 
-function wood(path: Vector3[], base: number, tip: number, sides: number) {
+export function wood(path: Vector3[], base: number, tip: number, sides: number) {
   const g = new BufferGeometry()
   const points: number[] = [], uv: number[] = [], index: number[] = []
   let distance = 0
@@ -120,11 +207,9 @@ function wood(path: Vector3[], base: number, tip: number, sides: number) {
   return g
 }
 
-// `fine` breaks distant crowns into more, smaller sprays, for trees seen against a white sky.
-export function woodland(group: Group, tint = 0xffffff, fine = false) {
+export function woodland(group: Group) {
   const rand = random(62631)
-  const barkMaterial = bark(), leafMaterial = plantMaterial('leaves', 'crown')
-  leafMaterial.color.setHex(tint)
+  const barkMaterial = bark(), leafMaterial = leaves()
   const shapes = Array.from({length: 8}, (_, i) => fan(i % 4, i >= 4))
   const axis = new Vector3(0, 1, 0)
   const direction = new Vector3()
@@ -153,8 +238,7 @@ export function woodland(group: Group, tint = 0xffffff, fine = false) {
       const az = start + i * 2.4
       const angle = range(.14, 1.65) + drop
       const width = range(.69, 1.2) * size
-      // Wide cards use the fine-leaved half of the atlas, so a leaf stays leaf-sized.
-      const g = shapes[(near ? 4 : 0) + Math.floor(rand() * 2) + (width > .8 ? 2 : 0)]
+      const g = shapes[(near ? 4 : 0) + Math.floor(rand() * 4)]
       const m = new Mesh(g, leafMaterial)
       direction.set(Math.sin(angle) * Math.cos(az), Math.cos(angle), Math.sin(angle) * Math.sin(az))
       m.quaternion.setFromUnitVectors(axis, direction)
@@ -247,21 +331,17 @@ export function woodland(group: Group, tint = 0xffffff, fine = false) {
     const w = range(.18, .33) * height * (openBank ? .79 : 1)
     for (let i = 0; i < boughs; i++) {
       const t = i / boughs
-      // Boughs leave the stem one by one, never several from the same knot.
-      const at = 1.7 + t * 4.1 + rand() * .22, k = Math.floor(at)
-      const start = stem[k].clone().lerp(stem[Math.min(6, k + 1)], at - k)
-      const angle = wave + i * 2.4 + range(-.5, .5)
+      const start = stem[2 + Math.floor(t * 4)]
+      const angle = wave + i * 2.4
       const r = w * range(.71, 1.21) * (1 - t * .56)
       const end = start.clone().add(new Vector3(r * Math.cos(angle), height * range(.115, .235), r * Math.sin(angle)))
       const bend = start.clone().lerp(end, .55)
       bend.y -= .065 * height
-      const kink = bend.clone().lerp(end, .5)
-      kink.x += r * range(-.17, .17); kink.z += r * range(-.17, .17)
-      limb(sparse ? [start, bend, end] : [start, bend, kink, end], radius * (.42 - t * .2), radius * .03, sparse ? 4 : 5)
-      cluster(end, height * range(.19, .29) * (sparse && fine ? .66 : openBank && t < .5 ? .46 : 1), false, sparse ? fine ? 10 : 6 : 7)
-      cluster(bend, height * (openBank ? .085 : sparse && fine ? .13 : .17), false, sparse ? fine ? 6 : 3 : i % 2 ? 3 : 4)
+      limb([start, bend, end], radius * (.51 - t * .23), radius * .053, sparse ? 4 : 5)
+      cluster(end, height * range(.19, .29) * (openBank && t < .5 ? .46 : 1), false, sparse ? 5 : 7)
+      if (!sparse && i % 2 === 0) cluster(bend, height * (openBank ? .085 : .19), false, 4)
     }
-    cluster(stem[6], height * (sparse && fine ? .17 : .257), false, sparse && fine ? 11 : 7)
+    cluster(stem[6], height * .257, false, 7)
   }
 
   function vine(points: Vector3[]) {

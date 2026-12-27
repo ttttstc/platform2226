@@ -2,7 +2,7 @@ import { abs, clamp, dot, exp, float, fract, max, mix, pow, smoothstep, sqrt, st
 
 // Relative optical thickness of the plant tissue. The four squares in the
 // grass atlas hold ivy, broad leaves, ferns and clumps of individual blades.
-export function leafThicknessTSL(finish:string, sampledDiffuseColor:any){
+export function leafThicknessTSL(finish:string, sampledDiffuseColor:any, baked=false){
   switch(finish){
     case 'groundcover':{
       const mapUv=uv()
@@ -17,7 +17,8 @@ export function leafThicknessTSL(finish:string, sampledDiffuseColor:any){
     }
     case 'crown':{
       // Stems painted into the branch textures absorb the transmitted light.
-      const twig=smoothstep(.02,.16,sampledDiffuseColor.g.sub(sampledDiffuseColor.r).div(sampledDiffuseColor.g.add(.001))).oneMinus()
+      const lead=sampledDiffuseColor.g.sub(sampledDiffuseColor.r)
+      const twig=(baked?smoothstep(.02,.16,lead.div(sampledDiffuseColor.g.add(.001))):smoothstep(-.005,.04,lead)).oneMinus()
       return float(1.04).sub(smoothstep(.04,.45,sampledDiffuseColor.g).mul(.51)).add(twig.mul(4))
     }
     case 'riverGrass':return mix(float(1.48),float(.49),uv().y)
@@ -37,7 +38,7 @@ export function leafOpticalTSL(diffuseRGB:any, thickness:any){
 
 export function leafDirectScatterTSL(normalView:any, viewDir:any, lightDirection:any, lightColor:any, transmission:any, opticalDepth:any){
   const back=dot(normalView,lightDirection).negate()
-  const wrap=max(0,back.add(.38).div(1.38))
+  const wrap=max(0,back.add(.24).div(1.24))
   const alignment=dot(viewDir,lightDirection).negate()
   // Henyey-Greenstein forward scattering mixed with diffuse transport.
   const g=.52

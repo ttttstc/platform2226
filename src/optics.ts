@@ -231,6 +231,14 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     return vec4(ao,p.z.negate(),0,1)
   })())
 
+  // Contact shade goes in ahead of the temporal resolve. Laid over the resolved
+  // picture, its moving depth and dither would leave every edge trembling.
+  const shade=quad(Fn(()=>{
+    const u=stNode()
+    const c=clamp(floor(vec2(u.x,u.y.oneMinus()).mul(res)),vec2(0),maxCoord)
+    return vec4(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,point(u)),1)
+  })())
+
   // Volumetric shafts pass
   const volume=quad(Fn(()=>{
     const p=point(stNode())
@@ -372,9 +380,6 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       }
       const mean=m1.div(9)
       const sigma=pow(max(m2.div(9).sub(mean.mul(mean)),vec3(0)),vec3(.5))
-      const cMin=mean.sub(sigma.mul(1.25))
-      const cMax=mean.add(sigma.mul(1.25))
-
       const dilatedU=u.add(bestOff.mul(px))
       const ndcUnj=dilatedU.mul(2).sub(1).sub(jitterNDC)
       const pView=vec3(ndcUnj.mul(projScale).mul(bestD),bestD.negate())
@@ -383,12 +388,16 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       const jitterUV=jitterNDC.mul(.5)
       const vel=dilatedU.sub(jitterUV).sub(prevUVHit)
       const histUV=u.sub(vel)
+      const motionPx=length(vel.div(px)).toVar()
+      // A thin wire covers a pixel in only some of the eight samples. Hold the
+      // history of a still picture loosely, or the wire would blink.
+      const hold=sigma.mul(mix(2.6,1.25,clamp(motionPx.mul(2),0,1)))
+      const cMin=mean.sub(hold),cMax=mean.add(hold)
       const inBounds=histUV.x.greaterThan(0).and(histUV.y.greaterThan(0)).and(histUV.x.lessThan(1)).and(histUV.y.lessThan(1)).and(before.w.greaterThan(.01))
       If(inBounds,()=>{
         const histRGB=sampleHistoryCatmullRom(rtUV(histUV))
         const histYCC=clamp(toYCoCg(tonemapTAA(histRGB)),cMin,cMax)
         const curYCC=toYCoCg(tonemapTAA(centerRaw))
-        const motionPx=length(vel.div(px))
         const alpha=mix(.08,.22,clamp(motionPx.mul(.25),0,1))
         const blended=mix(histYCC,curYCC,alpha)
         out.assign(untonemapTAA(fromYCoCg(blended)))
@@ -504,7 +513,6 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     ).toVar()
     const p=point(u).toVar()
     If(hasMotionU.greaterThan(.5),()=>{pixel.assign(expose(u,p,pixel))})
-    If(abandoned.lessThan(.5),()=>{pixel.assign(contact(pixel,u,p))})
     // Polished stone shares the puddle camera, with a broader reflection lobe.
     If(granite.greaterThan(.5),()=>{
       const at=cameraWorld.mul(vec4(p,1)).xyz
@@ -541,17 +549,13 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const bloomGain=float(.066).add(night.mul(.041)).sub(abandoned.mul(.015))
     const beamTint=mix(vec3(float(1).sub(abandoned.mul(.18))),vec3(.42,.17,.074).mul(transitU.z),night)
     pixel.addAssign(float(1).sub(voidMask.mul(.94)).mul(flare.mul(mix(vec3(1),vec3(1.62,1.31,1.16),overcast)).mul(bloomGain).add(beam.mul(beamTint))))
-    pixel.addAssign(night.oneMinus().mul(overcast.oneMinus()).mul(sunlight(u)).mul(mix(vec3(1),vec3(1,1.12,1.3),abandoned)).add(vec3(.19,.154,.102).mul(pulse)))
+    pixel.addAssign(night.oneMinus().mul(overcast.oneMinus()).mul(sunlight(u)).mul(mix(vec3(1),vec3(.71,1.26,2.1),abandoned)).add(vec3(.19,.154,.102).mul(pulse)))
     pixel.mulAssign(float(1).sub(float(.143).sub(abandoned.mul(.033)).mul(r2)))
     const whiteBalance=mix(mix(vec3(1.034,1.014,.978),vec3(.996,1.004,.992),overcast),vec3(1),abandoned)
     const tone=shoulder(pixel.mul(exposureU).mul(whiteBalance)).toVar()
     const luma=dot(tone,vec3(.23,.69,.08))
-    tone.assign(mix(vec3(luma),tone,mix(mix(.894,.83,overcast),.7,abandoned)))
-    // Digital greens run to neon. Film leans them towards olive.
-    const lime=max(0,tone.g.sub(max(tone.r,tone.b))).mul(abandoned)
-    const azure=max(0,tone.b.sub(max(tone.r,tone.g))).mul(abandoned)
-    tone.assign(max(vec3(0),tone.add(vec3(.16,-.3,.03).mul(lime)).add(vec3(.2,-.02,-.36).mul(azure))))
-    tone.mulAssign(mix(vec3(1),mix(vec3(.97,.995,1),vec3(1.03,1.005,.955),smoothstep(.03,.55,luma)),abandoned))
+    tone.assign(mix(vec3(luma),tone,mix(mix(.894,.83,overcast),.928,abandoned)))
+    tone.mulAssign(mix(vec3(1),mix(vec3(.89,.995,1.07),vec3(1.014,1.005,.978),smoothstep(.03,.55,luma)),abandoned))
     tone.addAssign(vec3(.0028,.0037,.0049).add(vec3(.002,.004,.006).mul(abandoned)).mul(smoothstep(0,.32,luma).oneMinus()))
     // Lifted, slightly green shadows of an early compact camera.
     // Roll off the lift before the cloud deck loses its texture.
@@ -602,7 +606,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const indoors=world.era===3&&transit.occupied&&transit.mode===3?1:0
     adapted=resetTAA?indoors:adapted+(indoors-adapted)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
     openU.value=1-adapted
-    exposureU.value=after?1.3:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55
+    exposureU.value=after?1.16:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55
     toSRGB.value=output===null?1:0
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])
@@ -637,7 +641,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     renderer.setRenderTarget(frame)
     renderer.render(world.scene,camera)
     pe[8]=0; pe[9]=0
-    reflected.draw(renderer,world.scene,camera,timeU.value,!after)
+    // Only polished floors and water look into the mirror. The concrete of 2006 does not.
+    if(world.era!==3)reflected.draw(renderer,world.scene,camera,timeU.value,!after)
     if(fading){
       // Finish the unobstructed background before the VRM changes depth,
       // so even AO, water and shafts fade with the character.
@@ -657,18 +662,15 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     resolveZ.render(renderer)
     renderer.setRenderTarget(aoRT)
     aoPass.render(renderer)
-    if(after){
-      renderer.setRenderTarget(flooded)
-      water!.render(renderer)
-    }
+    renderer.setRenderTarget(flooded)
+    ;(after?water!:shade).render(renderer)
     renderer.setRenderTarget(rays)
     volume.render(renderer)
-    const rawRadiance=after?flooded:frame
-    let radiance=rawRadiance
+    let radiance=flooded
     if(output===null){
       const histSrc=taaHistory[taaIndex]
       const histDst=taaHistory[1-taaIndex]
-      taaCurTex.value=rawRadiance.texture
+      taaCurTex.value=flooded.texture
       taaHistTex.value=histSrc.texture
       taaResetU.value=resetTAA?1:0
       renderer.setRenderTarget(histDst)
@@ -727,7 +729,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       renderer.setRenderTarget(null)
       await compiled
       progress(1)
-      const mirrors=reflected.draw(renderer,world.scene,camera,0,world.era!==2,true)
+      const mirrors=world.era===3?undefined:reflected.draw(renderer,world.scene,camera,0,world.era!==2,true)
       renderer.setRenderTarget(null)
       await mirrors
       if(player)player.visible=!!visible

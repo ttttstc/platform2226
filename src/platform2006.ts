@@ -2,7 +2,7 @@ import * as T from 'three'
 import { box, label, paint, random, rod, slab } from './parts'
 import { concrete, paving } from './surface'
 import { lowTracks } from './railsTrack'
-import { woodland } from './wildTrees'
+import { streetTrees } from './streetTrees'
 
 type Place=(g:T.Object3D,name:string,x:number,y:number,z:number,ry?:number,rz?:number)=>T.Object3D
 type Face=(g:T.Object3D,m:T.Material,x:number,y:number,z:number,w:number,h:number,ry?:number,rx?:number)=>T.Mesh
@@ -169,7 +169,7 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
   const r=random(657)
 
   // Boundary wall with a fading slogan, trees and housing beyond it.
-  const grove=woodland(g,0xc6bfb4,true)
+  const grove=streetTrees(g,0xc6bfb4)
   box(g,paint(0x4f4a42,.96,.01),0,-1.36,0,236,.86,423)
   const wall=concrete('concrete_floor_worn_001',0x9a968b,.94,.3,'')
   for(const side of [-1,1]){

@@ -199,12 +199,10 @@
     .ready #journey.show{opacity:.92}
     #journey .track{width:84px;height:2px;background:#ffffff3d;border-radius:1px;overflow:hidden}
     #journey .track:after{content:'';display:block;height:100%;background:#ffce91;transform-origin:left;transform:scaleX(var(--walked,0));transition:transform .35s}
-    #journey.manual .track{display:none}
     .mobile #journey,.help #journey,.travel #journey{opacity:0!important}
     #guide #mode,#guide #centerFace,#guide .zoomHint{display:none!important}
     #howto{position:fixed;left:50%;bottom:max(96px,calc(80px + env(safe-area-inset-bottom)));transform:translateX(-50%);width:min(560px,calc(100vw - 32px));padding:18px 20px 16px;background:#101713e0;border:1px solid #ffffff30;border-radius:9px;box-shadow:0 6px 30px #0005;backdrop-filter:blur(14px);font-size:13px;line-height:1.6;letter-spacing:.03em;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
     .ready.help:not(.streaming) #howto{opacity:1;visibility:visible;transition-delay:0s}
-    #howto h2{margin:0 0 8px;font-size:15px;font-weight:600;color:#ffce91}
     #howto ul{margin:0 0 14px;padding:0;list-style:none;display:grid;gap:5px;color:#e6e8e2}
     #howto li b{color:#fff;font-weight:600}
     #howto kbd{margin:0 3px}
@@ -317,12 +315,10 @@
     <button id="toggleStats" aria-controls="perf" aria-keyshortcuts="P"><kbd>P</kbd><span lang="zh-CN">画质</span></button>
     <span><kbd>H</kbd><span lang="zh-CN">按键</span></span>
   </div>
-  <section id="howto" aria-labelledby="howtoTitle">
-    <h2 id="howtoTitle">同一座站台，四个年代</h2>
+  <section id="howto" aria-label="操作">
     <ul>
       <li class="keys"><b>走动</b>　<kbd>WASD</kbd>移动，鼠标环顾，<kbd>Shift</kbd>快跑</li>
       <li class="touches"><b>走动</b>　左侧摇杆移动，拖动画面环顾</li>
-      <li><b>乘车</b>　列车停稳开门后，走进左侧车门。2126 年的车厢可以上二层</li>
       <li class="keys"><b>换年代</b>　<kbd>T</kbd>去下一个年代，<kbd>1</kbd>–<kbd>4</kbd>直达 2026、2126、2226、2006</li>
       <li class="touches"><b>换年代</b>　点右下角按钮去下一个年代</li>
     </ul>

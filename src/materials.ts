@@ -203,7 +203,7 @@ class StationLightingModel extends PhysicalLightingModel {
       this.leafOpt=null
     }else{
       const sampled=this.sampledMap??(sourceMap?texture(sourceMap,uv()):null)
-      const thickness=leafThicknessTSL(finish,sampled)
+      const thickness=leafThicknessTSL(finish,sampled,!!this.opts.field.userData.legacy)
       this.leafOpt=thickness?leafOpticalTSL(diffuseColor.rgb,thickness):null
     }
     super.start(builder)

@@ -1,10 +1,9 @@
 import * as T from 'three'
 import { random, rod } from './parts'
-import { plantMaterial } from './leafAtlas'
+import { foliageMaterial } from './leafAtlas'
 import { detritus } from './rubble'
 import { trackLevel, waterMargin } from './waterline'
 import { yieldPage } from './startup'
-import { bark } from './wildTrees'
 
 const V=T.Vector3
 const tau=2*Math.PI
@@ -14,9 +13,8 @@ const {sin,cos}=Math
 // colour, rake, curvature and roll on each leaf, including the trailing tips.
 function leaves(root:T.Group,rng:()=>number){
   const p:number[]=[], colours:number[]=[],uv:number[]=[],ix:number[]=[]
-  // Tints over the baked leaf colour: shade, sun and drought.
-  const palette=[[.86,.9,.8],[.58,.7,.62],[.9,.88,.66],[1,.96,.72],[.7,.82,.66],[.74,.8,.8],[.5,.64,.66],[1,.86,.62],[.68,.76,.6]]
-    .map(([r,g,b])=>new T.Color(r,g,b))
+  const palette=[0x89ad2b,0x3b701d,0x86ae26,0xa6c639,0x548e14,0x639d2a,0x287133,0xc4c946,0x4c8f23]
+    .map(c=>new T.Color(c))
   const side=new V(),dir=new V()
   const colour=new T.Color()
   function blade(at:T.Vector3,type:number,angle:number,length:number,width:number,
@@ -24,10 +22,10 @@ function leaves(root:T.Group,rng:()=>number){
     const base=p.length/3
     dir.set(cos(angle)*cos(elevation),sin(elevation),sin(angle)*cos(elevation))
     side.set(-sin(angle),0,cos(angle)).applyAxisAngle(dir,roll)
-    if(straw)colour.setRGB(1,.74,.6)
+    if(straw)colour.setHex(0xe8c784)
     else colour.copy(palette[Math.floor(tint*palette.length)%palette.length])
     colour.multiplyScalar(.59+rng()*.72)
-    const segments=type===3?2:3
+    const segments=type===3?1:2
     for(let i=0;i<=segments;i++){
       const t=i/segments
       const arc=length*bend*t*t
@@ -52,7 +50,7 @@ function leaves(root:T.Group,rng:()=>number){
     geometry.setAttribute('color',new T.Float32BufferAttribute(colours,3))
     geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     geometry.computeVertexNormals()
-    root.add(new T.Mesh(geometry,plantMaterial('undergrowth','groundcover')))
+    root.add(new T.Mesh(geometry,foliageMaterial()))
   }}
 }
 
@@ -60,7 +58,8 @@ export async function reclaim(root:T.Group){
   const rng=random(832177)
   const range=(a:number,b:number)=>a+(b-a)*rng()
   const {blade,finish}=leaves(root,rng)
-  const stem=bark()
+  const stem=new T.MeshStandardMaterial({color:0x494125,roughness:.95})
+  stem.userData.organic=true
   const leaf=(at:T.Vector3,s:number,theta:number,c:number)=>{
     const h=s*range(.72,1.38)
     blade(at,0,theta,h,h*range(.79,1.04),range(-1.1,.12),.27,c,range(-.86,.86))
@@ -94,7 +93,7 @@ export async function reclaim(root:T.Group){
     for(let k=0;k<n;k++){
       const angle=k*2.399+z
       const l=h*range(.77,1.45)
-      blade(c,fern?2:1,angle,l,l*.5,.59+.94*k/n,range(.18,.38),tint+rng()*.19,range(-.65,.65))
+      blade(c,fern?2:1,angle,l,l*(fern?.47:.34),.59+.94*k/n,range(.18,.38),tint+rng()*.19,range(-.65,.65))
     }
   }
   function spray(x:number,y:number,z:number,h:number){

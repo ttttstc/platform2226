@@ -62,17 +62,16 @@ export function stationUI(startInFuture:boolean){
   const paceManual=document.getElementById('paceManual')!
   const paceNote=document.getElementById('paceNote')!
   const btnAuto=document.getElementById('btnAuto')!
-  let notice='',noticeUntil=-1,clock=0,started=-1
+  let notice='',noticeUntil=-1,clock=0
   function setAuto(on:boolean,announce=true){
     transit.setAuto(on)
     paceAuto.setAttribute('aria-pressed',String(on))
     paceManual.setAttribute('aria-pressed',String(!on))
     btnAuto.setAttribute('aria-pressed',String(on))
     btnAuto.textContent=on?'自动':'手动'
-    paceNote.textContent=on?'在站台走满 '+stepGoal+' 步后自动前往下一个年代，车厢内不切换':
-      '一直停在当前年代，'+(isMobile?'点按钮':'按 T 或数字键')+'才切换'
+    paceNote.textContent=on?'每 '+stepGoal+' 步':isMobile?'点按钮':'T 或数字键'
     if(!announce)return
-    notice=on?'自动切换：走满 '+stepGoal+' 步前往下一个年代':'手动切换：'+(isMobile?'点按钮':'按 T 或数字键')+'换年代'
+    notice=on?'自动切换':'手动切换'
     noticeUntil=clock+3.2
     try { localStorage.setItem(paceKey,on?'1':'0') } catch { /* Remember for this page only. */ }
   }
@@ -163,7 +162,6 @@ export function stationUI(startInFuture:boolean){
     },
     display(t:number,value:number,target:boolean){
       clock=t
-      if(started<0&&!document.body.classList.contains('help'))started=t
       if(shown!==transit.mode||age!==value||future!==target){
         returnHint.classList.toggle('show',value===1 && target && !travelUsed)
         finish=t+2.15
@@ -172,19 +170,14 @@ export function stationUI(startInFuture:boolean){
         updateTime()
       }
       const targetEra=transit.pending>=0?transit.pending:transit.auto&&!transit.manual&&!transit.future&&!transit.occupied?transit.next:-1
-      const opening=started>=0&&t-started<9
       const msg=t<noticeUntil?notice:transit.failed.has(targetEra)?years[targetEra]+' 年载入失败，请刷新重试或切换年代':
-        transit.pending>=0?'正在载入 '+years[transit.pending]+' 年':transit.occupied?(transit.mode===1?(transit.level>=2.619?'车内停留中　上层观测舱　原梯下行':'车内停留中　车厢中段靠远窗楼梯上行'):'车内停留中　下车后发车'):transit.future?'':transit.open>.999?'左侧车门已开　步行上车':
-        transit.clock>=36&&transit.clock<38?'正在关门':transit.clock>13&&transit.clock<16?'列车到站　请稍候':opening&&transit.mode!==2?(isMobile?'左侧摇杆走动':'WASD 走动')+'　列车停稳后可从左侧车门上车':''
-      const walked=!transit.auto?'手动切换　'+(isMobile?'点按钮':'按 T')+' 前往 '+years[transit.next]:transit.occupied?'车厢内不计步':transit.steps>=stepGoal?
-        (transit.future?'即将前往 ':'本次列车离站后前往 ')+years[transit.next]:
-        '步行 '+transit.steps+' / '+stepGoal+'　前往 '+years[transit.next]
+        transit.pending>=0?'正在载入 '+years[transit.pending]+' 年':''
+      const walked=transit.steps+' / '+stepGoal+'　'+years[transit.next]
       if(journeyText.textContent!==walked){
         journeyText.textContent=walked
         journey.style.setProperty('--walked',String(transit.steps/stepGoal))
-        journey.classList.toggle('manual',!transit.auto)
       }
-      journey.classList.toggle('show',transit.running&&transit.seconds<0&&transit.pending<0)
+      journey.classList.toggle('show',transit.auto&&!transit.occupied&&transit.running&&transit.seconds<0&&transit.pending<0)
       if(service.textContent!==msg){service.textContent=msg;service.hidden=!msg}
       document.body.classList.toggle('travel',t<finish)
     },

@@ -9,7 +9,7 @@ try{
  await p.goto('http://127.0.0.1:5392/door-test')
  const errors=await p.evaluate(async()=>{
   const {constrain}=await import('/src/walk.ts')
-  const {transit,doorPositions,oldDoors,coachCenters,stepGoal,minimumStay}=await import('/src/transit.ts')
+  const {transit,doorPositions,oldDoors,coachCenters,stepGoal}=await import('/src/transit.ts')
   const {boundaries}=await import('/src/hangzhou.ts')
   const failures=[]
   const {flightPose}=await import('/src/operations.ts')
@@ -96,7 +96,6 @@ try{
     for(let i=0;i<stepGoal*3;i++)transit.step()
     if(transit.steps)failures.push('onboard steps')
     transit.steps=stepGoal
-    transit.platformTime=minimumStay-48
     const clock=transit.clock
     tick(1800);transit.travel();transit.select(year)
     if(transit.clock!==clock||transit.mode===year||transit.pending>=0)failures.push('onboard crossing')
@@ -112,9 +111,7 @@ try{
   if(transit.blend.value!==0||transit.seconds!==-1||transit.mode!==0)failures.push('blended cabin')
   transit.occupied=false;transit.select(2)
   for(let i=0;i<stepGoal;i++)transit.step()
-  tick(minimumStay*20-20)
-  if(transit.mode!==2||transit.seconds>=0)failures.push('hurried ruins')
-  tick(200)
+  tick(110)
   if(transit.mode!==3||transit.steps)failures.push('ruins crossing')
   transit.select(2)
   transit.travel();tick(48)

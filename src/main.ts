@@ -179,7 +179,7 @@ async function boot() {
   walk.update(0,0)
   await prepare(current)
   initial=false
-  paceBackground(()=>transit.pending>=0||gate.waiting?22:7)
+  paceBackground(()=>gate.waiting?48:transit.pending>=0?34:12)
   let warming=false
   async function warm(){
     if(warming||lost||!queue.length)return

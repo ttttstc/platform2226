@@ -11,6 +11,8 @@ const uploaded=new WeakSet<Texture>()
 let slice:(()=>number)|null=null,sliceStart=0
 export function paceBackground(budget:()=>number){
   slice=budget
+  // Read by the shader compiler of three, see vite.config.ts.
+  Object.assign(globalThis,{compileSlice:budget})
   sliceStart=performance.now()
 }
 export function nextFrame(){

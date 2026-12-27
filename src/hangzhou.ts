@@ -664,7 +664,7 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
  }
  board(g,sign.exit,0,2.943,17.2,3.89,.714,6.57)
  // One screen for each part of the train.
- for(const [z,top] of [[21.4,6.56],[-8.4,7.05],[-39.6,7.05]]){
+ for(const [z,top] of [[21.4,6.56],[-8.4,7.05],[-29.6,7.05]]){
  board(g,sign.led,0,3.803,z,6.65,.818,top,0,sign.back)
  for(const x of [-2.07,2.07]){
   box(g,steel,x,(top+4.41)/2,z,.079,top-4.236,.079)

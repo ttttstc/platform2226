@@ -16,7 +16,7 @@ export async function decayMap(){
   const n=1024,rng=random(101027)
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=n
-  const ctx=canvas.getContext('2d')!
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
   function fracture(x:number,y:number,a:number,d:number,w:number){
     for(let i=0;i<d;i++){
       a+=(rng()-.5)*1.18

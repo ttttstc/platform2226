@@ -18,7 +18,9 @@ function surface(w: number, h: number) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  return canvas.getContext('2d')!
+  // Tens of thousands of small strokes. Replayed by the GPU process in one go they
+  // would freeze the picture for seconds, so they are drawn in memory.
+  return canvas.getContext('2d',{willReadFrequently:true})!
 }
 
 export function texture(c: Context, color = true) {

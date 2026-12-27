@@ -229,11 +229,11 @@ export function createShallowsTSL(inp:WaterPassInputs){
         const depth=clamp(level.sub(wetPoint.y),0,2)
         const ct=caustic(wetPoint.xz.add(sunDir.xz.mul(depth).mul(.72)))
         const lit=sampleShadow(wetPoint.add(vec3(0,.045,0)))
-        const shimmer=min(2.6,ct.mul(1.43)).mul(lit).mul(smoothstep(0,.34,depth))
+        const shimmer=min(2.6,ct.mul(.8)).mul(lit).mul(smoothstep(0,.34,depth))
         const bed=baseColor.mul(float(.93).add(shimmer))
         const trans=exp(extinction.negate().mul(depth).div(max(refracted.y.negate(),.3)))
         const tint=texture(erosion,xz.mul(.123)).level(lod0).r
-        const scatter=mix(vec3(.009,.153,.205),vec3(.016,.47,.54),sun)
+        const scatter=mix(vec3(.02,.082,.078),vec3(.055,.23,.2),sun)
           .mul(mix(vec3(.86,1.17,.83),vec3(.81,.82,1.17),tint))
         const transmitted=bed.mul(trans).add(scatter.mul(trans.oneMinus()).mul(float(.74).add(shimmer.mul(.49))))
         const amount=min(.94,float(.047).add(fresnel.mul(.86)))

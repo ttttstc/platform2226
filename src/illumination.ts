@@ -2,12 +2,13 @@ import * as T from 'three'
 import { CubeRenderTarget, NodeMaterial, PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
 import {
   Fn, cameraProjectionMatrix, cameraViewMatrix, distance, exp, float, mat3, max,
-  min, mix, normalize, positionGeometry, shadow as createShadowNode, smoothstep, uniform, varying, vec3, vec4
+  min, mix, normalize, positionGeometry, shadow as createShadowNode, smoothstep, texture, uniform, varying, vec2, vec3, vec4
 } from 'three/tsl'
-import { solarPower, skyRadianceTSL, sunDir, summerSun, summerPower } from './daylight'
+import { grunge } from './weathering'
+import { overcastSun, solarPower, skyRadianceTSL, sunDir, summerSun, summerPower } from './daylight'
 import { createEclipseSky, turbulence } from './singularity'
 import { transit } from './transit'
-import { gpuReady, uploadCanvases } from './startup'
+import { gpuReady, uploadCanvases, yieldPage } from './startup'
 import { isMobile } from './device'
 
 // Directional shadows here are opaque depth-only (PCFShadowMap, no transmitted color),
@@ -28,7 +29,7 @@ function depthOnlyShadowNode(light:T.DirectionalLight, lightShadow:T.Directional
   return node
 }
 
-function skyDome(panorama:T.Texture,future:boolean) {
+function skyDome(panorama:T.Texture,future:boolean,overcast=false) {
   const sunVec=future?summerSun:sunDir
   const sunNode=uniform(sunVec)
   const transitNode=uniform(future?new T.Vector4(-1,0,0,0):transit.field.value)
@@ -56,6 +57,18 @@ function skyDome(panorama:T.Texture,future:boolean) {
         vec3(1,.94,.82).mul(float(.006).div(d.mul(d).add(.002)).add(smoothstep(.005,.008,d).oneMinus().mul(35)))
       )
       return vec4(min(sky,vec3(42)),1)
+    }
+    if(overcast){
+      // One closed deck of cloud, about three times brighter overhead, with the
+      // sun only guessed at. The exposure for the shade below lets it burn out.
+      const deck=mix(float(.56),float(.94),smoothstep(-.02,.7,ray.y))
+      // Slow rolls in the stratus, stretched along the horizon.
+      const flat=ray.xz.div(max(.12,ray.y.add(.16)))
+      const roll=texture(grunge(),flat.mul(vec2(.031,.052))).level(float(1.5)).r.mul(.65).add(texture(grunge(),flat.mul(vec2(.083,.12)).add(.4)).level(float(1.5)).r.mul(.35))
+      const billow=smoothstep(.1,1.1,hdr.r).mul(.08).add(mix(float(.5),float(.98),smoothstep(.15,.85,roll)))
+      const veil=vec3(1,.985,.96).mul(exp(d.mul(-2.1)).mul(.34))
+      const cloud=vec3(.985,1,1.03).mul(deck.mul(billow)).add(veil)
+      return vec4(eclipseSky!(ray,cloud),1)
     }
     const zenith=vec3(.19,.4,.78)
     const high=mix(zenith,hdr.mul(vec3(.38,.46,.65)),.71)
@@ -95,16 +108,16 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
                            filter:PMREMGenerator,progress:(step:number)=>void,future=false,orbital=false,legacy=false) {
   const dusk=new T.Color(.359,.423,.507), night=new T.Color(.037,.082,.106)
   if(future)dusk.setRGB(.255,.529,.83)
-  if(legacy)dusk.setRGB(.398,.416,.423)
+  if(legacy)dusk.setRGB(.8,.825,.845)
   const fog=scene.fog=new T.FogExp2(dusk,.0076)
   let captured=false
   scene.onBeforeRender=(_renderer,_scene,camera)=>{
     if(captured)select(camera,renderer.getRenderTarget())
     const fade=future?0:transit.field.value.y
     fog.color.lerpColors(dusk,night,fade)
-    fog.density=future?.0079:(orbital?.0063:legacy?.0056:.0079)+.002*fade
+    fog.density=future?.0079:(orbital?.0063:legacy?.0041:.0079)+.002*fade
   }
-  const sun=new T.DirectionalLight(future?summerPower:solarPower,legacy?.66:1)
+  const sun=new T.DirectionalLight(future?summerPower:solarPower,legacy?overcastSun:1)
   sun.position.copy(future?summerSun:sunDir).multiplyScalar(128)
   sun.castShadow=true
   const {shadow}=sun
@@ -123,7 +136,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
   ;(shadow as unknown as {shadowNode?:unknown}).shadowNode=depthOnlyShadowNode(sun,shadow)
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
-  scene.add(sun,sun.target,skyDome(panorama,future))
+  scene.add(sun,sun.target,skyDome(panorama,future,legacy))
 
   // Pre-filter the sunlit station itself, including emission and baked bounce,
   // for the view-dependent reflections in glass and brushed metal.
@@ -141,7 +154,18 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
   renderer.setRenderTarget(null)
   await Promise.all([compiled,uploadCanvases(renderer,scene)])
   progress(1)
-  capture.update(renderer,scene)
+  // One face at a time: the first also draws the shadow map, and all six in a
+  // single submission would freeze an era that is already on screen.
+  capture.updateMatrixWorld()
+  capture.coordinateSystem=renderer.coordinateSystem
+  capture.updateCoordinateSystem()
+  for(let i=0;i<6;i++){
+    renderer.setRenderTarget(cube,i)
+    renderer.render(scene,capture.children[i] as T.Camera)
+    renderer.setRenderTarget(null)
+    await gpuReady(renderer)
+    await yieldPage()
+  }
   captured=true
   await gpuReady(renderer)
   progress(2)

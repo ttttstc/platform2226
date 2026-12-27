@@ -23,7 +23,7 @@ import { riverGrass } from './rivergrass'
 import { shoals } from './fish'
 import { transit,years } from './transit'
 
-import { prefetchStation, yieldPage } from './startup'
+import { nextFrame, paceBackground, prefetchStation, yieldPage } from './startup'
 
 const params=new URLSearchParams(location.search)
 const requestedYear=years.indexOf(Number(params.get('year')))
@@ -72,7 +72,7 @@ async function boot() {
   renderer.onDeviceLost=onLost
   let maxTexDim=4096
   const filter=new PMREMGenerator(renderer)
-  const stage=()=>initial?yieldPage():new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+  const stage=()=>initial?yieldPage():nextFrame()
   const progress=(value:number)=>{if(initial)ui.progress(value)}
   const queue=years.map((_,i)=>(first+i+1)%years.length).filter(i=>i!==first)
   async function construct(era:number){
@@ -80,7 +80,7 @@ async function boot() {
     const [sky,probes,weather]=await Promise.all([
       texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,preloadKit(era),
       loadSurfaces(texture,era),
-      loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?['enamel','upholstery']:['porcelain','upholstery','veneer','granite']),adapterReady
+      loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?[]:['porcelain','upholstery','veneer','granite']),adapterReady
     ])
     if(initial){
       // First-year transfers have completed. Overlap the other kits with shader compilation.
@@ -114,6 +114,7 @@ async function boot() {
     await stage()
     probes.userData.orbital=orbital
     probes.userData.legacy=era===3
+    probes.userData.ruin=future
     lightMaterials(model,probes,false,future?weather:undefined)
     scene.add(model)
     const view=await sectionStation(model)
@@ -137,6 +138,7 @@ async function boot() {
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
   const walk=walker(canvas,camera,ui)
+  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer}})
   let prevMode=transit.mode
   boundaries(prevMode)
   let platformLens=61
@@ -166,6 +168,7 @@ async function boot() {
   walk.update(0,0)
   await prepare(current)
   initial=false
+  paceBackground(()=>transit.pending>=0?22:7)
   let warming=false
   async function warm(){
     if(warming||lost||!queue.length)return

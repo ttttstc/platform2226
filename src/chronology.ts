@@ -1,8 +1,31 @@
 import type * as T from 'three'
 import {
-  Fn, abs, exp, float, length, max, min, mix, sRGBTransferOETF, sin, smoothstep,
+  Fn, abs, dot, exp, float, length, mat3, max, min, mix, sRGBTransferOETF, sin, smoothstep,
   texture, vec2, vec3, vec4
 } from 'three/tsl'
+
+// The lens of the film pass, shared so that a stored frame can be looked up again.
+export const lensCurve=(lens:any)=>float(.935).add(dot(lens,lens).mul(.032))
+
+// Only one of the two eras is drawn in each frame of the crossing. The other
+// keeps its last picture and is carried to the present viewpoint through the
+// view distance in its alpha channel, so walking and looking around stay smooth.
+function carried(layer:T.Texture,clip:any,st:any,rtUV:(u:any)=>any,cameraWorld:any,projScale:any){
+  const lens=st.mul(2).sub(1)
+  const ray=mat3(cameraWorld).mul(vec3(lens.mul(lensCurve(lens)).mul(projScale),-1)).toVar()
+  const eye=cameraWorld.mul(vec4(0,0,0,1)).xyz.toVar()
+  const at=st.toVar()
+  for(let i=0;i<3;i++){
+    const depth=texture(layer,rtUV(at)).level(float(0)).a
+    const p=clip.mul(vec4(eye.add(ray.mul(depth)),1)).toVar()
+    const ndc=p.xy.div(max(p.w,.05)).toVar()
+    // Undo the barrel curve with a few fixed-point steps.
+    const q=ndc.div(.95).toVar()
+    for(let j=0;j<4;j++)q.assign(ndc.div(lensCurve(q)))
+    at.assign(min(max(q.mul(.5).add(.5),vec2(.001)),vec2(.999)))
+  }
+  return at.sub(st)
+}
 
 // The front reaches the skyline first and then runs down the platform. Both
 // frames store view distance in alpha, so foreground rubble and leaves catch
@@ -14,11 +37,17 @@ export function createTimeFrontTSL(
   ruins:T.Texture,
   erosion:T.Texture,
   age:any,
-  time:any
+  time:any,
+  presentClip:any,
+  ruinsClip:any,
+  cameraWorld:any,
+  projScale:any
 ){
   return Fn(()=>{
-    const a=texture(present,rtUV(st))
-    const b=texture(ruins,rtUV(st))
+    const moveA=carried(present,presentClip,st,rtUV,cameraWorld,projScale).toVar()
+    const moveB=carried(ruins,ruinsClip,st,rtUV,cameraWorld,projScale).toVar()
+    const a=texture(present,rtUV(st.add(moveA)))
+    const b=texture(ruins,rtUV(st.add(moveB)))
     const q=st.sub(.5)
     const u=q.mul(vec2(1.78,1))
     const terrain=max(0,min(a.a,b.a))
@@ -33,8 +62,8 @@ export function createTimeFrontTSL(
     const glow=exp(abs(x).mul(-16))
     const rim=exp(abs(x).mul(-66))
     const shift=vec2(.5).sub(st).mul(glow.mul(.041).add(rim.mul(.018))).mul(local.add(.8))
-    const before=texture(present,rtUV(st.add(shift))).rgb
-    const after=texture(ruins,rtUV(st.sub(shift))).rgb
+    const before=texture(present,rtUV(st.add(moveA).add(shift))).rgb
+    const after=texture(ruins,rtUV(st.add(moveB).sub(shift))).rgb
     const c=mix(before,after,f).toVar()
     c.r.assign(mix(c.r,a.r,glow.mul(.43).mul(f.oneMinus())))
     c.b.assign(mix(c.b,b.b,glow.mul(.43).mul(f)))

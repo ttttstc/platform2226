@@ -3,6 +3,8 @@ import { asin, atan, clamp, float, renderGroup, smoothstep, texture, uniform, ve
 
 export const sunDir = new T.Vector3(.47,.59,-.81).normalize()
 export const solarPower = new T.Color(9.78,9.24,8.32)
+// 2006 is a grey January day. Only a trace of direct light survives the cloud.
+export const overcastSun = .035
 // The summer sun sits high behind the viewer's right shoulder. Keep its
 // direction identical in the HDR sky, probe bake, shadows and water.
 export const summerSun = new T.Vector3(.729,1,.534).normalize()
@@ -12,6 +14,9 @@ export const origin = new T.Vector3(-7.75,-.75,-55.75)
 export const pitch = .5
 export const trainLength = 254.5
 export const trainSpeed = 14.85
+// Centres of the patrol craft of 2126 and how far each moved since the last frame.
+export const craftAt=Array.from({length:3},()=>uniform(new T.Vector3(0,-999,0)).setGroup(renderGroup))
+export const craftStep=Array.from({length:3},()=>uniform(new T.Vector3()).setGroup(renderGroup))
 export const nose = uniform(-180).setGroup(renderGroup)
 
 // Align the solar disc with the key light, preserving the panorama's horizon.

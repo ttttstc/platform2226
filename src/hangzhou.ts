@@ -4,8 +4,8 @@ import {doorOffsets,doorPositions} from './transit'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {box,rod,paint,label,block,random,slab,obstacles} from './parts'
 import {concrete,paving} from './surface'
-import {woodland} from './wildTrees'
-import {buildTrack,adjacentTrack,lowTracks} from './railsTrack'
+import {oldPlatform,oldPillars,oldCarts,oldBins,oldBags,oldBenchEvery,weatheredMaterial} from './platform2006'
+import {buildTrack,adjacentTrack} from './railsTrack'
 import {tactile} from './deck'
 
 import {afterCity} from './afterCity'
@@ -14,7 +14,14 @@ import {batchScene} from './batch'
 
 const white=paint(0xececeb,.41,.09), silver=paint(0xa7adb2,.31,.64),steel=paint(0x535e69,.41,.55),
 dark=paint(0x252b31,.59,.43),gold=paint(0xe0a21a,.43,.27),rust=paint(0x885236,.82,.35),
-black=paint(0x12191c), lamp=paint(0xfff5db,.3,.05,3.2), signal=paint(0xffad3b,.32,.12,1.58)
+black=paint(0x12191c), lamp=paint(0xfff5db,.3,.05,3.2), signal=paint(0xffad3b,.32,.12,1.58),
+// Work lamp behind a ribbed amber diffuser: brighter over the tube, dark at the bezel.
+lens=label(128,128,c=>{
+ c.fillStyle='#2a2724';c.fillRect(0,0,128,128)
+ const d=c.createRadialGradient(64,64,6,64,64,74);d.addColorStop(0,'#fff0cf');d.addColorStop(.45,'#f3c684');d.addColorStop(1,'#8d5a26')
+ c.fillStyle=d;c.fillRect(11,11,106,106)
+ for(let i=0;i<9;i++){c.fillStyle='rgba(60,36,14,.38)';c.fillRect(11,17+i*12,106,3)}
+},1.05)
 const glass=paint(0x274654,.16,.43)
 const library=new T.Group()
 const benchZ=(z:number)=>z+4.66+(z===-16?2.16:0)
@@ -56,8 +63,7 @@ const skins:Record<string,[string,string,number,number]>={
  HZ_DisplayArmor:['armature','coal',1.17,.73], HZ_GateMotor:['coupler','ivory',.88,.42],
  HZ_Switchgear:['switchgear','ivory',1.72,.32], HZ_ControlRoom:['cabinet','shade',2.55,.27],
  HZ_Impeller:['intake','coal',1.52,.61], HZ_Cargo:['vessel','ivory',2.25,.44],
- Old_Seat:['upholstery','duck',.61,.035],Old_Coach:['enamel','green',2.6,.296],Old_Door:['enamel','green',1.7,.32],
- HZ_Skiff:['vessel','ivory',.933,.51], HZ_Bridge:['fairing','ivory',2.37,.45],
+  HZ_Skiff:['vessel','ivory',.933,.51], HZ_Bridge:['fairing','ivory',2.37,.45],
  HZ_Textile:['upholstery','twilled',.419,.013], HZ_Mechanic:['armature','ivory',.69,.27],
  HZ_Upper:['traction','ivory',1.418,.38], HZ_Panel:['console','porcelaincoat',.86,.22],
  HZ_Structure:['traction','shade',1.64,.23], HZ_Frame:['armature','coal',1.02,.34],
@@ -75,7 +81,6 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
    skin.roughness=1.53
    skin.normalScale.setScalar(.42)
   }
-  if(key==='Old_Seat'){skin.color.setHex(0x81e6ea);skin.roughness=.753}
   if(key==='HZ_Panel'){
    skin.color.multiplyScalar(1.44)
    skin.roughness=.81
@@ -111,6 +116,20 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
  geo.setAttribute('uv',new T.BufferAttribute(st,2))
  return true
 }
+const cladding:Record<string,[number,string]>={
+ ivory:[0xd6d5cd,'moulded'],shade:[0x7f8788,'coated'],coal:[0x34393c,'coated'],chalk:[0xc9c8c0,'moulded'],charcoal:[0x2d3337,'coated']
+}
+const clads=new Map<string,T.MeshStandardMaterial>()
+function trainFinish(kit:string,name:string){
+ if(!['HZ_Coach','HZ_Upper','HZ_UpperFar','HZ_PlugDoor','HZ_Nose','HZ_Bridge'].includes(kit)||!cladding[name])return null
+ if(!clads.has(name)){
+  const [color,finish]=cladding[name]
+  const m=new T.MeshStandardMaterial({color,roughness:.5,metalness:.1})
+  m.name='train-'+name;m.userData.finish=finish
+  clads.set(name,m)
+ }
+ return clads.get(name)!
+}
 async function loadKit(era:number){
  const group=await preloadKit(era)
  if(group.userData.prepared)return
@@ -131,6 +150,11 @@ async function loadKit(era:number){
  group.traverse(o=>{
   if(!(o instanceof T.Mesh))return
   const mat=o.material as T.MeshStandardMaterial
+  const old=weatheredMaterial(mat)
+  if(old){o.material=old;return}
+  // The train itself is moulded panels and coated frame, not cast station structure.
+  const clad=era===1?trainFinish(o.parent?.name??'',mat.name):null
+  if(clad){o.material=clad;return}
   if(mat.name==='mineral'||mat.name==='agedcast')o.material=mineral
   if(mat.name==='twilled'||mat.name==='seatweave'&&o.parent?.name==='HZ_Upper')skinPart(o,mat.name==='twilled'?'HZ_Textile':'HZ_CoachRow',mat)
   if(era===1&&o.parent?.name.startsWith('HZ_')){
@@ -145,7 +169,6 @@ async function loadKit(era:number){
     skinPart(o,'HZ_SeatShell',mat)
    }
   }
-  if(mat.name==='duck')skinPart(o,'Old_Seat',mat)
   if(mat.name==='linen'&&o.parent?.name.endsWith('PlugDoor'))skinPart(o,'DoorLiner',mat)
   if(mat.name==='ceiling'&&o.parent?.name==='Coach')skinPart(o,'CoachLiner',mat)
   if(mat.name==='walnut')skinPart(o,'Veneer',mat)
@@ -161,11 +184,20 @@ async function loadKit(era:number){
    g.setAttribute('uv',new T.BufferAttribute(uv,2))
    o.material=linen
   }
-  if(mat.name==='opal')o.material=paint(0xe7e6d8,.36,.09,.36)
+  if(mat.name==='signplate'||mat.name==='signface'){
+   const g=o.geometry,p=g.attributes.position,uv=new Float32Array(p.count*2)
+   // One picture over the whole name plate, read from either side of the board.
+   for(let i=0;i<p.count;i++){uv[i*2]=((p.getZ(i)<0?-1:1)*p.getX(i)+2.02)/2.64;uv[i*2+1]=(p.getY(i)+.51)/1.02}
+   g.setAttribute('uv',new T.BufferAttribute(uv,2))
+   signArt??=stationName();o.material=mat.name==='signplate'?signArt.plate:signArt.face
+  }
   if(mat.name==='warmled')o.material=paint(0xfff6e6,.45,.02,1.43)
+  if(mat.name==='softled')o.material=paint(0xd3e4e6,.4,.02,1.02)
+  if(mat.name==='dimled')o.material=paint(0x9fb6bb,.4,.02,.62)
+  if(mat.name==='warmsoft')o.material=paint(0xffd9a6,.4,.02,.95)
   if(mat.name==='coldled')o.material=paint(0xbedde7,.29,.09,1.94)
   if(mat.name==='carpane'){
-   mat.transparent=true;mat.opacity=.42;mat.depthWrite=false;mat.roughness=.094;mat.metalness=.29;mat.color.setHex(0x2e4149);mat.side=T.DoubleSide
+   mat.transparent=true;mat.opacity=era===1?.07:.42;mat.depthWrite=false;mat.roughness=.094;mat.metalness=.29;mat.color.setHex(0x2e4149);mat.side=T.DoubleSide
   }
   if(mat.name==='laminate'){
    mat.transparent=true;mat.opacity=.26;mat.depthWrite=false
@@ -189,6 +221,45 @@ async function loadKit(era:number){
  for(const child of [...group.children])if(!library.getObjectByName(child.name))library.add(child)
  group.userData.prepared=true
 }
+// The painted plate behind the station name of 2126 and the opal faces of its letters.
+let signArt:{plate:T.Material,face:T.Material}|undefined
+function stationName(){
+ const w=1848,h=714,at=(x:number)=>(x+2.02)/2.64*w,names=Array.from('杭州东站')
+ const letters=(c:CanvasRenderingContext2D,alpha:number[],color:string)=>names.forEach((ch,i)=>{c.globalAlpha=alpha[i];text(c,ch,at(-1.612+i*.614),h*(.5-.105/1.02),.6/1.02*h,color,700);c.globalAlpha=1})
+ // The third can has older modules, the fourth lost one string of them.
+ const gain=[1,.96,.78,.9]
+ const plate=label(w,h,c=>{
+  const r=random(2126)
+  c.fillStyle='#343b40';c.fillRect(0,0,w,h)
+  for(let i=0;i<4;i++){c.fillStyle=['#383f44','#31383d','#363d41','#333a3f'][i];c.fillRect(at(-2+i*.65),0,w/4,h)}
+  for(let i=0;i<9000;i++){c.fillStyle=r()<.5?'rgba(18,20,22,.12)':'rgba(120,128,130,.07)';c.fillRect(r()*w,r()*h,1+r()*3,1+r()*2)}
+  // Light escaping round the back of each can.
+  // Rings of constant width follow the outline, so dense strokes do not glow more.
+  c.lineJoin='round'
+  names.forEach((ch,i)=>{
+   text(c,ch,at(-1.612+i*.614),h*(.5-.105/1.02),.6/1.02*h,'transparent',700)
+   for(const [width,a] of [[104,.035],[78,.04],[54,.055],[34,.08],[18,.12]]){c.filter='blur('+width/2.6+'px)';c.lineWidth=width;c.strokeStyle='rgba(214,205,182,'+a*gain[i]+')';c.strokeText(ch,at(-1.612+i*.614),h*(.5-.105/1.02))}
+  });c.filter='none'
+  for(let i=1;i<4;i++){c.fillStyle='#15191b';c.fillRect(at(-2+i*.65),0,3,h);c.fillStyle='#5d6568';c.fillRect(at(-2+i*.65)+3,0,1,h)}
+  // Rain washes grey dust from the top flange and rust from the screws.
+  for(let i=0;i<150;i++){const x=r()*w,l=60+r()*r()*h,g=c.createLinearGradient(0,0,0,l),k=.05+r()*.13;g.addColorStop(0,'rgba(136,130,116,'+k+')');g.addColorStop(1,'rgba(136,130,116,0)');c.fillStyle=g;c.fillRect(x,0,2+r()*11,l)}
+  for(const y of [-.452,.452])for(let k=0;k<5;k++){const x=at(-.7+(k-2)*.6),t=h*(.5-y/1.02),l=50+r()*120,g=c.createLinearGradient(0,t,0,t+l);g.addColorStop(0,'rgba(112,62,30,.5)');g.addColorStop(1,'rgba(112,62,30,0)');c.fillStyle=g;c.fillRect(x-4,t,8,l)}
+  for(let i=0;i<34;i++){c.strokeStyle='rgba(150,156,156,'+(.1+r()*.3)+')';c.lineWidth=1;const x=r()*w,y=r()*h;c.beginPath();c.moveTo(x,y);c.lineTo(x+(r()-.5)*90,y+(r()-.5)*24);c.stroke()}
+ },.3)
+ plate.roughness=.66;plate.metalness=.12
+ const face=label(w,h,c=>{
+  const r=random(77)
+  // Acrylic falls off towards the rim; the middle of a stroke sits over the modules.
+  c.fillStyle='#8f8470';c.fillRect(0,0,w,h)
+  // One evenly lit sheet, with dust left along every upper edge.
+  c.filter='blur(2.5px)';c.save();c.translate(0,9);letters(c,gain.map(g=>.35+g*.65),'#e9e1cb');c.restore();c.filter='blur(22px)';letters(c,gain.map(g=>g*.3),'#fff6e2');c.filter='none'
+  c.fillStyle='#b9b2a0';c.fillRect(0,h*.8,w,h*.2)
+  for(let i=0;i<210;i++){const x=r()*w,y=r()*h*.6,l=30+r()*150,g=c.createLinearGradient(0,y,0,y+l),k=r()*.17;g.addColorStop(0,'rgba(92,78,54,0)');g.addColorStop(.2,'rgba(92,78,54,'+k+')');g.addColorStop(1,'rgba(92,78,54,0)');c.fillStyle=g;c.fillRect(x,y,2+r()*9,l)}
+  for(let i=0;i<5200;i++){c.fillStyle='rgba(70,60,44,'+r()*.2+')';c.fillRect(r()*w,r()*h,1+r()*2,1+r()*2)}
+ },.4)
+ face.roughness=.34;face.metalness=0
+ return {plate,face}
+}
 const plane=new T.PlaneGeometry()
 // Also consumed directly by live displays. Later eras must still be able to batch it.
 plane.userData.keepSource=true
@@ -203,7 +274,7 @@ export function screen(c:CanvasRenderingContext2D,t:number,dead=false){
  c.fillStyle=dead?'#35392e':'#081019';c.fillRect(0,0,1536,384)
  const color=dead?'#bbb696':'#f2faff'
  if(dead)text(c,'杭 州 东 站',507,146,169,color)
- text(c,'H A N G Z H O U   E A S T',507,305,48,color)
+ if(dead)text(c,'H A N G Z H O U   E A S T',507,305,48,color)
  if(!dead){
   const time=new Date(52020*1000+Math.floor(t)*1000).toISOString().slice(11,19)
   text(c,time,1240,64,62,'#ffb446')
@@ -219,9 +290,9 @@ export function screen(c:CanvasRenderingContext2D,t:number,dead=false){
  c.fillStyle='#00000042'
  for(let x=128;x<1536;x+=128)c.fillRect(x,0,2,384)
  for(let y=96;y<384;y+=96)c.fillRect(0,y,1536,2)
- c.fillStyle='rgba(0,0,0,.44)'
- for(let i=0;i<1536;i+=5)c.fillRect(i,0,1,384)
- for(let i=0;i<384;i+=5)c.fillRect(0,i,1536,1)
+ c.fillStyle='rgba(3,6,8,.5)'
+ for(let i=0;i<1536;i+=6)c.fillRect(i,0,2,384)
+ for(let i=0;i<384;i+=6)c.fillRect(0,i,1536,2)
  if(dead){
   const rng=random(281)
   for(let j=0;j<112;j++){
@@ -948,7 +1019,7 @@ function orbital(g:T.Group,wreck:boolean){
    for(let j=0;j<4;j++)rod(g,gold,s*1.583,.14,z-1.1+.732*j,s*1.583,.951,z-1.1+.732*j,.022)
    for(const h of [.49,.956])rod(g,gold,s*1.583,h,z-1.1,s*1.583,h,z+1.1,.026)
    box(g,steel,s*1.59,.36,z+1.2,.108,.66,.142)
-   box(g,wreck?rust:signal,s*1.59,.714,z+1.2,.102,.097,.13)
+   box(g,wreck?rust:lens,s*1.59,.714,z+1.2,.102,.097,.13)
   }
   if(wreck&&i!==1)place(g,'Lift',0,i%3===2?3.93:.69,z,.064,i%3===2?.084:-.214)
   const terminal=place(g,wreck?'Terminal':'HZ_Terminal',1.14,0,z+1.72,.51,wreck?.19:0)
@@ -996,7 +1067,7 @@ function orbital(g:T.Group,wreck:boolean){
    box(g,steel,x,.07,z,.657,1.45,.83)
    box(g,white,x,3.363,z,.578,2.15,.751)
    box(g,casing,x-s*.549,wreck?4.942:6.279,z,.5,1.669,.728,0,0,s*.7854)
-   box(g,wreck?rust:signal,x-s*.441,wreck?4.698:6.035,z+.369,.057,1.083,.028,0,0,s*.7854)
+   box(g,wreck?rust:lens,x-s*.441,wreck?4.698:6.035,z+.369,.057,1.083,.028,0,0,s*.7854)
    for(let k=0;k<4;k++)rod(g,k%2?black:silver,x+.082*k-.14,.9,z+.388,x+.082*k-.14,4.249,z+.388,.033)
    for(let k=0;k<4;k++)box(g,casing,x,1.185+k*.68,z,.608,.09,.815)
    box(g,gold,x,2.818,z+.419,.522,.087,.026)
@@ -1081,109 +1152,10 @@ function orbital(g:T.Group,wreck:boolean){
   }else if(rng()<.18)place(g,'Gate',-3.819,0,i*1.518,Math.PI/2,rng()*.7)
  }
 }
-const oldPillars=Array.from({length:17},(_,j)=>12*(j-8))
-function oldPlatform(g:T.Group){
- lowTracks(g)
- const pavingStone=concrete('concrete_floor_worn_001',0xc8c5bd,.91,.72,'oldFloor')
- pavingStone.color.multiplyScalar(1.091)
- const direction=label(226,1120,c=>{
-  c.fillStyle='#e3decd';c.fillRect(0,0,226,1120)
-  c.fillStyle='#163978';c.fillRect(9,156,208,804)
-  text(c,'↑',113,64,142,'#171c20',900)
-  Array.from('出站请往前走').forEach((ch,i)=>text(c,ch,113,225+132*i,115,'#eae6da'))
-  text(c,'出口',113,1031,81,'#191c20')
- })
- const goods=label(1280,260,c=>{
-  c.fillStyle='#9d3021';c.fillRect(0,0,1280,260)
-  c.textBaseline='middle';c.textAlign='center';c.fillStyle='#efdfaf';c.font='bold 153px SimSun,serif';c.fillText('茶叶蛋　方便面',640,136)
-  c.strokeStyle='#e6b789';c.lineWidth=7;c.strokeRect(17,17,1246,226)
- })
- const refuse=label(384,208,c=>{c.fillStyle='#2e5b50';c.fillRect(0,0,384,208);text(c,'果皮箱',192,98,89,'#d2c7a4')})
- for(const [x,z] of [[1.08,14.05],[-1.08,-21.94],[17.04,36.99]]){
-  const cart=place(g,'Old_Trolley',x,.002,z,-.112)
-  for(const a of [-1,1])face(cart,goods,a*.344,.681,0,1.096,.231,a*Math.PI/2)
- }
- for(const [x,z] of [[0,23.11],[0,-.94],[0,-36.95],[-17.04,11.04],[17.04,-12.94]]){
-  const bin=place(g,'Old_Bin',x,.002,z,.3)
-  for(const a of [-1,1])face(bin,refuse,a*.266,.479,0,.248,.131,a*Math.PI/2)
- }
- const grey=paint(0x817f74,.75,.04),edge=paint(0xd9d6c7,.71,.025)
- const iron=paint(0x343935,.61,.39),tile=paint(0x353f3c,.54,.27)
- const tan=paint(0x78563c,.68,.03)
- const wear=random(657)
- const grove=woodland(g)
- box(g,grey,0,-1.12,0,236,.86,423)
- for(const side of [-1,1]){
-  for(let j=-12;j<=12;j++){
-   grove.tree(side*(28+wear()*5),-.7,9*j+wear()*5,6.4+wear()*8,true)
-   grove.tree(9*j,-.69,side*(121+wear()*12),7+wear()*9,true)
-   box(g,grey,side*26,1.096,j*9,.29,3.42,9.02)
-   box(g,tile,side*26,2.846,j*9,.42,.12,9.02)
-   box(g,grey,side*25.87,1.111,j*9,.33,3.51,.39)
-  }
- }
- for(const x of [-17.04,0,17.04]){
-  box(g,grey,x,-.421,0,8.5,.811,224)
-  paving(g,pavingStone,x,0,8.502,224,1.384)
-  const number=x===0?'5':x<0?'3':'7'
-  const enamel=label(1536,386,c=>{
-   c.fillStyle='#f1eee0';c.fillRect(0,0,1536,386)
-   c.fillStyle='#133e70';c.fillRect(9,9,1176,368)
-   text(c,'杭 州 东',598,145,204,'#ecefe8',600)
-   text(c,'HANG  ZHOU  DONG',598,307,68,'#e8ebe6',500)
-   text(c,number,1355,111,181,'#18232d',600)
-   text(c,'站 台',1355,243,69,'#18232d')
-   text(c,'PLATFORM',1355,332,44,'#18232d',500)
-  },.049)
-  enamel.roughness=.72;enamel.metalness=.04;enamel.userData.finish='matteSign'
-  for(const a of [-1,1]){
-   box(g,edge,x+a*3.604,.003,0,.104,.005,224)
-   box(g,grey,x+a*4.106,.004,0,.279,.011,224)
-   box(g,iron,x+a*4.241,-.088,0,.029,.029,224)
-   for(let i=-37;i<=37;i++){
-    box(g,iron,x+a*4.247,-.351,i*3,.022,.613,.012)
-    box(g,iron,x+a*3.919,.011,i*3,.63,.004,.013)
-    if(i%3===0)box(g,edge,x+a*3.604,.007,i*3,.118,.004,.224)
-   }
-  }
-  for(let k=-39;k<=39;k++){
-   box(g,grey,x,.001,k*2.47,7.91,.002,.008)
-   for(const side of [-1,1])box(g,grey,x+side*1.784,.001,k*2.47,.008,.002,2.47)
-  }
-  for(const [j,z] of oldPillars.entries()){
-   place(g,'Old_Shelter',x,0,z)
-   if(j%2===1)board(g,enamel,x,3.137,z+4.6,2.68,.677,4.5)
-   if(j%2===0){
-    for(const side of [-1,1]){
-     box(g,iron,x,2.115,z+side*.364,.38,1.552,.047)
-     face(g,direction,x,2.115,z+side*.391,.327,1.499,side===1?0:Math.PI)
-    }
-   }
-   if(j%3===0){
-    // Benches are on the column axis, outside the clear walking strips.
-    for(const a of [-1,1]){
-     for(let i=0;i<4;i++)box(g,tan,x+a*(.117+i*.102),.462,z+2.077,.092,.045,2.453)
-     for(let i=0;i<3;i++)box(g,tan,x+a*.072,.609+i*.104,z+2.077,.051,.092,2.453)
-     for(const k of [-.934,.934]){
-      box(g,iron,x+a*.362,.237,z+2.077+k,.049,.453,.056)
-      box(g,iron,x+a*.033,.48,z+2.077+k,.051,.934,.055)
-      box(g,iron,x+a*.227,.416,z+2.077+k,.449,.057,.054)
-     }
-    }
-   }
-   if(j%2===0)for(const a of [-1,1]){
-    box(g,tile,x+a*.225,2.38,z+.317,.047,.651,.036)
-    rod(g,iron,x+.328,.448,z+.359,x+.326,4.224,z+.359,.024)
-   }
-  }
- }
- // The electrification rollout was in progress in 2006. This reconstruction
- // uses the diesel period, without assuming a particular electric service.
-}
 export async function buildModel(era=0){
  await loadKit(era)
  const g=new T.Group()
- if(era===3){oldPlatform(g);return g}
+ if(era===3){oldPlatform(g,place,face);return g}
  grounds(g,era)
  roof(g,era)
  buildTrack(g)
@@ -1204,11 +1176,12 @@ export async function buildModel(era=0){
 export function boundaries(era:number){
  obstacles.length=0
  if(era===3){
-  for(const z of [14.05,-21.94])block(z>0?1.08:-1.08,z-.11,.985,1.601)
-  for(const z of [23.11,-.94,-36.95])block(0,z,.562,.562)
+  for(const [x,z] of oldCarts)block(x,z-.11,.985,1.601)
+  for(const [x,z] of oldBins)block(x,z,.74,.74)
+  for(const [x,z] of oldBags)block(x,z,1.36,1.36)
   for(const [i,z] of oldPillars.entries()){
    block(0,z,.68,.775)
-   if(i%3===0)block(0,z+2.077,1.02,2.51)
+   if(i%oldBenchEvery===0)block(0,z+2.077,1.02,2.51)
   }
   return
  }
@@ -1250,6 +1223,11 @@ function machinery(g:T.Group,dead:boolean){
   for(let j=0;j<11;j++){c.fillStyle=j<9?'#86cfdb':'#e48439';c.fillRect(38+j*41,98,31,37)}
   text(c,'HZE   /   ORBITAL   SYSTEMS',256,166,19,'#bfd8d9')
  },dead?0:.6)
+ const control=label(256,150,c=>{
+  c.fillStyle='#c9cbc3';c.fillRect(0,0,256,150);c.fillStyle='#2b353b';c.fillRect(0,0,256,46)
+  text(c,'升降控制',128,24,30,'#e6e4d8');text(c,'AC 380 V   LK–2',128,72,21,'#2b353b');text(c,'检修前断电上锁',128,112,25,'#8f2f22',700)
+  const q=random(91);for(let i=0;i<260;i++){c.fillStyle='rgba(70,64,50,'+q()*.3+')';c.fillRect(q()*256,q()*150,1+q()*7,1+q()*3)}
+ })
  const vents=label(1024,512,c=>{
   c.fillStyle='#43505a';c.fillRect(0,0,1024,512)
   for(let j=0;j<25;j++){
@@ -1287,7 +1265,13 @@ function machinery(g:T.Group,dead:boolean){
     box(g,iron,1.547*s,3.49,z+a*1.221,.12,6.84,.124)
     rod(g,silver,1.536*s,.09,z+a*1.327,1.536*s,6.7,z+a*1.327,.036,12)
     for(let k=0;k<9;k++)box(g,k%2?shell:gold,1.55*s,.57+k*.68,z+a*1.248,.167,.054,.283)
-    box(g,active,1.55*s,2.75,z+a*1.402,.04,2.178,.025)
+    if(dead)box(g,active,1.55*s,2.75,z+a*1.402,.04,2.178,.025)
+    else{
+     // Guide light recessed in an extruded channel.
+     for(const t of [-1,1])box(g,steel,1.55*s+t*.031,2.75,z+a*1.402,.014,2.25,.056)
+     for(const h of [1.64,2.75,3.86])box(g,dark,1.55*s,h,z+a*1.402,.082,.05,.062)
+     box(g,lens,1.55*s,2.75,z+a*1.398,.038,2.178,.025)
+    }
     box(g,iron,1.554*s,5.767,z+a*1.226,.282,1.168,.268)
     face(g,warning,1.554*s,5.742,z+a*1.366,.249,.893,a>0?0:Math.PI)
     if(!dead||i%3)rod(g,steel,1.552*s,5.517,z+a*1.221,2.019*s,6.929,z+a*1.249,.066,12)
@@ -1296,7 +1280,16 @@ function machinery(g:T.Group,dead:boolean){
    face(g,vents,x*.932,4.412,z,2.279,.724,s*Math.PI/2)
    for(const dz of [-.743,.743]){
     box(g,iron,x*.855,1.429,z+dz,.172,.742,.339)
-    box(g,active,x*.911,1.485,z+dz,.041,.11,.272)
+    if(dead){box(g,active,x*.911,1.485,z+dz,.041,.11,.272);continue}
+    // Lift controller: a gasketed door with hinges, a latch, a hooded lamp and conduit.
+    const out=x*.855+s*.086
+    box(g,black,out+s*.002,1.429,z+dz,.006,.69,.294)
+    box(g,shell,out+s*.011,1.429,z+dz,.02,.668,.272)
+    for(const h of [1.2,1.66])rod(g,steel,out+s*.02,h-.035,z+dz-.146,out+s*.02,h+.035,z+dz-.146,.011,8)
+    box(g,dark,out+s*.028,1.4,z+dz+.098,.02,.1,.03);rod(g,silver,out+s*.047,1.36,z+dz+.098,out+s*.047,1.44,z+dz+.098,.009,8)
+    box(g,dark,out+s*.03,1.66,z+dz,.03,.062,.17);box(g,lens,out+s*.043,1.655,z+dz,.012,.036,.142);box(g,dark,out+s*.056,1.688,z+dz,.05,.008,.18)
+    face(g,control,out+s*.0225,1.52,z+dz-.02,.17,.1,s*Math.PI/2);face(g,warning,out+s*.0225,1.135,z+dz,.24,.034,s*Math.PI/2)
+    for(const t of [-.08,0,.08]){rod(g,t?dark:gold,x*.855,1.05,z+dz+t,x*.855,.03,z+dz+t,.016,8);rod(g,steel,x*.855,1.02,z+dz+t,x*.855,1.07,z+dz+t,.024,8)}
    }
   }
   for(const s of [-1,1]){

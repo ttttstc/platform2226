@@ -68,7 +68,15 @@ material('ceiling','d3cfc1',.69,.04)
 material('charcoal','293139',.68,.17)
 material('harness','a94f1e',.74,.08)
 material('coldled','bce5ef',.24,.1)
+material('tanbar','a8895e',.5,.1)
 material('warmled','ffe6c0',.24,.1)
+material('palepanel','b9b6ab',.5,.05)
+material('spinegrey','59636a',.5,.35)
+material('framedark','262b2f',.46,.42)
+material('deckplate','7e8486',.5,.5)
+material('softled','cfe3e6',.4,.05)
+material('dimled','93a6aa',.4,.05)
+material('warmsoft','f3cf9c',.4,.05)
 def seatback(m,x):
  # Cross sections of lumbar bolster, shoulder and curved top return.
  bm=be(m,0)
@@ -95,7 +103,31 @@ def cloth(x):
   if last:
    for j in range(10):bm.faces.new((last[j],last[j+1],line[j+1],line[j])).smooth=True
   last=line
+# Kits seen from two coaches away or more: small parts dropped, edges left sharp.
+COARSE={'Cabin':(.3,.55),'Upper':(.3,.6),'Seat':(.11,.2)}
+def coarse(size,ratio):
+ root=bpy.data.objects.new('HZ_'+kit+'Far',None);scene.collection.objects.link(root)
+ merged={}
+ for (m,r),source in streams.items():
+  bm=source.copy();bm.verts.ensure_lookup_table();seen=set();drop=[]
+  for v in bm.verts:
+   if v in seen:continue
+   part=[v];seen.add(v)
+   for q in part:
+    for e in q.link_edges:
+     o=e.other_vert(q)
+     if o not in seen:seen.add(o);part.append(o)
+   span=max(max(q.co[i] for q in part)-min(q.co[i] for q in part) for i in range(3))
+   if span<size:drop.extend(part)
+  bmesh.ops.delete(bm,geom=drop,context='VERTS')
+  if not bm.verts:bm.free();continue
+  m={'safety':'graphite','copper':'machined','harness':'sleeve','clothpad':'sleeve','charcoal':'graphite','teal':'ink'}.get(m,m)
+  mesh=bpy.data.meshes.new(kit+'Far_'+m);bm.to_mesh(mesh);bm.free()
+  mesh.materials.append(pal[m]);obj=bpy.data.objects.new(mesh.name,mesh);scene.collection.objects.link(obj);obj.parent=root
+  if any(len(p.vertices)>4 or p.use_smooth for p in mesh.polygons):
+   mod=obj.modifiers.new('Distance','DECIMATE');mod.ratio=ratio
 def finish():
+ if orbital and kit in COARSE:coarse(*COARSE[kit])
  root=bpy.data.objects.new(('HZ_'+kit if orbital else kit),None);scene.collection.objects.link(root)
  for (m,r),bm in streams.items():
   if orbital and kit in ('Coach','Nose','PlugDoor','CabEnd'):
@@ -160,25 +192,7 @@ material('machined','7c8283',.33,.72)
 material('graphite','27292b',.57,.32)
 material('sleeve','4b5153',.82,.03)
 material('warningred','a43124',.48,.17)
-def jumper(a,y,z):
- for x in [.691*a,1.173*a]:
-  box('shade',x,y+.241,z,.142,.436,.28,.022)
-  box('coal',x,y+.405,z,.458,.084,.493,.024)
-  box('twilled',x,y+.485,z,.451,.137,.467,.055)
-  box('twilled',x,y+.857,z-.198,.453,.774,.154,.065)
-  box('charcoal',x,y+.841,z-.278,.379,.618,.062,.026)
-  box('clothpad',x,y+1.186,z-.157,.361,.232,.162,.069)
-  box('machined',x,y+1.076,z-.305,.238,.023,.016)
-  box('shade',x,y+.816,z-.315,.323,.284,.027,.012)
-  box('charcoal',x,y+.812,z-.334,.291,.248,.015,.006)
-  pipe('alloy',(x-.144,y+.689,z-.345),(x+.144,y+.689,z-.345),.012)
-  box('alloy',x,y+.941,z-.342,.078,.032,.014,.005)
-  for a2 in [-1,1]:box('gasket',x+.16*a2,y+.857,z-.339,.019,.206,.018,.004)
-  for u in [-1,1]:
-   pipe('alloy',(x+u*.204,y+.433,z-.146),(x+u*.204,y+.679,z-.146),.024,10)
-   box('gasket',x+u*.211,y+.687,z,.038,.06,.409,.012)
-   pipe('gasket',(x+u*.184,y+.597,z-.115),(x+u*.184,y+1.093,z-.115),.009,8)
-for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','PierWide','PierEdge','PierRake','PierPost','DayMast','Lift','Terminal','Pillar','Gate','Seat','Railcar','Nose','Cradle','Dock','Trunk','Wheel','Cargo','Barrier','ConcourseFlight','DisplayArmor','CableRace','GateMotor','HZ_Lift','HZ_Railcar','HZ_Nose','HZ_Terminal','HZ_DisplayArmor','HZ_GateMotor','HZ_Dock','HZ_Switchgear','HZ_Impeller','HZ_Cargo','HZ_ControlRoom','Coach','HZ_Coach','PlugDoor','HZ_PlugDoor','CoachRow','HZ_CoachRow','CabEnd','HZ_CabEnd']:
+for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','PierWide','PierEdge','PierRake','PierPost','DayMast','Lift','Terminal','Pillar','Gate','Seat','Railcar','Nose','Cradle','Dock','Trunk','Wheel','Cargo','Barrier','ConcourseFlight','DisplayArmor','CableRace','GateMotor','HZ_Lift','HZ_Railcar','HZ_Nose','HZ_Terminal','HZ_DisplayArmor','HZ_GateMotor','HZ_Dock','HZ_Switchgear','HZ_Impeller','HZ_Cargo','HZ_ControlRoom','Coach','HZ_Coach','PlugDoor','HZ_PlugDoor','CoachRow','CabEnd','HZ_CabEnd']:
  orbital=kitname.startswith('HZ_')
  start(kitname.removeprefix('HZ_'))
  if kit=='Lift':
@@ -472,51 +486,91 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
   box('ink',0,1.626,.406,.389,.114,.144,.032)
   for x in [-.113,0,.113]:pipe('coldled' if x else 'glass',(x,1.626,.471),(x,1.626,.49),.03,18)
  elif kit=='Upper':
-  for t in [-2.83,-1.88,-.93,.02,.97,1.92,2.87]:jumper(1,0,t)
   for j in range(10):
    z=(j-4.5)*1.931
    for a in [-1,1]:
-    box('copper' if a>0 else 'shade',a*1.058,4.636,z,.081,.071,1.931,.015)
-    box('gasket',a*.621,4.777,z,.168,.038,1.863,.01)
-    for k in range(7):box('alloy',a*.62,4.748,z-.803+k*.078,.136,.019,.033)
-    box('shade',a*.823,4.743,z-.82,.235,.084,.052,.008)
+    pipe('tanbar',(a*1.058,4.64,z-.9),(a*1.058,4.64,z+.9),.017,10)
+    # Lamp cassette: louvred diffuser between screwed end caps.
+    lamp='warmsoft' if j%5==2 else 'dimled' if (j+(a>0))%3==0 else 'softled'
+    box('framedark',a*.86,4.768,z,.3,.03,1.8,.008)
+    box(lamp,a*.86,4.75,z,.2,.012,1.2,.003)
+    for k in range(12):box('spinegrey',a*.86,4.743,z-.55+k*.1,.2,.014,.005)
+    for d in [-1,1]:
+     box('palepanel',a*.86,4.745,z+d*.7,.26,.03,.2,.008)
+     box('spinegrey',a*.86+d*.107,4.744,z,.008,.022,1.2)
+     for x in [-.09,.09]:pipe('framedark',(a*.86+x,4.732,z+d*.7),(a*.86+x,4.726,z+d*.7),.009,8)
+    for k in [-1,1]:
+     pipe('spinegrey',(a*1.058,4.64,z+k*.62),(a*1.058,4.75,z+k*.62),.012,8)
+    box('palepanel',a*1.43,4.675,z,.406,.347,1.915,.045)
+    box('framedark',a*1.222,4.62,z,.006,.07,1.2)
+    for k in range(3):box('spinegrey',a*1.219,4.602+k*.018,z,.006,.006,1.16)
+    box('framedark',a*.64,4.777,z,.12,.038,1.863,.01)
+    for k in range(7):box('spinegrey',a*.64,4.748,z-.803+k*.078,.136,.019,.033)
     box('coal',a*.299,2.63,z,.019,.007,1.926)
-   box('shade',0,4.759,z,.391,.064,1.872,.021)
+   box('spinegrey',0,4.759,z,.391,.064,1.872,.021)
+   for a in [-1,1]:
+    box('palepanel',a*.42,4.752,z,.3,.03,1.84,.008)
+    box('framedark',a*.42,4.735,z,.18,.006,.5)
+    for k in range(6):box('palepanel',a*.42,4.732,z-.2+k*.08,.17,.005,.03)
    box('ink',0,4.718,z,.252,.019,.813)
    for k in range(8):box('alloy',0,4.705,z-.353+k*.096,.249,.014,.018)
   # Inspection bridge above the passenger deck. The stair well is open through
   # the actual slab and has a landing at each end.
   for x,z,w,d in [(.545,0,2.05,19.68),(-1.025,-5.94,1.09,7.8),(-1.025,5.94,1.09,7.8)]:
    box('charcoal',x,2.475,z,w,.244,d,.026)
-   box('alloy',x,2.609,z,w,.024,d,.009)
+   box('spinegrey',x,2.609,z,w,.024,d,.009)
   for k in range(16):
    h=(k+1)*2.62/16
    z=2-k*.25-.125
-   box('charcoal',-.97,h-.09,z,.927,.18,.253,.009)
-   box('alloy',-.97,h-.008,z,.926,.015,.238)
-   box('amber',-.97,h+.002,z+.09,.883,.006,.021)
-   for a in [-1,1]:box('coldled',-.97+a*.387,h-.058,z+.129,.092,.024,.009)
+   # Folded plate treads on perforated stringers; daylight passes between them.
+   box('deckplate',-.97,h-.013,z,.86,.026,.27,.006)
+   box('framedark',-.97,h-.045,z+.118,.86,.05,.018,.004)
+   box('amber',-.97,h+.001,z+.118,.84,.004,.022)
+   box('coldled',-.97,h-.036,z-.02,.7,.006,.014)
+   for a in [-1,1]:
+    box('framedark',-.97+a*.44,h-.09,z,.026,.23,.262)
+    pipe('spinegrey',(-.97+a*.424,h-.1,z),(-.97+a*.456,h-.1,z),.045,14)
+  # Floor plates on the walk; the handrails are bent in orbital.py.
+  for j in range(29):
+   z=(j-14)*.672
+   box('deckplate',0,2.6225,z,.5,.007,.662,.002)
+   for a in [-1,1]:
+    for d in [-.27,.27]:box('framedark',a*.2,2.6262,z+d,.05,.0015,.028)
   for x in [-1.413,-.511]:
-   pipe('alloy',(x,.879,2),(x,3.499,-2),.032,16)
-   for i in range(6):pipe('shade',(x,i*.524,2-.8*i),(x,.879+i*.524,2-.8*i),.023)
+   for i in range(6):pipe('spinegrey',(x,i*.524,2-.8*i),(x,.879+i*.524,2-.8*i),.023)
   for h in [3.01,3.53]:
    pipe('amber',(-.49,h,2.06),(-.49,h,-2.03),.028)
    pipe('amber',(-.49,h,2.06),(-1.47,h,2.06),.028)
   for i in range(5):pipe('alloy',(-.49,2.62,2-i),(-.49,3.53,2-i),.023)
   for a in [-1,1]:
-   box('coal',a*1.52,2.89,0,.235,1.083,19.68,.044)
+   box('coal',a*1.53,2.89,0,.225,1.083,19.68,.044)
+   for i in range(10):
+    z=(i-4.5)*1.931
+    box('palepanel',a*1.41,2.98,z,.014,.6,1.75,.01)
+    box('framedark',a*1.4,2.86,z-.45,.012,.2,.56,.004)
+    for k in range(12):box('spinegrey',a*1.393,2.86,z-.68+k*.042,.008,.17,.014)
+    box('palepanel',a*1.4,3.36,z,.05,.1,1.87,.016)
+    box('warmled' if i%4==1 else 'coldled',a*1.404,2.665,z,.012,.01,1.5)
+    for d in [-.8,.8]:
+     for y in [2.73,3.23]:pipe('framedark',(a*1.404,y,z+d),(a*1.399,y,z+d),.011,8)
    box('carpane',a*1.577,3.962,0,.021,1.203,19.43)
-   box('ivory',a*1.43,4.675,0,.406,.347,19.681,.105)
-   box('coldled',a*.827,4.776,0,.139,.034,18.973)
-   box('shade',a*1.316,4.687,0,.169,.22,19.612,.029)
+   box('framedark',a*1.43,4.675,0,.38,.3,19.681,.03)
    for h in [3.317,4.54]:
     box('ink',a*1.572,h,0,.169,.11,19.591,.016)
     box('alloy',a*1.645,h+.024,0,.036,.029,19.593)
    for i in range(11):
     z=(i-5)*1.931
-    box('coal',a*1.548,3.917,z,.183,1.356,.146,.024)
+    box('framedark',a*1.548,3.917,z,.183,1.356,.146,.024)
+    for d in [-1,1]:
+     box('palepanel',a*1.45,3.917,z+d*.058,.02,1.2,.02,.005)
+    for d in [-.024,.004,.03]:pipe(['framedark','amber','spinegrey'][int(d*40+1)%3],(a*1.446,3.36,z+d),(a*1.446,4.5,z+d),.011,8)
+    for y in [3.55,3.95,4.35]:box('spinegrey',a*1.446,y,z,.03,.03,.11,.005)
     box('alloy',a*1.65,3.963,z,.027,1.414,.041)
-    pipe('alloy',(a*1.384,4.52,z),(a*.989,4.777,z),.051)
+    # The rib carries on across the ceiling and meets its twin at the spine.
+    box('framedark',a*.62,4.742,z,1.16,.07,.11,.008)
+    for d in [-1,1]:box('spinegrey',a*.62,4.712,z+d*.049,1.14,.012,.014)
+    box('framedark',a*1.3,4.6,z,.24,.2,.11,.012)
+    for d in [-1,1]:box('spinegrey',a*1.18,4.6,z+d*.049,.012,.2,.014)
     if i==10:continue
     z+=.9655
     box('ivory',a*1.599,3.086,z,.118,.372,1.886,.036)
@@ -525,9 +579,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
      box('shade',a*1.663,3.04,z+d*.797,.023,.161,.11,.007)
      pipe('alloy',(a*1.666,3.04,z+d*.797),(a*1.684,3.04,z+d*.797),.035,8)
     if abs(z)<3.1 and a<0:continue
-    if i not in (0,9):
-     for q in [-1,1]:jumper(a,2.62,z+.481*q)
-     continue
+    if i not in (0,9):continue
     box('shade',a*1.264,2.991,z,.271,.727,1.699,.037)
     box('alloy',a*1.106,3.398,z,.629,.074,1.76,.024)
     box('ink',a*1.191,3.675,z,.112,.506,.81,.042)
@@ -670,9 +722,8 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    box(outer,0,2.369,0,3.214,.477,19.69,.202)
    box('ivory',0,2.189,0,2.629,.167,19.416,.044)
   wall='charcoal' if orbital else 'ceiling'
-  for j in range(16):
+  for j in range(0 if orbital else 16):
    z=(j-7.5)*1.199
-   if orbital and abs(z)<2.4:continue
    box(wall,0,2.098,z,1.13,.068,1.194,.015)
    if orbital:
     box('coal',0,2.045,z,.549,.054,1.171,.012)
@@ -684,7 +735,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     box('alloy',0,2.051,z,.55,.025,.393,.01)
     box('glass',0,2.035,z,.511,.013,.347)
   for a in [-1,1]:
-   for j in range(14):
+   for j in range(0 if orbital else 14):
     z=(j-6.5)*1.082
     box('coal' if orbital else 'trim',a*.98,.018,z,.991,.008,1.078)
     if orbital:
@@ -693,7 +744,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
      for k in range(4):box('alloy',a*.519,.033,z+.33+k*.046,.076,.011,.018)
    if not orbital:
     box('trim',a*.46,.024,0,.016,.011,15.61)
-   for z in [-7.72,7.72]:
+   for z in [] if orbital else [-7.72,7.72]:
     box('coal' if orbital else 'walnut',a*1.061,1.031,z,.81,2.041,.092,.032)
     box('alloy',a*.643,1.033,z,.035,2.034,.104,.011)
     box(wall,a*1.044,1.246,z+.057,.521,.628,.031,.012)
@@ -701,7 +752,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     if orbital:
      box('safety',a*.71,1.19,z+.061,.037,.772,.024)
      for k in range(6):box('ink',a*1.04,.54+k*.04,z+.061,.48,.023,.023)
-  for z in [-7.72,7.72]:
+  for z in [] if orbital else [-7.72,7.72]:
    box('shade' if orbital else 'ceiling',0,1.971,z,1.303,.182,.112,.024)
    box('ink',0,1.966,z+.06,1.074,.145,.012)
    box('ink',0,1.966,z-.06,1.074,.145,.012)
@@ -712,9 +763,9 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
 
   for t in [-1,1]:
    box('coal',0,1.069,t*9.84,3.096,2.51,.117,.05)
-   box('coal' if orbital else 'walnut',0,1.061,t*9.768,2.991,2.123,.026)
+   box('framedark' if orbital else 'walnut',0,1.061,t*9.768,2.991,2.123,.026)
    box('gasket',0,1.018,t*9.744,.962,2.03,.029,.013)
-   box('alloy',0,1.012,t*9.718,.867,1.972,.024)
+   box('palepanel' if orbital else 'alloy',0,1.012,t*9.718,.867,1.972,.024)
    box('glass',0,1.332,t*9.696,.554,.91,.024,.011)
    box('amber',0,.876,t*9.679,.819,.044,.013)
    for u in [-1,1]:pipe('alloy',(.68*u,.557,t*9.654),(.68*u,1.829,t*9.654),.021,12)
@@ -731,7 +782,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     box(stripe,a*1.645,.529,z,.015,.091,length)
     box('alloy',a*1.641,.394,z,.012,.013,length)
     box(wall,a*1.486,.389,z,.044,.742,length,.013)
-    box('ivory',a*1.48,.764,z,.161,.056,length,.019)
+    if not orbital:box('ivory',a*1.48,.764,z,.161,.056,length,.019)
    box(outer,x,2.143,0,.131,.237,19.654,.046)
    box(outer,x,1.931,.1,.15,.364,15.99,.045)
    box('ink',a*1.587,1.718,.1,.134,.127,15.99)
@@ -753,9 +804,9 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     flange('gasket',a*1.594,1.234,z,.112,(1.169,.946,.067,0),(1.062,.808,.112,0),4)
     flange('ink',a*1.649,1.234,z,.007,(1.118,.859,.135,0),(1.089,.83,.12,0),4)
     for h in [.817,1.649]:box('alloy',a*1.518,h,z,.127,.027,1.122)
-    box('shade',a*1.466,1.632,z,.063,.044,1.114)
-    for k in range(3):box('trim',a*1.394,1.932,z+(k-1)*.13,.168,.039,.022)
-    if not orbital or a>0:box('alloy',a*1.18,1.882,z-.633,.626,.118,.032,.009)
+    if not orbital:box('shade',a*1.466,1.632,z,.063,.044,1.114)
+    for k in range(0 if orbital else 3):box('trim',a*1.394,1.932,z+(k-1)*.13,.168,.039,.022)
+    if not orbital:box('alloy',a*1.18,1.882,z-.633,.626,.118,.032,.009)
     box('shade',a*1.628,-.237,z,.029,.281,1.279,.013)
     box('alloy',a*1.65,-.183,z+.427,.017,.029,.12)
     if orbital:
@@ -824,13 +875,13 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
       pipe('ink',(a*1.727,h,t),(a*1.741,h,t),.039,8)
      box('amber',a*1.692,.811,t,.042,.054,.114)
 
-   if not orbital or a>0:
+   if not orbital:
     box('shade' if orbital else 'ceiling',a*1.221,1.787,0,.598,.043,15.666,.014)
     box('coal' if orbital else 'trim',a*.911,1.811,0,.061,.084,15.661,.024)
     pipe('alloy',(a*.914,1.875,-7.75),(a*.914,1.875,7.75),.018,12)
     box('charcoal' if orbital else 'ceiling',a*1.117,2.088,0,.703,.08,19.439,.029)
     box('coldled' if orbital else 'warmled',a*1.297,1.758,0,.197,.013,15.32)
-   for j in range(12):
+   for j in range(0 if orbital else 12):
     z=(j-5.5)*1.3
     box('gasket' if orbital else 'trim',a*1.464,1.595,z,.081,.052,1.129,.009)
     box(wall,a*1.46,1.589-(j%4)*.018,z,.036,.091+(j%4)*.036,1.091)
@@ -854,7 +905,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
       box(bag,a*1.222,1.925,z,.341,.229,.533,.05)
       for q in [-1,1]:box('gasket',a*1.222,1.926,z+q*.15,.353,.235,.019,.007)
       box('alloy',a*1.042,1.947,z,.026,.039,.149,.008)
-   for j in range(16):
+   for j in range(0 if orbital else 16):
     z=(j-7.5)*1.199
     if orbital and a<0 and abs(z)<2.4:continue
     box('coldled' if orbital else 'warmled',a*.776,2.046,z,.105 if orbital else .173,.028,.849 if orbital else 1.191,.007)
@@ -919,6 +970,11 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    box('coal',.088,.272,0,.064,.343,.872,.024)
    for k in range(8):box('safety',.129,.276,(k-3.5)*.099,.022,.204,.052)
    box('coldled',.084,1.89,0,.02,.024,.648)
+   box('signalred',.083,1.83,0,.016,.05,.72,.003) if 'signalred' in pal else None
+   for t in range(10):
+    q=t*pi/5
+    box('framedark',.082,1.308+.57*sin(q),.4*cos(q),.03,.05,.05,.01)
+    pipe('barealloy' if 'barealloy' in pal else 'alloy',(.096,1.308+.57*sin(q),.4*cos(q)),(.104,1.308+.57*sin(q),.4*cos(q)),.014,8)
  elif kit=='CoachRow':
   for x in ([-1.155,-.646,.646,1.155] if orbital else [-1.221,-.726,-.231,.703,1.196]):
    m='seatweave' if orbital else 'fabric'
@@ -1259,27 +1315,49 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    pipe('coal',(a*.394,-.182,.05),(a*.401,-.182,.05),.092,20)
    for i in range(6):pipe('amber',(a*.403,-.182+.072*cos(i*pi/3),.05+.072*sin(i*pi/3)),(a*.419,-.182+.072*cos(i*pi/3),.05+.072*sin(i*pi/3)),.013,6)
  if orbital and kit=='DisplayArmor':
-  # Return-channel letters mounted on both sides of the instrument panel.
-  material('opal','e7e6d8',.36,.09)
+  # A station name as sign fitters build it: a folded steel name plate bolted over
+  # the left of the screen, two wiring raceways, and four fabricated cans standing
+  # on them. Each can keeps a bare metal rim round a flush opal face. src/hangzhou.ts
+  # paints and lights the plate and the faces by position.
+  material('signplate','3a4146',.62,.25);material('signface','e7e6d8',.36,.02)
+  material('signcan','6f7577',.42,.7)
   font=bpy.data.fonts.load(os.environ.get('HZ_SIGN_FONT','C:/Windows/Fonts/msyhbd.ttc'))
-  for i,ch in enumerate('杭州东站'):
+  def glyphs(body,size,inset,extrude,bevel):
    curve=bpy.data.curves.new('letter','FONT')
-   curve.body=ch;curve.font=font;curve.resolution_u=3
-   curve.extrude=.05;curve.bevel_depth=.006;curve.bevel_resolution=1
+   curve.body=body;curve.font=font;curve.size=size;curve.resolution_u=4
+   curve.offset=-inset;curve.extrude=extrude;curve.bevel_depth=bevel;curve.bevel_resolution=1
+   curve.align_x='CENTER';curve.space_character=1.16 if len(body)>1 else 1
    obj=bpy.data.objects.new('letter',curve);scene.collection.objects.link(obj)
    bpy.context.view_layer.update()
    mesh=bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-   ext=[(min(v.co[k] for v in mesh.vertices),max(v.co[k] for v in mesh.vertices)) for k in range(3)]
+   bpy.data.objects.remove(obj,do_unlink=True);bpy.data.curves.remove(curve)
+   return mesh
+  def mount(name,mesh,side,x,y,z):
+   mat=Matrix.Translation(xyz(side*x,y,side*z))@Matrix.Rotation(pi/2,4,'X')@Matrix.Rotation(0 if side>0 else pi,4,'Y')
+   temp=mesh.copy();temp.transform(mat);be(name,0).from_mesh(temp);bpy.data.meshes.remove(temp)
+  latin=glyphs('HANGZHOU EAST',.118,0,.011,0)
+  for side in [-1,1]:
+   box('signplate',side*-.7,0,side*.093,2.6,1.0,.03)
+   for t in [-1,1]:
+    box('signcan',side*-.7,t*.497,side*.101,2.62,.016,.05,.003)
+    box('signcan',side*(-.7+t*1.303),0,side*.101,.016,1.0,.05,.003)
+    # Raceways with their cover screws.
+    box('signcan',side*-.7,.105+t*.125,side*.121,2.34,.05,.028,.004)
+    for k in range(9):pipe('ink',(side*(-.7+(k-4)*.28),.105+t*.125,side*.135),(side*(-.7+(k-4)*.28),.105+t*.125,side*.138),.007,6)
+    for k in range(5):pipe('alloy',(side*(-.7+(k-2)*.6),t*.452,side*.108),(side*(-.7+(k-2)*.6),t*.452,side*.116),.012,6)
+   mount('signface',latin,side,-.7,-.4,.112)
+   # Supply box with one gland and lead per letter.
+   box('signcan',side*-1.86,-.3,side*.125,.15,.17,.05,.006)
+   for k in range(4):pipe('gasket',(side*-1.785,-.25-.028*k,side*(.119+.004*k)),(side*(-1.612+k*.614),-.25-.028*k,side*(.119+.004*k)),.0062,8);pipe('gasket',(side*(-1.612+k*.614),-.25-.028*k,side*(.119+.004*k)),(side*(-1.612+k*.614),-.05,side*.14),.0062,8)
+  for i,ch in enumerate('杭州东站'):
+   can=glyphs(ch,.6,0,.034,.004);inner=glyphs(ch,.6,.0085,.003,.0015)
+   cy=sum(f(v.co.y for v in can.vertices) for f in (min,max))*.5
+   cx=sum(f(v.co.x for v in can.vertices) for f in (min,max))*.5
    for side in [-1,1]:
-    x=side*(-1.612+i*.614)
-    for k,(name,depth,zc) in enumerate([('alloy',.072,.139),('opal',.016,.183)]):
-     mat=Matrix.Translation(xyz(x,.108,side*zc))@Matrix.Rotation(pi/2,4,'X')@Matrix.Rotation(0 if side>0 else pi,4,'Y')
-     mat=mat@Matrix.Diagonal((.466/(ext[0][1]-ext[0][0]),.461/(ext[1][1]-ext[1][0]),depth/(ext[2][1]-ext[2][0]),1))@Matrix.Translation(Vector([-sum(r)*.5 for r in ext]))
-     temp=mesh.copy();temp.transform(mat);be(name,0).from_mesh(temp);bpy.data.meshes.remove(temp)
-    box('coal',x,.108,side*.096,.608,.636,.023,.008)
-    for dx in [-.279,.279]:
-     for y in [-.177,.393]:pipe('alloy',(x+dx,y,side*.106),(x+dx,y,side*.115),.009,8)
-   bpy.data.objects.remove(obj,do_unlink=True);bpy.data.curves.remove(curve);bpy.data.meshes.remove(mesh)
+    x=-1.612+i*.614-cx;y=.105-cy
+    mount('signcan',can,side,x,y,.176);mount('signface',inner,side,x,y,.2135)
+   for m in (can,inner):bpy.data.meshes.remove(m)
+  bpy.data.meshes.remove(latin)
   bpy.data.fonts.remove(font)
   for a in [-1,1]:
    for t in [-1,1]:
@@ -1333,6 +1411,7 @@ for sign in [-1,1]:
 finish()
 # Legacy modules are kept in this editable kit and exported separately.
 exec(compile((base/'scripts'/'legacy.py').read_text(encoding='utf-8'),'legacy.py','exec'))
+exec(compile((base/'scripts'/'orbital.py').read_text(encoding='utf-8'),'orbital.py','exec'))
 for i,o in enumerate([o for o in scene.objects if not o.parent]):
  o.location=(i%4*6,i//4*24,0)
 scene['geometry_note']='Modular construction kit. Y negative = track direction. Study pieces are not surveyed placements.'

@@ -350,6 +350,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(e.code==='KeyF'){ui.toggleReflections();return}
     if(e.code==='KeyH'){document.body.classList.toggle('help'); return}
     if(e.code==='KeyM'){const muted=audio.toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
+    if(e.code==='KeyG'){ui.toggleAuto();return}
     if(e.code==='KeyP'){ui.togglePerf();return}
     if(e.code==='KeyT'){e.preventDefault();cross();return}
     if(e.code==='Escape'){clear();help(true);return}
@@ -424,11 +425,12 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     pos.addScaledVector(velocity,dt)
     constrain(pos,last)
     const traveled=pos.distanceTo(last)
-    if(!transit.occupied&&moveScale>0)transit.distance+=Math.min(traveled,runSpeed*dt)
     const speed=traveled/Math.max(.0001,dt)
     if(fixedFacing && traveled>.00001)steps.direction=Math.atan2(pos.x-last.x,pos.y-last.y)-(facing+Math.PI)
     else if(!fixedFacing && moveScale)steps.direction=0
     if(steps.advance(dt,traveled,speed,crouch,rotation)){
+      // Turning on the spot also moves the feet, but it is not walking.
+      if(moveScale>0&&speed>.4)transit.step()
       const side=Math.floor(steps.cycle/Math.PI)%2?.111:-.111
       const heading=facing
       const x=pos.x+side*Math.cos(heading)-.17*Math.sin(heading)
@@ -464,6 +466,14 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     update,
     player,steps,get crouch(){return crouch},
     get z(){return pos.y},
+    // Fixed viewpoints for scripted screenshots; only reachable from the dev build.
+    stand(x:number,z:number,heading:number,look:number){
+      clear()
+      pos.set(x,z)
+      aim=yaw=facing=heading
+      tilt=pitch=look
+      steps.reset()
+    },
     get streaming(){return chase.streaming || chase.blend>0}
   }
 }

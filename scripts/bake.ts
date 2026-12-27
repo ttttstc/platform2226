@@ -4,7 +4,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { buildModel, futureModel } from '../src/hangzhou'
 import { trackLevel, waterExtinction } from '../src/waterline'
 import { batchScene } from '../src/batch'
-import { sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
+import { overcastSun, sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { loadCoatings, loadSurfaces } from '../src/surface'
 
@@ -89,6 +89,9 @@ const pathTrace=/*glsl*/`
         vec3 sky=clamp(skyRadiance(dir),vec3(0.),vec3(3.2));
         #ifdef SUMMER
         sum+=weight*mix(vec3(.12,.18,.14),sky*vec3(1.43,1.66,1.86),smoothstep(-.09,.1,dir.y));
+        #elif defined(LEGACY)
+        // Same closed cloud deck as skyDome() draws for 2006.
+        sum+=weight*mix(vec3(.17,.16,.15),vec3(.985,1.,1.03)*mix(.86,1.28,smoothstep(-.02,.8,dir.y))*.95,smoothstep(-.04,.03,dir.y));
         #else
         sum+=weight*mix(vec3(.105,.092,.082),sky*vec3(.32,.36,.41),smoothstep(-.09,.1,dir.y));
         #endif
@@ -163,7 +166,7 @@ async function bake() {
   renderer.debug.onShaderError=(gl,program,vs,fs)=>{
     throw new Error([gl.getProgramInfoLog(program),gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs)].join(' '))
   }
-  const future=location.search==='?future'
+  const future=location.search==='?future',legacy=location.search==='?legacy'
   // Bake against the source radiance and colour swatches, before BC encoding.
   const base='/texture-sources/'
   const loader=new T.TextureLoader()
@@ -185,7 +188,7 @@ async function bake() {
     })
   ])
   sky.wrapS=T.RepeatWrapping
-  const raw=await buildModel(location.search==='?legacy'?3:location.search==='?orbital'?1:0)
+  const raw=await buildModel(legacy?3:location.search==='?orbital'?1:0)
   const model=await (future?futureModel(raw):batchScene(raw))
   const {bvh,paint}=geometryOf(model,future)
   const dir=new Float32Array(rays*4)
@@ -199,10 +202,10 @@ async function bake() {
   directions.needsUpdate=true
   const firstRow={value:0}
   const shader=new T.ShaderMaterial({
-    defines:future?{SUMMER:1}:{},
+    defines:future?{SUMMER:1}:legacy?{LEGACY:1}:{},
     uniforms:{
       sceneBVH:{value:bvh},swatches:{value:paint},sunDir:{value:future?summerSun:sunDir},
-      solarPower:{value:future?summerPower:solarPower},
+      solarPower:{value:future?summerPower:legacy?solarPower.clone().multiplyScalar(overcastSun):solarPower},
       panorama:{value:sky},origin:{value:origin},cells:{value:cells},pitch:{value:pitch},
       directions:{value:directions},firstRow
     },

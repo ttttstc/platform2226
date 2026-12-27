@@ -120,7 +120,8 @@ function wood(path: Vector3[], base: number, tip: number, sides: number) {
   return g
 }
 
-export function woodland(group: Group, tint = 0xffffff) {
+// `fine` breaks distant crowns into more, smaller sprays, for trees seen against a white sky.
+export function woodland(group: Group, tint = 0xffffff, fine = false) {
   const rand = random(62631)
   const barkMaterial = bark(), leafMaterial = plantMaterial('leaves', 'crown')
   leafMaterial.color.setHex(tint)
@@ -257,10 +258,10 @@ export function woodland(group: Group, tint = 0xffffff) {
       const kink = bend.clone().lerp(end, .5)
       kink.x += r * range(-.17, .17); kink.z += r * range(-.17, .17)
       limb(sparse ? [start, bend, end] : [start, bend, kink, end], radius * (.42 - t * .2), radius * .03, sparse ? 4 : 5)
-      cluster(end, height * range(.19, .29) * (sparse ? .66 : openBank && t < .5 ? .46 : 1), false, sparse ? 10 : 7)
-      cluster(bend, height * (openBank ? .085 : sparse ? .13 : .17), false, sparse ? 6 : i % 2 ? 3 : 4)
+      cluster(end, height * range(.19, .29) * (sparse && fine ? .66 : openBank && t < .5 ? .46 : 1), false, sparse ? fine ? 10 : 6 : 7)
+      cluster(bend, height * (openBank ? .085 : sparse && fine ? .13 : .17), false, sparse ? fine ? 6 : 3 : i % 2 ? 3 : 4)
     }
-    cluster(stem[6], height * (sparse ? .17 : .257), false, sparse ? 11 : 7)
+    cluster(stem[6], height * (sparse && fine ? .17 : .257), false, sparse && fine ? 11 : 7)
   }
 
   function vine(points: Vector3[]) {

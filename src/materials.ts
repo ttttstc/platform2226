@@ -360,7 +360,7 @@ class StationLightingModel extends PhysicalLightingModel {
           const rack=smoothstep(.86,1.12,over).mul(smoothstep(1.98,2.03,h)).mul(.72)
           return sky.mul(facing).mul(opening).mul(rack.oneMinus()).div(float(1).add(to.x.mul(to.x).mul(2)).add(to.y.mul(to.y).mul(.8)))
         }
-        const light=row(-1,vec3(2.15,2.24,2.32)).add(row(1,vec3(.95,.95,.93)))
+        const light=row(-1,vec3(1.42,1.48,1.54)).add(row(1,vec3(.5,.5,.49)))
         const distance=abs(sx.sub(.1))
         const underSeat=smoothstep(.26,.6,distance).mul(smoothstep(.1,.45,h).oneMinus())
         const underRack=smoothstep(.75,1.25,distance).mul(smoothstep(1.55,1.98,h)).mul(smoothstep(2.02,1.96,h))

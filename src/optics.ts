@@ -200,7 +200,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     If(luma.lessThan(1).and(pz.lessThanEqual(40)),()=>{
       const ao=sampleBilateralAO(u,pz)
       // Overcast light leaves its only shadows where things touch.
-      out.assign(pixel.mul(mix(pow(max(ao,.001),overcast.mul(openU.mul(.85).sub(.25)).add(1.05)),1,smoothstep(.35,1,luma))))
+      out.assign(pixel.mul(mix(pow(max(ao,.001),overcast.mul(openU.mul(.6).add(.05)).add(1.05)),1,smoothstep(.35,1,luma))))
     })
     return out
   })

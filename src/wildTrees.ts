@@ -257,10 +257,10 @@ export function woodland(group: Group, tint = 0xffffff) {
       const kink = bend.clone().lerp(end, .5)
       kink.x += r * range(-.17, .17); kink.z += r * range(-.17, .17)
       limb(sparse ? [start, bend, end] : [start, bend, kink, end], radius * (.42 - t * .2), radius * .03, sparse ? 4 : 5)
-      cluster(end, height * range(.19, .29) * (openBank && t < .5 ? .46 : 1), false, sparse ? 6 : 7)
-      cluster(bend, height * (openBank ? .085 : .17), false, sparse ? 3 : i % 2 ? 3 : 4)
+      cluster(end, height * range(.19, .29) * (sparse ? .66 : openBank && t < .5 ? .46 : 1), false, sparse ? 10 : 7)
+      cluster(bend, height * (openBank ? .085 : sparse ? .13 : .17), false, sparse ? 6 : i % 2 ? 3 : 4)
     }
-    cluster(stem[6], height * .257, false, 7)
+    cluster(stem[6], height * (sparse ? .17 : .257), false, sparse ? 11 : 7)
   }
 
   function vine(points: Vector3[]) {

@@ -28,21 +28,25 @@ export function checkTextureSupport(renderer:WebGPURenderer){
 
 // Fetch and unpack while the browser negotiates the GPU device. Choosing
 // native BC or the mobile conversion path still requires the live adapter.
-const upgrades=new Map<string,T.CompressedTexture|T.ExternalTexture>()
+type Upgrade={
+  target:T.CompressedTexture|T.ExternalTexture
+  tail:{data:Uint8Array,width:number,height:number}[]
+}
+const upgrades=new Map<string,Upgrade>()
 let refining=false
 export async function refineTextures(renderer:WebGPURenderer){
   if(refining)return
   refining=true
   try{
-    for(const [name,target] of upgrades){
+    for(const [name,upgrade] of upgrades){
+      const {target}=upgrade
       upgrades.delete(name)
       try{
+        const full=await readTexture(name,undefined,false,upgrade)
         if(target instanceof T.ExternalTexture){
-          await readTexture(name,undefined,false,target)
           performance.mark('station-detail-'+name)
           continue
         }
-        const full=await readTexture(name)
         if(!(full instanceof T.CompressedTexture))continue
         // Update in place. Compiled reflection passes also retain this GPU allocation.
         await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
@@ -57,7 +61,7 @@ export async function refineTextures(renderer:WebGPURenderer){
   }finally{refining=false}
 }
 
-export async function readTexture(name:string,adapterReady?:Promise<void>,preview=false,output?:T.ExternalTexture):Promise<T.Texture>{
+export async function readTexture(name:string,adapterReady?:Promise<void>,preview=false,upgrade?:Upgrade):Promise<T.Texture>{
   const small=import.meta.env.PROD&&preview&&name!=='sunrise'&&name!=='summer'
   const url=import.meta.env.BASE_URL+'textures/'+(small?'start/':'')+name+'.ktx2'
   const [bytes]=await Promise.all([
@@ -79,6 +83,13 @@ export async function readTexture(name:string,adapterReady?:Promise<void>,previe
     return {data,width,height}
   })
 
+  // Preserve references to the real preview blocks until their matching
+  // detail arrives. GPU upload clears mip.data on the texture's own wrappers.
+  const tail=small?levels.map(level=>({...level})):[]
+  if(file.keyValue.stationTail){
+    if(!upgrade||(w>>levels.length)!==upgrade.tail[0].width)throw Error('Mismatched mip chain '+name)
+    levels.push(...upgrade.tail)
+  }
   if(small){
     const fullWidth=Number(new TextDecoder().decode(file.keyValue.stationWidth as Uint8Array).replace(/\0/g,''))
     // Reserve the complete mip chain. Replicate native 4x4 blocks in the temporary
@@ -98,6 +109,7 @@ export async function readTexture(name:string,adapterReady?:Promise<void>,previe
   if(adapterReady)await adapterReady
   if(!useNativeBC && gpuDevice){
     const kind=vkFormat===VK_FORMAT_BC5_UNORM_BLOCK?'bc5':hdr?'bc6h':'bc7'
+    const output=upgrade?.target instanceof T.ExternalTexture?upgrade.target:undefined
     const decoded=await decodeBCToGpuTexture(gpuDevice,kind,levels,isMobile || !useNativeBC,output?.sourceTexture)
     if(output)return output
     const map=new T.ExternalTexture(decoded.gpuTexture)
@@ -116,7 +128,9 @@ export async function readTexture(name:string,adapterReady?:Promise<void>,previe
       map.magFilter=T.LinearFilter
       map.anisotropy=isMobile?4:16
     }
-    if(small)upgrades.set(name,map)
+    // The no-BC path already omits the largest mip. If the remaining
+    // chain is wholly present, do not request or re-decode unused blocks.
+    if(small&&decoded.width>tail[0].width)upgrades.set(name,{target:map,tail})
     const origDispose=map.dispose.bind(map)
     map.dispose=()=>{decoded.gpuTexture.destroy();origDispose()}
     return map
@@ -132,6 +146,6 @@ export async function readTexture(name:string,adapterReady?:Promise<void>,previe
     map.anisotropy=8
   }
   map.needsUpdate=true
-  if(small)upgrades.set(name,map)
+  if(small)upgrades.set(name,{target:map,tail})
   return map
 }

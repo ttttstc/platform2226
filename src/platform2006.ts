@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box, label, paint, random, rod } from './parts'
+import { box, label, paint, random, rod, slab } from './parts'
 import { concrete, paving } from './surface'
 import { lowTracks } from './railsTrack'
 import { woodland } from './wildTrees'
@@ -16,7 +16,7 @@ export const oldBenchEvery=3
 
 // Imported material name -> weathered finish.
 const finishes:Record<string,string>={
-  oldgreen:'coachPaint',oldstripe:'coachPaint',oldroof:'coachPaint',locoblue:'coachPaint',lococream:'coachPaint',locoroof:'coachPaint',
+  oldgreen:'coachPaint',oldstripe:'coachPaint',oldroof:'coachPaint',locoblue:'coachPaint',locoglass:'cabGlass',lococream:'coachPaint',locoroof:'coachPaint',
   dustiron:'brakeDust',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
   dirtyglass:'dirtyGlass',curtain:'curtain',soffit:'soffit',skyblue:'fascia',redtile:'glaze',binred:'prop',whiteenamel:'prop',lamphouse:'prop',
   // Interior of 2126, see scripts/orbital.py.
@@ -31,6 +31,8 @@ export function weatheredMaterial(source:T.MeshStandardMaterial){
     m=new T.MeshStandardMaterial({color:source.color,roughness:source.roughness,metalness:source.metalness})
     m.name=source.name
     m.userData.finish=finish
+    // DF11-0302 has a medium blue waist and a cream band above it.
+    if(source.name==='locoblue')m.color.setHex(0x175490)
     if(finish==='dirtyGlass'){m.transparent=true;m.depthWrite=false;m.side=T.DoubleSide}
     if(finish==='curtain')m.side=T.DoubleSide
     weathered.set(source.name,m)
@@ -282,11 +284,20 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
     c.fillStyle='#9e2b20';c.fillRect(0,0,256,320)
     text(c,'消火栓',128,110,72,'#e6dcc6',700,hei);text(c,'火警 119',128,218,50,'#e6dcc6',700,hei)
     age(c,256,320,31)
+    // Rolled lip catches the skylight above the recessed enamel door.
+    c.lineWidth=2;c.strokeStyle='#481815';c.strokeRect(5,5,246,310)
+    c.strokeStyle='#bb5741';c.strokeRect(7,7,242,306)
   })
   for(const [x,z] of [...oldBins,[-16.4,12.55],[17.7,-11.45]])place(g,'Old_Bin',x,.002,z,(r()-.5)*.5)
   for(const z of [0,-36,24]){
-    box(g,fire,.35,1.74,z-.02,.17,.52,.42)
-    face(g,extinguisher,.437,1.74,z-.02,.4,.5,Math.PI/2)
+    const centre=z-.02
+    box(g,iron,.262,1.74,centre,.026,.47,.36)
+    slab(g,fire,.35,1.74,centre,.17,.52,.42,.006)
+    face(g,extinguisher,.437,1.74,centre,.4,.5,Math.PI/2)
+    for(const y of [1.58,1.9])rod(g,fire,.434,y-.028,centre+.2,.434,y+.028,centre+.2,.008)
+    rod(g,iron,.437,1.74,centre-.152,.449,1.74,centre-.152,.018,12)
+    rod(g,pale,.449,1.74,centre-.152,.451,1.74,centre-.152,.012,12)
+    box(g,iron,.452,1.74,centre-.152,.002,.013,.003)
   }
   for(const [x,z] of [...oldBags,[-16,3],[16.2,-20]])place(g,'Old_Luggage',x,.002,z,r()*6)
 

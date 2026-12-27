@@ -15,7 +15,7 @@ import { leafDirectScatterTSL, leafOpticalTSL, leafThicknessTSL } from './foliag
 import { scuffMap, surface } from './surface'
 import { grit, grunge, legacyFinishes, weatherLegacy } from './weathering'
 import { transit, reveal, collapse } from './transit'
-import { avatarVisibility } from './avatarShadow'
+import { avatarVisibility, footVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
 
 import { probesByEra, stationBytes } from './startup'
@@ -64,11 +64,12 @@ function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boole
   const extFront=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny).toVar()
   // The 2006 sky is an even winter overcast.
   if(field.userData.legacy)extFront.assign(mix(vec3(.17,.16,.15),vec3(.93,.96,1),ny))
-  // The neighbouring platforms have roofs too; without probes there, shade them here.
-  if(field.userData.legacy){
-    const across=abs(abs(p.x).sub(17.04))
-    const roofed=smoothstep(5.4,2.4,across).mul(smoothstep(4.75,4.45,p.y)).mul(smoothstep(-.9,-.1,p.y))
-    extFront.mulAssign(mix(vec3(1),mix(vec3(.31,.3,.285),vec3(.4,.4,.4),smoothstep(1.2,4,across)),roofed))
+  // Continue the same roof beyond the last baked probe on all three platforms.
+  if(legacy){
+    const across=abs(at.x)
+    const roofed=smoothstep(2.4,5.4,across).oneMinus().mul(smoothstep(4.45,4.75,p.y).oneMinus())
+      .mul(smoothstep(-.9,-.1,p.y)).mul(smoothstep(99,104,abs(p.z)).oneMinus())
+    extFront.mulAssign(mix(float(1),mix(float(.27),float(.47),smoothstep(1.2,4,across)),roofed))
   }
   const front=extFront.toVar()
   const extBack=needBack?mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny.oneMinus()):null
@@ -141,6 +142,50 @@ type StationMaterialOptions={
   reflection?:boolean
 }
 
+// Old_Shelter repeats every 12 m. Restore the shorter-range changes that the
+// 50 cm probe grid misses, in the same space as the stationary platform meshes.
+function shelterLight(ambient:any,finish:string){
+  const p=positionWorld
+  const repeat=(x:any,length:number)=>x.sub(floor(x.div(length).add(.5)).mul(length))
+  const x=repeat(p.x,17.04).toVar(),side=abs(x)
+  const ends=smoothstep(99,103,abs(p.z)).oneMinus()
+  const roof=ends.mul(smoothstep(4.18,4.76,side).oneMinus()).mul(smoothstep(4.48,4.65,p.y).oneMinus())
+  const edge=smoothstep(.38,4.39,side)
+  // Cool lateral light reaches the two edges. A stopped coach closes off
+  // the left opening and also shades the ballast as it arrives and departs.
+  const behind=nose.sub(p.z)
+  const train=smoothstep(-1.1,1.35,behind).mul(smoothstep(272,276,behind).oneMinus())
+  const gap=abs(p.x.add(5.99))
+  const blocked=train.mul(smoothstep(1.65,4.8,gap).oneMinus()).mul(smoothstep(.14,3.69,p.y).oneMinus())
+  const facing=max(0,normalWorld.x.mul(sign(x)))
+  const fill=edge.mul(.52).add(facing.mul(.17)).sub(.33)
+  const daylight=ambient.mul(float(1).add(fill.mul(roof))).mul(vec3(.989,1.008,1.041))
+  const bed=smoothstep(-.38,.02,p.y).oneMinus().mul(smoothstep(1.32,1.91,gap).oneMinus()).mul(train)
+  const light=daylight.mul(float(1).sub(blocked.mul(.53))).mul(float(1).sub(bed.mul(.79))).toVar()
+  if(finish==='oldFloor'||finish==='soffit'){
+    // The two rows of green lamp housings are 4 m apart longitudinally.
+    // A diffusing shade sends a wide, weak lobe down and a short halo up.
+    const lamp=vec2(side.sub(2.45),repeat(p.z,4))
+    const r2=dot(lamp,lamp)
+    if(finish==='oldFloor'){
+      const crossBeam=abs(repeat(p.z,12))
+      const clearance=smoothstep(.15,2.06,crossBeam).mul(.38).add(.62)
+      const pool=exp(r2.mul(-1.04)).mul(max(0,normalWorld.y)).mul(roof).mul(clearance)
+      light.addAssign(vec3(.254,.185,.109).mul(pool))
+      const post=max(vec2(0),vec2(side.sub(.3),crossBeam.sub(.355)))
+      // First pair of benches starts 2.077 m past the post at z=-96.
+      const bench=max(vec2(0),vec2(side.sub(.35),abs(repeat(p.z.add(96-2.077),36)).sub(1.06)))
+      const contact=exp(dot(post,post).mul(-5.7)).mul(.39).add(exp(dot(bench,bench).mul(-5.1)).mul(.23))
+      light.mulAssign(float(1).sub(contact.mul(ends)))
+    }else{
+      const height=abs(p.y.sub(4.41))
+      const halo=float(.061).div(r2.add(height.mul(height).mul(1.9)).add(.117))
+      light.addAssign(vec3(.86,.64,.37).mul(halo).mul(roof).mul(smoothstep(3.8,4.4,p.y)))
+    }
+  }
+  return light
+}
+
 class StationLightingModel extends PhysicalLightingModel {
   private opts:StationMaterialOptions
   private sampledMap:any
@@ -173,9 +218,11 @@ class StationLightingModel extends PhysicalLightingModel {
           this.leafOpt.transmission,this.leafOpt.opticalDepth)
       )
     }
-    const avatarLight=avatarVisibility(positionWorld)
-    reflectedLight.directDiffuse.mulAssign(avatarLight)
-    reflectedLight.directSpecular.mulAssign(avatarLight)
+    if(!this.opts.field.userData.legacy){
+      const avatarLight=avatarVisibility(positionWorld)
+      reflectedLight.directDiffuse.mulAssign(avatarLight)
+      reflectedLight.directSpecular.mulAssign(avatarLight)
+    }
     if(this.opts.finish==='matteSign'||this.opts.finish==='cloth')reflectedLight.directSpecular.mulAssign(this.opts.finish==='cloth'?.08:0)
     if(this.opts.moving){
       // The car is excluded from the baked station shadow; test its own roof.
@@ -213,7 +260,10 @@ class StationLightingModel extends PhysicalLightingModel {
   indirectSpecular(builder:any){
     const {field,weather}=this.opts
     const {front:ibl,back:backside}=stationLightPairTSL(field,positionWorld,normalWorld,!!this.leafOpt)
-    builder.context.iblIrradiance.assign(weather?ibl.mul(1.21):field.userData.legacy?ibl.mul(1.06).add(.012):ibl.mul(vec3(1.218,1.234,1.277)).add(vec3(.084,.086,.09)))
+    if(field.userData.legacy){
+      const base=ibl.mul(1.06).add(.012)
+      builder.context.iblIrradiance.assign(this.opts.moving?base:shelterLight(base,this.opts.finish))
+    }else builder.context.iblIrradiance.assign(weather?ibl.mul(1.21):ibl.mul(vec3(1.218,1.234,1.277)).add(vec3(.084,.086,.09)))
     if(!weather&&!field.userData.orbital&&!field.userData.legacy){
       // Cross-platform soffit starts at z=8. Daylight enters from the west
       // opening and the transverse gap, with separate pools below the downlights.
@@ -388,12 +438,48 @@ class StationLightingModel extends PhysicalLightingModel {
     // The canopy blocks most of the key. Retain the walking silhouette in the
     // softer directional skylight on horizontal paving, including covered bays.
     if(this.opts.floor||this.opts.finish==='oldFloor'){
-      const visibility=avatarVisibility(positionWorld)
-      builder.context.iblIrradiance.mulAssign(mix(float(.68),float(1),visibility))
+      const stone=!field.userData.orbital&&!weather
+      const visibility=field.userData.legacy?footVisibility(positionWorld)
+        :mix(float(stone?.51:.68),float(1),avatarVisibility(positionWorld))
+      builder.context.iblIrradiance.mulAssign(visibility)
     }
     super.indirectSpecular(builder)
     if(this.opts.finish==='matteSign'||this.opts.finish==='cloth'||this.opts.finish==='seatFabric'){
       builder.context.reflectedLight.indirectSpecular.mulAssign(this.opts.finish==='cloth'?.08:this.opts.finish==='seatFabric'?.3:0)
+    }else if(this.opts.finish==='cabGlass'){
+      // A pitched windscreen sees the bright slit between the roofs. Trace
+      // a reflected ray up to the eaves, so each pane responds separately
+      // as the locomotive passes. Keep the rubber and wipers dark.
+      const view=positionViewDirection.transformDirection(cameraWorldMatrix)
+      const ray=view.negate().reflect(normalWorld)
+      const y=positionWorld.y
+      const height=float(4.51).sub(y)
+      const x=positionWorld.x.add(ray.x.mul(height).div(max(.05,ray.y)))
+      const sky=smoothstep(-13.1,-12.32,x).mul(smoothstep(-4.7,-3.9,x).oneMinus())
+      const open=sky.mul(smoothstep(.035,.48,ray.y))
+      const grazing=pow4(float(1).sub(clamp(dot(view,normalWorld),0,1)))
+      const pane=abs(positionWorld.x.add(5.99))
+      const rim=smoothstep(.51,.598,abs(pane.sub(.69))).max(smoothstep(.31,.38,abs(y.sub(2.36))))
+      const tint=smoothstep(-.68,-.32,ray.x).mul(.078).add(.012)
+      const skyLight=tint.mul(smoothstep(-.05,.89,ray.y).mul(.68).add(.54))
+      const fascia=abs(x.add(8.52)).sub(4.205)
+      const eave=smoothstep(.04,.235,abs(fascia)).oneMinus().mul(smoothstep(.02,.11,ray.y))
+      const sill=y.sub(2.06).add(ray.y.sub(.6).mul(.14)).add(ray.x.mul(.043))
+      const lower=exp(abs(sill).mul(-38)).mul(.022)
+      const visor=smoothstep(2.52,2.74,y.add(ray.x.mul(.048)))
+      // Parallax behind the glass: the rear cab stays dark, with side light
+      // from the narrow return windows, partly hidden by the inner frame.
+      const forward=smoothstep(.63,.91,abs(normalWorldGeometry.z))
+      const back=positionWorld.xy.sub(view.xy.mul(.86).div(max(.29,abs(view.z))))
+      const jamb=abs(back.x.add(5.99))
+      const side=smoothstep(.84,1.34,jamb).mul(smoothstep(1.86,2.18,back.y))
+        .mul(smoothstep(2.41,2.75,back.y).oneMinus()).mul(forward)
+      const shade=smoothstep(2.34,2.52,back.y).mul(forward)
+      const inside=side.mul(.016).add(.002).mul(open.mul(.67).oneMinus())
+      builder.context.reflectedLight.indirectSpecular.mulAssign(float(1).sub(shade.mul(.32)))
+      const sheen=mix(float(.004),skyLight,open).add(inside).add(grazing.mul(.072))
+        .mul(float(1).sub(rim.mul(.42)).sub(visor.mul(.41))).mul(eave.mul(.65).oneMinus())
+      builder.context.reflectedLight.indirectSpecular.addAssign(vec3(.63,.855,.94).mul(sheen).add(vec3(.8,.84,.82).mul(lower)))
     }else if(this.opts.moving){
       // Local strip-light highlights inside the car; the station cube alone
       // reflects a canopy even from within an enclosed vestibule.
@@ -403,6 +489,7 @@ class StationLightingModel extends PhysicalLightingModel {
       const upper=field.userData.orbital?smoothstep(2.59,2.63,positionWorld.y):float(0)
       const ceiling=field.userData.legacy?float(3.17):field.userData.orbital?mix(2.307,4.776,upper):float(2.041)
       const room=smoothstep(1.534,1.608,abs(sx)).oneMinus().mul(smoothstep(.012,.132,ceiling.sub(positionWorld.y)))
+        .mul(field.userData.legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
       const toLamp=ceiling.sub(positionWorld.y).div(max(.05,reflected.y))
       const strip=abs(abs(sx.add(toLamp.mul(reflected.x))).sub(mix(1.08,.827,upper)))
       const near=smoothstep(.02,roughness.mul(1.1).add(.12),strip).oneMinus()
@@ -529,7 +616,20 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const baseEm=source.userData.paintEmissive
         ? diffuseColor.rgb.mul(attribute('emissiveGain','float'))
         : materialEmissive
-      this.emissiveNode=baseEm.mul(eclipseElectricalTSL(positionWorld))
+      let emission=baseEm.mul(eclipseElectricalTSL(positionWorld))
+      if(opts.finish==='dieselLens'){
+        // DF11 brow and marker lenses, including the rolled rim between the
+        // bright centre and its black gasket. Radii match Old_Diesel.
+        const y=positionWorld.y,high=step(2.4,y)
+        const xy=vec2(abs(positionWorld.x.add(5.99)).sub(high.oneMinus().mul(1.2)),y.sub(mix(1.545,3.2,high)))
+        const radius=mix(.074,.205,high)
+        const d=dot(xy,xy).div(radius.mul(radius))
+        const core=exp(d.mul(-5.6)),ring=exp(abs(d.sub(.61)).mul(-14))
+        const flute=sin(xy.x.mul(386)).mul(.028).add(.145)
+        const lens=core.mul(1.4).add(ring.mul(.22)).add(flute).mul(smoothstep(.67,.98,d).oneMinus())
+        emission=emission.mul(lens)
+      }
+      this.emissiveNode=emission
     }
     if(opts.weather){
       const motion=source.userData.swim?undulateTSL():opts.finish==='riverGrass'?currentTSL():source.userData.sway?flutterTSL():null
@@ -783,7 +883,8 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const y=legacy?positionWorld.y.sub(.817):positionWorld.y
       const foot=smoothstep(.16,.39,abs(sx.sub(.23))).mul(smoothstep(.01,.65,y).oneMinus())
       const rack=smoothstep(.86,1.4,abs(sx)).mul(smoothstep(.03,.4,abs(y.sub(legacy||this.opts.field.userData.orbital?1.97:1.704))).oneMinus())
-      diffuseColor.rgb.mulAssign(float(1).sub(foot.mul(.51)).sub(rack.mul(.36)))
+      const coach=legacy?step(positionWorld.z.sub(nose),-19.95):float(1)
+      diffuseColor.rgb.mulAssign(float(1).sub(foot.mul(.51).add(rack.mul(.36)).mul(coach)))
       if(legacy){
         const z=positionWorld.z.sub(nose).add(32.75)
         const segment=z.sub(floor(z.div(25.5).add(.5)).mul(25.5))
@@ -791,7 +892,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         const seam=smoothstep(.51,.784,pitch).mul(smoothstep(.291,.84,abs(sx)))
         const low=smoothstep(.52,.93,y).oneMinus()
         const interior=smoothstep(1.38,1.51,abs(sx)).oneMinus().mul(smoothstep(10.18,10.82,abs(segment)).oneMinus())
-        const contact=seam.mul(.45).mul(low).mul(interior)
+        const contact=seam.mul(.45).mul(low).mul(interior).mul(coach)
         const d=texture(aggregate,vec2(positionWorld.y.mul(.44),segment.mul(.49))).g
         const dirt=texture(aggregate,vec2(positionWorld.y.mul(.053),segment.mul(2.1))).g
         const rub=smoothstep(.021,.177,d).mul(.165).add(dirt.mul(.565)).add(.842)

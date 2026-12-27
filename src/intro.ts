@@ -21,7 +21,13 @@ export function ticketGate(place:string){
   const boarded=()=>document.body.classList.remove('boarding')
 
   // The train loses speed as the station comes closer to being ready.
-  function speed(rate:number){for(const a of moving)a.updatePlaybackRate(rate)}
+  function speed(rate:number){
+    for(const a of moving){
+      if(!rate){a.pause();continue}
+      a.updatePlaybackRate(rate)
+      if(a.playState==='paused')a.play()
+    }
+  }
 
   function lean(event:PointerEvent){
     if(!waiting||event.pointerType!=='mouse')return
@@ -110,10 +116,12 @@ export function ticketGate(place:string){
       code.setAttribute('aria-valuenow',String(Math.round(percent)))
       if(!failed)status.textContent=Math.round(percent)+'%'
       for(const row of rows)row.classList.toggle('on',percent>=Number(row.dataset.at)||row.classList.contains('on'))
-      const near=Math.min(1,Math.max(0,(percent-30)/60))
+      const near=Math.min(1,Math.max(0,(percent-24)/32))
       // The long blur of a fast train gives way to separate windows.
       loading.style.setProperty('--fast',percent>=36?'0':'1')
-      speed(1-.78*near)
+      // Stop the train while WebGPU compiles the station. The print still
+      // advances. Resume the slow roll when the ticket can be punched.
+      speed(direct||percent>=56?0:1-.94*near)
     },
     ready(){
       if(failed)return
@@ -132,6 +140,7 @@ export function ticketGate(place:string){
     fail(message:string){
       failed=true
       waiting=false
+      speed(0)
       for(const a of loading.getAnimations())a.cancel()
       loading.style.removeProperty('mask')
       loading.style.removeProperty('-webkit-mask')

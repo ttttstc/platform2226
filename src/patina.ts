@@ -35,16 +35,21 @@ export async function decayMap(){
   for(let j=0;j<8;j++){
     if(j%2===0)await yieldPage()
     const k=4<<j,step=n/k
-    const field=Float32Array.from({length:k*k},()=>rng()-.5)
+    const field=new Float32Array(k*k)
+    for(let i=0;i<field.length;i++)field[i]=rng()-.5
+    // The two axes share the same sample positions for every row and column.
+    const lo=new Uint16Array(n),hi=new Uint16Array(n),blend=new Float64Array(n)
+    for(let i=0;i<n;i++){
+      lo[i]=Math.floor(i/step);hi[i]=(lo[i]+1)%k
+      blend[i]=T.MathUtils.smoothstep(i/step-lo[i],0,1)
+    }
     const weight=158*Math.pow(.694,j)
     for(let y=0;y<n;y++){
-      const y0=Math.floor(y/step),y1=(y0+1)%k
-      const v=T.MathUtils.smoothstep(y/step-y0,0,1)
+      const a=lo[y]*k,b=hi[y]*k,v=blend[y]
       for(let x=0;x<n;x++){
-        const x0=Math.floor(x/step),x1=(x0+1)%k
-        const u=T.MathUtils.smoothstep(x/step-x0,0,1)
-        sum[y*n+x]+=weight*lerp(lerp(field[y0*k+x0],field[y0*k+x1],u),
-          lerp(field[y1*k+x0],field[y1*k+x1],u),v)
+        const x0=lo[x],x1=hi[x],u=blend[x]
+        sum[y*n+x]+=weight*lerp(lerp(field[a+x0],field[a+x1],u),
+          lerp(field[b+x0],field[b+x1],u),v)
       }
     }
   }

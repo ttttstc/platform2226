@@ -8,7 +8,7 @@ import { belongings } from './belongings'
 import {batchScene} from './batch'
 import {lightMaterials} from './materials'
 import {craftAt,craftStep} from './daylight'
-import {oldDoors,doorOffsets,doorPositions,stopZ,transit} from './transit'
+import {oldDoors,doorOffsets,doorPositions,schedule,stopZ,transit} from './transit'
 
 // Bound train-local eyes including the mirrored eye. The sign of n.(eye-p)
 // changes at most once as a car moves along Z. Bucket those thresholds so
@@ -342,7 +342,8 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   tail.position.z=-247.11
   tail.rotation.y=Math.PI
   train.add(cab,tail)
-  train.position.set(-5.99,0,-140)
+  // Prepare the same sight lines used by the destination's first frame.
+  train.position.set(-5.99,0,schedule(0).z)
   scene.add(train)
   const arm=orbital?await serviceArm(scene,field):undefined
   return (z:number,eye:T.Vector3)=>{
@@ -744,30 +745,53 @@ async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.
   const make=async(raw:T.Group)=>{const b=await batchScene(raw);lightMaterials(b,field,true);return b}
   const one=(name:string)=>{const g=new T.Group();place(g,name,0,0,0);return make(g)}
   const [near,far,fine,coarse]=await Promise.all([make(nearRaw),make(farRaw),one('HZ_Seat'),one('HZ_SeatFar')])
+  // The 26 m detail window can intersect at most two coach centres, 20 m
+  // apart. Reuse the even and odd interiors instead of creating 12 sets of
+  // draw bindings on the first passage of the train.
+  const cabins=[near,near.clone()]
+  // Submit the close interiors outside the far plane so the corresponding
+  // distant shells are also warmed, with no coincident surfaces in the fade.
+  for(const cabin of cabins)cabin.position.z=-640
+  train.add(...cabins)
   const shells=Array.from({length:cars},(_,j)=>{
-    const z=-17.25-20*j,a=near.clone(),b=far.clone()
-    a.position.z=b.position.z=z;a.visible=false
-    train.add(a,b)
+    const z=-17.25-20*j,b=far.clone()
+    b.position.z=z
+    train.add(b)
     const seats=coarse.children.filter((o):o is T.Mesh=>o instanceof T.Mesh).map(src=>{
       const m=new T.InstancedMesh(src.geometry,src.material,spots.length)
       spots.forEach((p,i)=>m.setMatrixAt(i,new T.Matrix4().makeTranslation(p.x,p.y,p.z)))
       m.computeBoundingSphere();m.position.z=z;m.receiveShadow=true;train.add(m);return m
     })
-    return {z,a,b,seats,key:''}
+    return {z,cabin:cabins[j%2],b,seats,key:''}
   })
   const hero=fine.children.filter((o):o is T.Mesh=>o instanceof T.Mesh).map(src=>{
     const m=new T.InstancedMesh(src.geometry,src.material,close)
-    m.frustumCulled=false;m.count=0;m.visible=false;m.receiveShadow=true;train.add(m);return m
+    m.setMatrixAt(0,new T.Matrix4().makeTranslation(0,0,-640))
+    m.frustumCulled=false;m.count=1;m.receiveShadow=true;train.add(m);return m
   })
+  // Include both interiors and a seat in both preflight views. Otherwise
+  // seven pipelines compile synchronously when the first coach draws level.
+  // Restore culling before the first visible frame, regardless of view angle.
+  const warm=cabins.flatMap(c=>c.children).filter(o=>o.frustumCulled)
+  for(const o of warm)o.frustumCulled=false
   const at=new T.Matrix4(),last=new T.Vector3(1e9,0,0),local=new T.Vector3()
   return (trainZ:number,eye:T.Vector3)=>{
+    if(warm.length){
+      for(const o of warm)o.frustumCulled=true
+      warm.length=0
+    }
     local.set(eye.x+5.99,eye.y,eye.z-trainZ)
     if(local.distanceToSquared(last)<.04)return
     last.copy(local)
     let used=0
+    for(const cabin of cabins)cabin.visible=false
     for(const car of shells){
       const dz=Math.abs(local.z-car.z)
-      car.a.visible=dz<13;car.b.visible=!car.a.visible
+      car.b.visible=dz>=13
+      if(!car.b.visible){
+        car.cabin.position.z=car.z
+        car.cabin.visible=true
+      }
       const chosen:number[]=[]
       if(dz<10+reach)spots.forEach((p,i)=>{
         // The other deck is only glimpsed through the stair opening.

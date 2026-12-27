@@ -10,7 +10,7 @@ import { random } from './parts'
 // water along the platform edge, dented sheet steel and brown brake dust.
 // Everything is sampled from one small texture in metres, so neighbouring
 // parts share the same stains and a close-up never shows a stretched photo.
-export const legacyFinishes=new Set(['oldFloor','soffit','fascia','coachPaint','brakeDust','vinyl','cabinPaint','lino','dirtyGlass','glaze','curtain','render','prop','slat',
+export const legacyFinishes=new Set(['oldFloor','soffit','fascia','coachPaint','brakeDust','vinyl','cabinPaint','lino','dirtyGlass','cabGlass','glaze','curtain','render','prop','slat',
   // 2126: used every day, kept clean, worn only where hands and boots go.
   'moulded','coated','brushed','deck','seatFabric'])
 
@@ -164,9 +164,10 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     base.assign(mix(base,rgb(0xcac7bb).mul(mix(.8,1.03,fine.g)),paint.mul(.88)))
     // Decades of lavatory water, oil and brake dust under the standing coaches.
     const tongue=at(vec2(local.mul(.06),w.z.mul(.39)))
-    const reach=float(.86).add(tongue.r.sub(.5).mul(.24)).add(mid.r.sub(.5).mul(.2)).add(broad.r.sub(.5).mul(.24))
+    const reach=float(.41).add(tongue.r.sub(.5).mul(.37)).add(mid.r.sub(.5).mul(.25)).add(broad.r.sub(.5).mul(.26))
     const drop=smoothstep(.972,.99,at(w.xz.mul(vec2(.93,.83)).add(.7)).g).mul(smoothstep(1.7,.9,edge))
-    const oil=max(smoothstep(reach.add(.09),reach.sub(.1),edge).mul(fine.r.mul(.22).add(.72)),drop.mul(.7)).toVar()
+    const runoff=smoothstep(.28,.74,tongue.g.mul(.71).add(broad.g.mul(.29)))
+    const oil=max(smoothstep(reach.add(.105),reach.sub(.15),edge).mul(fine.r.mul(.22).add(.59)).mul(runoff),drop.mul(.53)).toVar()
     const damp=smoothstep(reach.add(.42),reach.sub(.05),edge).mul(.2)
     const wet=smoothstep(.36,.8,tongue.g.mul(.6).add(mid.g.mul(.5))).mul(oil)
     base.mulAssign(float(1).sub(damp))
@@ -181,7 +182,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     base.assign(mix(base,mix(rgb(0x3f3a33),rgb(0x6c665b),face.g).mul(mix(float(.8),float(1.05),streak.g)),wall))
     diffuseColor.rgb.assign(base)
     const rough=mix(float(.86),float(.6),tread.mul(mid.r)).add(fine.g.sub(.5).mul(.12)).sub(patch.mul(.08))
-    roughVar.assign(clamp(mix(mix(rough,float(.72),oil),float(.3),wet.mul(.9)),.28,.95))
+    roughVar.assign(clamp(mix(mix(rough,float(.72),oil),float(.47),wet.mul(.65)),.28,.95))
     metalVar.assign(0)
     return seams.mul(-.0034).add(grain.sand.mul(.0011)).sub(grain.pit.mul(.0014)).add(fine.g.mul(.0009)).add(patch.mul(.0022)).add(paint.mul(.0006)).mul(wet.oneMinus()).mul(detail)
   }
@@ -193,7 +194,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const big=at(p),mid=at(p.mul(3.7).add(.41)),fine=at(p.mul(17))
     const field=big.r.mul(.62).add(mid.g.mul(.29)).add(fine.g.mul(.09)).toVar()
     // Damp enters at the outer edge; beams keep more of their coat.
-    const loss=mix(float(.25),float(.4),smoothstep(2.1,4,local)).mul(mix(float(.72),float(1),flat))
+    const loss=mix(float(.228),float(.354),smoothstep(2.1,4,local)).mul(mix(float(.72),float(1),flat))
     const d=loss.sub(field).toVar()
     const bare=smoothstep(-.004,.006,d).toVar()
     const deep=smoothstep(.105,.122,d.add(mid.r.sub(.5).mul(.09))).toVar()
@@ -276,16 +277,26 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
 
   if(finish==='glaze'){
     // Fired tiles differ slightly; hands and trolleys leave a dull lower half.
-    const cell=floor(vec2(w.x.add(w.z).mul(9.5),w.y.div(.203)))
-    const tint=hash(cell.x.add(cell.y.mul(57)))
+    // Match Old_Shelter's six tiles on each long face, five on each end.
+    // The first course is centred at 205 mm, not on the grout line.
+    const bay=floor(w.z.div(12).add(.5)),platform=floor(w.x.div(17.04).add(.5))
+    const x=w.x.sub(platform.mul(17.04)),z=w.z.sub(bay.mul(12))
+    const across=mix(x.div(.106).add(.5),z.div(.106),step(.5,abs(up.x)))
+    const uv=vec2(across,w.y.sub(.205).div(.203).add(.5)).toVar()
+    const cell=floor(uv)
+    const tint=hash(cell.x.add(cell.y.mul(57)).add(bay.mul(17)).add(platform.mul(139)))
     const mid=at(vec2(w.x.add(w.z).mul(.31),w.y.mul(.27)))
     const dirt=smoothstep(.55,.0,w.y).mul(.5).add(mid.r.mul(.24))
     diffuseColor.rgb.mulAssign(mix(float(.72),float(1.2),tint))
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.115,.09,.07),dirt))
     roughVar.assign(clamp(float(.13).add(dirt.mul(.75)).add(mid.g.mul(.12)),.16,.85));metalVar.assign(.02)
     // Each tile was pressed into the mortar at its own small angle.
-    const inside=fract(vec2(w.x.add(w.z).mul(9.5),w.y.div(.203))).sub(.5)
-    return at(vec2(w.x.add(w.z).mul(1.9),w.y.mul(1.9))).r.mul(.0007).add(inside.x.mul(tint.sub(.5)).mul(.009)).add(inside.y.mul(hash(tint.mul(9)).sub(.5)).mul(.012)).mul(detail)
+    const inside=fract(uv).sub(.5)
+    const bevel=smoothstep(.39,.49,max(abs(inside.x),abs(inside.y)))
+    diffuseColor.rgb.mulAssign(float(1).sub(bevel.mul(.14)))
+    return at(vec2(w.x.add(w.z).mul(1.9),w.y.mul(1.9))).r.mul(.00038)
+      .add(inside.x.mul(tint.sub(.5)).mul(.005)).add(inside.y.mul(hash(tint.mul(9)).sub(.5)).mul(.007))
+      .sub(bevel.mul(.00082)).mul(detail)
   }
 
   const along=(moving?w.z.sub(nose):w.z).toVar()
@@ -351,6 +362,15 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     return knit.mul(.00005).add(mid.r.mul(.0004).mul(detail))
   }
   const side=abs(w.x.add(5.99))
+  if(finish==='cabGlass'){
+    const pane=vec2(w.x.add(along),w.y)
+    const film=at(pane.mul(vec2(.86,.22))).g
+    const spots=at(pane.mul(3.8)).a
+    roughVar.assign(film.mul(.07).add(.069))
+    metalVar.assign(.035)
+    diffuseColor.rgb.mulAssign(film.mul(.35).add(.86))
+    return spots.mul(.000018).mul(detail)
+  }
   if(finish==='coachPaint'){
     // Sheet steel welded to a frame: the panels between the ribs have sunk.
     const roof=smoothstep(3.17,3.27,w.y)

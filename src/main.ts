@@ -234,7 +234,7 @@ async function boot() {
       camera.updateProjectionMatrix()
     }
     const speed=walk.update(dt,elapsed)
-    film.pose?.(walk.player,walk.steps.cycle,walk.steps.weight,walk.crouch)
+    film.pose?.(walk.player,elapsed,walk.steps,walk.crouch)
     nose.value=transit.position
     world.traffic?.(transit.railSeconds,camera.position)
     perf.setFuture(transit.age.value>=.5)
@@ -248,6 +248,7 @@ async function boot() {
   frame(prev)
   ui.progress(100)
   ui.ready()
+  void film.loadShadow?.()
   void refineTextures(renderer)
 }
 boot().catch(error=>{

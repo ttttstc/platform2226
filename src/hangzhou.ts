@@ -216,7 +216,11 @@ async function loadKit(era:number){
   }
   if(mat.name==='lamp'){
    const group=o.parent?.name
-   o.material=group==='HZ_Coach'||group==='Coach'||group==='HZ_Railcar'||group==='HZ_Lift'||group==='HZ_ControlRoom'?lamp:signal
+   if(era===3){
+    const lens=new T.MeshStandardMaterial({color:0x565c5d,roughness:.19,metalness:.27,emissive:0xffe6bc,emissiveIntensity:1.72})
+    lens.userData.finish='dieselLens'
+    o.material=lens
+   }else o.material=group==='HZ_Coach'||group==='Coach'||group==='HZ_Railcar'||group==='HZ_Lift'||group==='HZ_ControlRoom'?lamp:signal
   }
   if(mat.name==='alloy'&&o.parent?.name==='HZ_Mechanic')skinPart(o,'HZ_Cover',mat)
   else if(mat.name==='alloy'){

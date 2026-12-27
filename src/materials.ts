@@ -13,7 +13,7 @@ import { undulateTSL } from './fish'
 import { currentTSL } from './rivergrass'
 import { leafDirectScatterTSL, leafOpticalTSL, leafThicknessTSL } from './foliage'
 import { scuffMap, surface } from './surface'
-import { grunge, legacyFinishes, weatherLegacy } from './weathering'
+import { grit, grunge, legacyFinishes, weatherLegacy } from './weathering'
 import { transit, reveal, collapse } from './transit'
 import { avatarVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
@@ -343,14 +343,20 @@ class StationLightingModel extends PhysicalLightingModel {
           const to=vec3(float(s*1.5).sub(sx),float(1.42).sub(h),0)
           const near=smoothstep(1.5,.35,abs(to.x)).mul(.62)
           const opening=mix(float(.62),bay.mul(1.24),near)
-          const facing=max(0,dot(normalWorld,normalize(to.add(.0001))).mul(.8).add(.2))
-          return sky.mul(facing).mul(opening).div(float(1).add(dot(to,to).mul(.95)))
+          // Seat backs look along the coach and see the row of sashes edge-on.
+          const along=abs(normalWorld.z).mul(.42).div(abs(to.x).mul(.9).add(1))
+          const facing=max(0,dot(normalWorld,normalize(to.add(.0001))).mul(.88).add(.12)).add(along)
+          // Racks and luggage stand between the sashes and the ceiling above them.
+          const rise=float(1.98).sub(h).div(float(1.42).sub(h).min(-.01))
+          const over=mix(sx,float(s*1.5),clamp(rise,0,1)).mul(s)
+          const rack=smoothstep(.86,1.12,over).mul(smoothstep(1.98,2.03,h)).mul(.72)
+          return sky.mul(facing).mul(opening).mul(rack.oneMinus()).div(float(1).add(to.x.mul(to.x).mul(1.12)).add(to.y.mul(to.y).mul(.8)))
         }
-        const light=row(-1,vec3(.92,.97,1.03)).add(row(1,vec3(.45,.45,.44)))
+        const light=row(-1,vec3(1.34,1.4,1.46)).add(row(1,vec3(.6,.6,.585)))
         const distance=abs(sx.sub(.1))
         const underSeat=smoothstep(.26,.6,distance).mul(smoothstep(.1,.45,h).oneMinus())
         const underRack=smoothstep(.75,1.25,distance).mul(smoothstep(1.55,1.98,h)).mul(smoothstep(2.02,1.96,h))
-        const bounce=vec3(.075,.072,.064).mul(normalWorld.y.mul(-.28).add(1)).mul(mix(float(1),float(.52),vestibule))
+        const bounce=vec3(.092,.086,.074).mul(normalWorld.y.mul(-.38).add(1)).mul(mix(float(1),float(.52),vestibule))
         // Two stops below the platform: exposing for the room burns out the windows.
         soft.assign(light.mul(mix(float(1),float(.4),vestibule)).add(bounce)
           .mul(float(1).sub(underSeat.mul(.74))).mul(float(1).sub(underRack.mul(.45))).mul(.42))
@@ -662,7 +668,8 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       // Stretched gravel leaves a rash of short dashes; long soft runs need plain noise.
       const runOff=orbital?pow4(texture(grunge(),uvPaint.mul(vec2(.61,.043))).g).mul(.34).mul(smoothstep(.45,.9,texture(grunge(),uvPaint.mul(vec2(.137,.091)).add(.31)).g)):texture(aggregate,uvPaint.mul(vec2(1.39,.064))).g
       const drip=smoothstep(.129,.342,runOff).mul(smoothstep(.11,.23,stains))
-      diffuseColor.rgb.mulAssign(float(1).sub(drip.mul(.19)))
+      const fresh=orbital||this.opts.field.userData.legacy?1:.3
+      diffuseColor.rgb.mulAssign(float(1).sub(drip.mul(.19*fresh)))
       roughVar.addAssign(drip.mul(.21))
       if(orbital){
         const scale=texture(surface('metal032'),uvPaint.mul(.68)).toVar()
@@ -692,10 +699,26 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
           roughVar.assign(clamp(roughVar.add(marks.mul(.14)).add(chips.mul(.2)),.18,.92))
         }
       }
-      diffuseColor.rgb.mulAssign((orbital?mix(float(1),patina,.55):patina).mul(orbital?float(.93).add(cracks.mul(.07)):float(.74).add(cracks.mul(.26))))
-      diffuseColor.rgb.mulAssign(float(1).sub(baseGrime.mul(float(.14).add(stains.mul(.46)))))
-      diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.106,.056,.027),pitting.mul(.26).mul(float(1).sub(metalVar.mul(.6)))))
+      diffuseColor.rgb.mulAssign(mix(float(1),patina,orbital?.55:fresh<1?.4:1).mul(orbital?float(.93).add(cracks.mul(.07)):float(fresh<1?.92:.74).add(cracks.mul(fresh<1?.08:.26))))
+      diffuseColor.rgb.mulAssign(float(1).sub(baseGrime.mul(fresh).mul(float(.14).add(stains.mul(.46)))))
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.106,.056,.027),pitting.mul(.26*fresh).mul(float(1).sub(metalVar.mul(.6)))))
       roughVar.assign(clamp(roughVar.add(pitting.mul(.25)).add(cracks.oneMinus().mul(.22)),.08,.98))
+      // Sand-sized relief on every bare paint and casting, and iron dust
+      // from the wheels over everything that lies in the track bed.
+      // The 2026 hall has only just been handed over: keep the grain, lose the dirt.
+      const skin=grit(uvPaint)
+      const age=orbital||this.opts.field.userData.legacy?1:.3
+      diffuseColor.rgb.mulAssign(skin.sand.mul(mix(float(.3*Math.max(.45,age)),float(.1*age),metalVar)).add(1).mul(float(1).sub(skin.pit.mul(.12*age))))
+      roughVar.addAssign(skin.sand.mul(.12))
+      if(!moving){
+        const px=positionWorld.x,bed=smoothstep(-.3,-.58,positionWorld.y).mul(step(4.2,abs(px)))
+        const broad=texture(grunge(),positionWorld.xz.mul(vec2(.31,.043))).toVar()
+        const railside=smoothstep(1.5,.2,min(abs(abs(px).sub(5.99)),abs(abs(px).sub(10.99))))
+        const lying=smoothstep(.4,.9,normalWorldGeometry.y)
+        const dust=bed.mul(lying.mul(.6).add(.25)).mul(railside.mul(.6).add(.35)).mul(broad.r.mul(.8).add(.75))
+        diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.15,.1,.066).mul(broad.g.mul(.6).add(.7)),clamp(dust.mul(age),0,.85)))
+        roughVar.assign(mix(roughVar,float(.94),dust.mul(age)))
+      }
       if(moving){
         // Keep the exterior oxide and rain streaks outside the upper control deck.
         const height=positionWorld.y

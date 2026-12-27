@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {
-  abs, clamp, diffuseColor, float, floor, fract, fwidth, length, max, min, mix, normalWorldGeometry,
+  abs, clamp, diffuseColor, dot, float, floor, fract, fwidth, length, max, min, mix, normalWorldGeometry,
   positionWorld, sin, smoothstep, step, texture, vec2, vec3
 } from 'three/tsl'
 import { nose } from './daylight'
@@ -81,6 +81,19 @@ export function grunge(){
 const at=(p:any)=>texture(grunge(),p).toVar()
 const hash=(p:any)=>fract(sin(p.mul(12.9898).add(4.1)).mul(43758.5453))
 const rgb=(hex:number)=>{const c=new T.Color(hex);return vec3(c.r,c.g,c.b)}
+// Sand, pinholes and stone chips a few millimetres across. The channels are
+// equalised, so with distance the mips settle on the mean and nothing sparkles.
+// One plain trilinear lookup: this runs on most pixels of the picture.
+let sandTexture:T.Texture|undefined
+export const grit=(p:any)=>{
+  if(!sandTexture){sandTexture=grunge().clone();sandTexture.anisotropy=1;sandTexture.needsUpdate=true}
+  const a=texture(sandTexture,p.mul(4.7)).toVar()
+  return {
+    sand:a.a.sub(.5),
+    pit:smoothstep(.93,.985,a.g),
+    chip:smoothstep(.07,.015,a.g)
+  }
+}
 // Shade a value band between two edges, both given in metres.
 const band=(v:any,lo:number,hi:number,soft:number)=>smoothstep(lo-soft,lo+soft,v).mul(smoothstep(hi-soft,hi+soft,v).oneMinus())
 
@@ -114,9 +127,16 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const run=w.z.add(wobble.mul(1.4)).div(6.13)
     const joint=smoothstep(.0045,.0125,abs(fract(run).sub(.5)).mul(6.13)).oneMinus()
     const spine=smoothstep(.004,.012,abs(local.sub(.86).add(wobble))).oneMinus()
-    const crack=smoothstep(.018,.07,at(w.xz.mul(.127).add(wobble.mul(.2))).b).oneMinus().mul(smoothstep(.42,.66,broad.g))
-    const seams=max(max(joint,spine.mul(.8)),max(cut.mul(.7),crack.mul(.72))).mul(detail.mul(.5).add(.5))
+    const grain=grit(w.xz)
+    // Hairlines, wider where the edges have crumbled.
+    const crack=smoothstep(.003,fine.r.mul(fine.r).mul(.03).add(.008),at(w.xz.mul(.127).add(wobble.mul(.2)).add(fine.g.sub(.5).mul(.0016))).b).oneMinus().mul(smoothstep(.42,.6,broad.g))
+    const seams=max(max(joint,spine.mul(.8)),max(cut.mul(.7),crack.mul(.85))).mul(detail.mul(.5).add(.5))
     base.mulAssign(float(1).sub(seams.mul(.68)))
+    // Bare aggregate where the laitance has been walked off.
+    const worn=smoothstep(.3,.75,mid.r.mul(.6).add(broad.g.mul(.4)))
+    base.mulAssign(grain.sand.mul(mix(float(.62),float(1.05),worn)).add(1))
+    base.mulAssign(float(1).sub(grain.pit.mul(.42)))
+    base.assign(mix(base,rgb(0xa9a397),grain.chip.mul(worn).mul(.34)))
     // Trodden-in gum and dropped tea.
     const spots=at(w.xz.mul(1.91).add(.19))
     base.mulAssign(float(1).sub(smoothstep(.955,1,spots.g).mul(.17)))
@@ -142,7 +162,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     // Heels polish the middle; grit gathers at the column line.
     const tread=band(abs(local),.95,2.75,.4)
     const drag=smoothstep(.83,.97,at(vec2(w.x.mul(.9).add(w.z.mul(.021)),w.z.mul(.017))).g).mul(tread)
-    base.mulAssign(float(1).sub(drag.mul(.16)))
+    base.mulAssign(float(1).sub(drag.mul(smoothstep(.35,.8,mid.g)).mul(.1)))
     // Cast kerb face: soot, lime runs and knocked arrises.
     const wall=step(abs(up.y),.5)
     const face=at(vec2(w.z.add(w.x).mul(.31),w.y.mul(.7))),streak=at(vec2(w.z.add(w.x).mul(.9),w.y.mul(.08)))
@@ -151,7 +171,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const rough=mix(float(.86),float(.6),tread.mul(mid.r)).add(fine.g.sub(.5).mul(.12)).sub(patch.mul(.08))
     roughVar.assign(clamp(mix(mix(rough,float(.72),oil),float(.34),wet.mul(.8)),.3,.95))
     metalVar.assign(0)
-    return seams.mul(-.0034).add(fine.g.mul(.0009)).add(patch.mul(.0022)).add(paint.mul(.0006)).mul(wet.oneMinus()).mul(detail)
+    return seams.mul(-.0034).add(grain.sand.mul(.0011)).sub(grain.pit.mul(.0014)).add(fine.g.mul(.0009)).add(patch.mul(.0022)).add(paint.mul(.0006)).mul(wet.oneMinus()).mul(detail)
   }
 
   if(finish==='soffit'){
@@ -179,21 +199,25 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     colour.mulAssign(float(1).sub(hair.mul(.33)))
     diffuseColor.rgb.assign(colour)
     roughVar.assign(.94);metalVar.assign(0)
-    return bare.mul(.0026).add(deep.mul(.0035)).sub(lip.mul(.0052)).add(fine.g.mul(.0006)).mul(detail)
+    return fine.a.mul(.0007).add(bare.mul(.0026)).add(deep.mul(.0035)).sub(lip.mul(.0052)).add(fine.g.mul(.0006)).mul(detail)
   }
 
   if(finish==='prop'){
     // Painted things that live outdoors and get kicked, leaned on and dragged.
     const p=mix(vec2(w.x.add(w.z),w.y),w.xz,step(.7,abs(up.y)))
-    const mid=at(p.mul(.67)),fine=at(p.mul(4.3)),run=at(vec2(w.x.add(w.z).mul(1.7),w.y.mul(.11)))
+    const broad=at(p.mul(.21)),mid=at(p.mul(.67)),fine=at(p.mul(4.3)),run=at(vec2(w.x.add(w.z).mul(1.7),w.y.mul(.11)))
     const foot=smoothstep(.42,.0,w.y).mul(mid.r.mul(.5).add(.35)).mul(step(w.y,.8))
+    const micro=grit(p.mul(1.4))
+    const rub=smoothstep(.8,.96,at(vec2(p.x.mul(.5).add(p.y.mul(.09)),p.y.mul(5.1))).g).mul(smoothstep(.45,.8,mid.g))
     const film=mid.g.mul(.16).add(smoothstep(.66,.95,run.g).mul(.24)).add(smoothstep(.75,1,up.y).mul(.2))
-    diffuseColor.rgb.mulAssign(mix(float(.84),float(1.08),mid.r))
+    diffuseColor.rgb.mulAssign(mix(float(.84),float(1.08),mid.r).mul(micro.sand.mul(.28).add(1)))
+    // Sun-bleached skin with pale scrapes.
+    diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.4,.4,.2))).add(.06),rub.mul(.3).add(broad.g.mul(.14)).add(smoothstep(.7,1,up.y).mul(.12))))
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.12,.1,.075),clamp(foot.add(film),0,.8)))
     const chip=smoothstep(.93,.96,fine.g.mul(.55).add(mid.r.mul(.45))).mul(detail)
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.13,.075,.045),chip.mul(.85)))
-    roughVar.assign(clamp(float(.46).add(foot.mul(.5)).add(film.mul(.7)).add(chip.mul(.3)),.35,.95));metalVar.assign(.03)
-    return mid.r.mul(.0009).mul(detail)
+    roughVar.assign(clamp(float(.53).add(micro.sand.mul(.2)).add(rub.mul(.12)).add(foot.mul(.5)).add(film.mul(.7)).add(chip.mul(.3)),.35,.95));metalVar.assign(.03)
+    return mid.r.mul(.0009).add(micro.sand.mul(.00025)).sub(rub.mul(.0002)).mul(detail)
   }
 
   if(finish==='slat'){
@@ -220,6 +244,8 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.1,.094,.082),streak.mul(.5)))
     const moss=smoothstep(1.4,-.8,w.y.add(mid.r.mul(.9))).mul(.55)
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.105,.112,.07),moss))
+    const grain=grit(vec2(w.x.add(w.z),w.y))
+    diffuseColor.rgb.mulAssign(grain.sand.mul(.5).add(1).mul(float(1).sub(grain.pit.mul(.3))))
     const patch=smoothstep(.02,-.01,big.g.mul(.7).add(mid.g.mul(.3)).sub(.3))
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.3,.275,.24),patch.mul(.4)))
     roughVar.assign(.95);metalVar.assign(0)
@@ -258,18 +284,28 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const broad=at(p.mul(.19)),mid=at(p.mul(1.13).add(.31)),fine=at(p.mul(6.1))
     if(finish==='moulded'){
       // Satin polymer covers: hand grease at waist height, boot scuffs below.
-      const touch=band(h,.62,1.24,.2).mul(smoothstep(.45,.9,mid.r)).mul(.1)
-      const low=smoothstep(.5,.05,h).mul(float(.1).add(mid.g.mul(.16)))
-      const scratch=smoothstep(.93,.985,at(vec2(p.x.mul(.31).add(p.y.mul(.12)),p.y.mul(3.7))).g).mul(detail)
+      const touch=band(h,.62,1.24,.2).mul(smoothstep(.45,.9,mid.r)).mul(.17)
+      const low=smoothstep(.5,.05,h).mul(float(.13).add(mid.g.mul(.24)))
+      const scratch=smoothstep(.9,.985,at(vec2(p.x.mul(.31).add(p.y.mul(.12)),p.y.mul(3.7))).g).mul(smoothstep(.35,.8,mid.g)).mul(detail)
+      const skin=grit(p)
+      // Black dashes from boot soles, and thumb grease around every latch height.
+      const boot=smoothstep(.95,.985,at(vec2(p.x.mul(.9).add(p.y.mul(.3)),p.y.mul(2.3)).add(.4)).g).mul(smoothstep(.62,.1,h)).mul(detail)
+      const old=smoothstep(.55,.95,broad.g)
       diffuseColor.rgb.mulAssign(mix(float(.93),float(1.04),broad.r).mul(mix(float(.97),float(1.02),fine.g)))
-      diffuseColor.rgb.mulAssign(vec3(1).sub(vec3(.75,.85,1).mul(touch.add(low))).sub(scratch.mul(.05)))
+      diffuseColor.rgb.mulAssign(vec3(1).sub(vec3(.75,.85,1).mul(touch.add(low))).sub(scratch.mul(.13)))
+      diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.95,.915,.845),old.mul(.8)).mul(skin.sand.mul(.1).add(1)))
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.07,.068,.066),boot.mul(.6)))
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.24,.23,.21),smoothstep(.93,.97,mid.g.mul(.5).add(fine.r.mul(.5))).mul(detail).mul(.7)))
       roughVar.assign(clamp(float(.5).add(mid.r.sub(.5).mul(.14)).sub(touch.mul(.7)).add(low.mul(.6)),.3,.9));metalVar.assign(.03)
       return fine.g.mul(.00003).sub(scratch.mul(.0001)).mul(detail)
     }
     if(finish==='coated'){
-      const worn=smoothstep(.955,.985,mid.g.mul(.6).add(fine.r.mul(.4))).mul(detail)
+      const worn=smoothstep(.9,.95,mid.g.mul(.6).add(fine.r.mul(.4))).mul(detail).mul(smoothstep(2.05,1.5,h))
+      const skin=grit(p)
+      const dust=smoothstep(.6,1,up.y).mul(mid.r.mul(.14).add(.05))
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb.mul(skin.sand.mul(.22).add(1)),vec3(.34,.31,.27),dust))
       diffuseColor.rgb.mulAssign(mix(float(.84),float(1.16),mid.r))
-      diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.42,.43,.42),worn.mul(.7)))
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.3,.31,.31),worn.mul(.6)))
       roughVar.assign(clamp(float(.56).add(fine.g.sub(.5).mul(.05)).sub(worn.mul(.12)),.3,.9));metalVar.assign(mix(float(.35),float(.8),worn))
       return null
     }
@@ -351,14 +387,15 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     // Leatherette: pulled tight at the welts, slack and polished in between.
     const p=vec2(along.add(w.y.mul(.8)),w.x.add(w.y.mul(.22)))
     const mid=at(p.mul(.71)),fine=at(p.mul(9.3))
+    const skin=grit(p.mul(1.7))
     const fold=at(vec2(w.x.mul(.63).add(w.y.mul(.31)),along.add(w.y).mul(1.7)))
     diffuseColor.rgb.mulAssign(mix(float(.8),float(1.18),mid.r).mul(mix(float(.94),float(1.05),fine.g)))
     const polish=smoothstep(.3,.95,at(p.mul(.33)).r)
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.23,.27,.22),polish.mul(.13)))
     const tear=smoothstep(.986,.995,at(p.mul(.37).add(.6)).g).mul(step(.62,at(p.mul(.09)).r))
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.33,.27,.19),tear.mul(.8)))
-    roughVar.assign(clamp(float(.54).sub(polish.mul(.08)).add(fine.g.sub(.5).mul(.04)).add(tear.mul(.3)),.4,.9));metalVar.assign(0)
-    return fold.r.mul(.0007).add(fine.g.mul(.00012).mul(detail)).mul(detail)
+    roughVar.assign(clamp(float(.5).sub(polish.mul(.1)).add(skin.sand.mul(.12)).add(fine.g.sub(.5).mul(.04)).add(tear.mul(.3)),.4,.9));metalVar.assign(0)
+    return fold.r.mul(.0011).add(at(p.mul(.9)).r.mul(.0016)).add(skin.sand.mul(.00016)).add(fine.g.mul(.00012).mul(detail)).mul(detail)
   }
   if(finish==='cabinPaint'){
     const ceiling=smoothstep(2.74,2.98,w.y)
@@ -371,7 +408,9 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const low=smoothstep(1.7,.82,w.y)
     const grime=low.mul(.24).add(smoothstep(.74,.98,run.g).mul(.17)).mul(ceiling.oneMinus()).add(smoothstep(.8,.97,mid.r).mul(ceiling).mul(.05))
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.18,.14,.095),grime))
-    const chip=smoothstep(.965,.985,fine.r.mul(.4).add(mid.g.mul(.6))).mul(low)
+    const skin=grit(p)
+    diffuseColor.rgb.mulAssign(skin.sand.mul(.12).add(1))
+    const chip=smoothstep(.955,.965,fine.r.mul(.4).add(mid.g.mul(.6))).mul(low)
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.16,.2,.18),chip.mul(.75)))
     roughVar.assign(clamp(mix(float(.44),float(.38),ceiling).add(grime.mul(.6)).add(fine.g.sub(.5).mul(.06)),.2,.9));metalVar.assign(0)
     return broad.r.mul(.0012).add(mid.r.mul(.0003))
@@ -385,6 +424,9 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const seam=smoothstep(.002,.007,abs(fract(along.div(1.8)).sub(.5)).mul(1.8)).oneMinus()
     const under=smoothstep(.36,.9,abs(sx.sub(.12)))
     diffuseColor.rgb.mulAssign(float(1).sub(seam.mul(.5)).sub(under.mul(.36)))
+    const skin=grit(vec2(along,sx))
+    diffuseColor.rgb.mulAssign(skin.sand.mul(.4).add(1).mul(float(1).sub(skin.pit.mul(.35))))
+    diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.2,.17,.14),skin.chip.mul(.3)))
     const spill=smoothstep(.9,.975,at(vec2(along,sx).mul(.47).add(.3)).g)
     diffuseColor.rgb.mulAssign(float(1).sub(spill.mul(.4)))
     roughVar.assign(clamp(float(.58).sub(aisle.mul(.2)).add(mid.g.sub(.5).mul(.16)).add(fine.g.sub(.5).mul(.08)).sub(spill.mul(.12)),.26,.9));metalVar.assign(0)

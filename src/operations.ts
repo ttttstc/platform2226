@@ -4,6 +4,7 @@ import {SpriteNodeMaterial} from 'three/webgpu'
 import {attribute} from 'three/tsl'
 import {bays,displays,face,place,screen} from './hangzhou'
 import {box,paint,rod,label as stencil} from './parts'
+import { belongings } from './belongings'
 import {batchScene} from './batch'
 import {lightMaterials} from './materials'
 import {craftAt,craftStep} from './daylight'
@@ -175,6 +176,7 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     for(const z of rowLayout(true))for(const x of singleAndPair)seat(raw,spots,x,0,z)
     place(rowRaw,'HZ_Console',-.505,0,-.1)
   }else place(rowRaw,'CoachRow',0,0,0)
+  if(orbital)belongings(near,spots)
   const door=await batchScene(doorRaw),row=await batchScene(rowRaw)
   lightMaterials(door,field,true)
   lightMaterials(row,field,true)

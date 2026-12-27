@@ -192,7 +192,7 @@ material('machined','7c8283',.33,.72)
 material('graphite','27292b',.57,.32)
 material('sleeve','4b5153',.82,.03)
 material('warningred','a43124',.48,.17)
-for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','PierWide','PierEdge','PierRake','PierPost','DayMast','Lift','Terminal','Pillar','Gate','Seat','Railcar','Nose','Cradle','Dock','Trunk','Wheel','Cargo','Barrier','ConcourseFlight','DisplayArmor','CableRace','GateMotor','HZ_Lift','HZ_Railcar','HZ_Nose','HZ_Terminal','HZ_DisplayArmor','HZ_GateMotor','HZ_Dock','HZ_Switchgear','HZ_Impeller','HZ_Cargo','HZ_ControlRoom','Coach','HZ_Coach','PlugDoor','HZ_PlugDoor','CoachRow','CabEnd','HZ_CabEnd']:
+for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','PierWide','PierEdge','PierRake','PierPost','DayMast','Lift','Terminal','Pillar','Gate','Seat','Railcar','Nose','Cradle','Dock','Trunk','Wheel','Cargo','ConcourseFlight','DisplayArmor','CableRace','GateMotor','HZ_Lift','HZ_Railcar','HZ_Nose','HZ_Terminal','HZ_DisplayArmor','HZ_GateMotor','HZ_Dock','HZ_Switchgear','HZ_Impeller','HZ_Cargo','HZ_ControlRoom','Coach','HZ_Coach','PlugDoor','HZ_PlugDoor','CoachRow','CabEnd','HZ_CabEnd']:
  orbital=kitname.startswith('HZ_')
  start(kitname.removeprefix('HZ_'))
  if kit=='Lift':
@@ -1262,35 +1262,6 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     pipe('alloy',(x,.35*sign,0),(x,.462*sign,0),.065,6)
     pipe('ink',(x,.462*sign,0),(x,.57*sign,0),.046,12)
   box('coal',0,-.209,.256,.244,.098,.045,.011)
- elif kit=='Barrier':
-  # Front of cabinet looks towards the platform centre (-X).
-  box('chalk',0,.794,0,.337,1.588,.531,.021)
-  box('ink',0,.08,0,.344,.042,.538,.005)
-  box('coal',-.169,.79,0,.008,1.481,.439,.003)
-  box('chalk',-.177,.79,0,.017,1.475,.433,.006)
-  box('ink',-.187,1.283,0,.006,.411,.268,.003)
-  box('glass',-.191,1.285,0,.005,.395,.251,.002)
-  for i in range(7):
-   z=[-.15,-.092,-.034,.024,.082,.141,.186][i]
-   r=.006 if i<5 else .011
-   pipe('coal',(-.168,1.551,z),(-.177,1.551,z),r+.0015,20)
-   pipe('teal',(-.177,1.551,z),(-.18,1.551,z),r,20)
-  for y in [.14,.76,1.465]:
-   pipe('alloy',(-.184,y,.194),(-.194,y,.194),.012,20)
-   box('ink',-.195,y,.194,.002,.011,.003)
-   box('alloy',-.182,y,-.222,.026,.065,.009,.003)
-  for s in [-1,1]:
-   box('coal',-.023,.895,s*.267,.036,1.361,.013,.006)
-   for v in range(3):box('shell',-.024,.394+.226*v,s*.275,.023,.177,.006,.002)
-   box('shell',-.019,1.657,s*.125,.153,.14,.149,.008)
-   box('glass',-.098,1.657,s*.125,.006,.124,.113,.003)
-   box('glass',-.019,1.657,s*.201,.145,.124,.007,.003)
-   box('amber',-.019,1.744,s*.135,.225,.033,.229,.009)
-   box('chalk',-.132,1.744,s*.135,.003,.018,.162,.001)
-   for i in range(5):pipe('teal',(-.104,1.22+i*.036,s*.266),(-.104,1.22+i*.036,s*.272),.007,14)
-   for y in [.129,1.492]:
-    for x in [-.126,.123]:pipe('alloy',(x,y,s*.265),(x,y,s*.269),.006,12)
-  pipe('ink',(.101,1.578,.019),(.101,1.704,.019),.003)
  elif kit=='ConcourseFlight':
   # Clad underside and steel/glass sides of the upper flight visible across the tracks.
   slope=math.atan2(6.85,13.35)
@@ -1432,7 +1403,7 @@ for o in scene.objects:
 # Export only the assemblies visible in each period. Keep every study piece in the editable kit.
 common={'Pillar','CableRace','Seat','Trunk','Gate'}
 groups={
- 'hangzhou':{'PierWide','PierEdge','PierRake','PierPost','DayMast','Barrier','ConcourseFlight','Coach','PlugDoor','CoachRow','Nose','CabEnd'},
+ 'hangzhou':{'PierWide','PierEdge','PierRake','PierPost','DayMast','ConcourseFlight','Coach','PlugDoor','CoachRow','Nose','CabEnd'},
  'orbital':common|{o.name for o in scene.objects if not o.parent and o.name.startswith('HZ_') and o.name not in {'HZ_Railcar','HZ_CabEnd'}},
  'legacy':{o.name for o in scene.objects if not o.parent and o.name.startswith('Old_')},
  'summer':common|{'GateMotor','DisplayArmor','Dock','Lift','Terminal','Cargo'},

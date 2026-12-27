@@ -17,7 +17,7 @@ export const oldBenchEvery=3
 // Imported material name -> weathered finish.
 const finishes:Record<string,string>={
   oldgreen:'coachPaint',oldstripe:'coachPaint',oldroof:'coachPaint',locoblue:'coachPaint',locoglass:'cabGlass',lococream:'coachPaint',locoroof:'coachPaint',
-  dustiron:'brakeDust',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
+  dustiron:'brakeDust',wornrail:'coated',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
   dirtyglass:'dirtyGlass',curtain:'curtain',soffit:'soffit',skyblue:'fascia',redtile:'glaze',binred:'prop',whiteenamel:'prop',lamphouse:'prop',
   // Interior of 2126, see scripts/orbital.py.
   palepanel:'moulded',spinegrey:'coated',framedark:'coated',barealloy:'brushed',deckplate:'deck',seatdark:'seatFabric',gripbar:'seatFabric'
@@ -33,6 +33,8 @@ export function weatheredMaterial(source:T.MeshStandardMaterial){
     m.userData.finish=finish
     // DF11-0302 has a medium blue waist and a cream band above it.
     if(source.name==='locoblue')m.color.setHex(0x175490)
+    // Grab handles of the benches: plain steel tube.
+    if(source.name==='wornrail')m.color.setHex(0x9b9d9a)
     if(finish==='dirtyGlass'){m.transparent=true;m.depthWrite=false;m.side=T.DoubleSide}
     if(finish==='curtain')m.side=T.DoubleSide
     weathered.set(source.name,m)
@@ -48,6 +50,7 @@ function text(c:CanvasRenderingContext2D,s:string,x:number,y:number,size:number,
 }
 // Yellowing, fly specks and scratches over a printed sheet.
 function age(c:CanvasRenderingContext2D,w:number,h:number,seed:number,amount=1){
+  amount*=.45
   const r=random(seed)
   c.fillStyle='rgba(150,122,72,'+(.13*amount)+')';c.fillRect(0,0,w,h)
   for(let i=0;i<90*amount;i++){
@@ -314,14 +317,14 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
 
   // Litter gathers between the rails and against the platform wall.
   const papers=[paint(0xcdcabd,.95,0),paint(0xb5a88d,.95,0),paint(0xa8493d,.8,0),paint(0x7d9cae,.8,0),paint(0xd6d6d0,.5,0)]
-  for(let i=0;i<260;i++){
+  for(let i=0;i<80;i++){
     const s=r()<.5?-1:1
     const x=s*(4.45+r()**1.6*2.9),z=(r()-.5)*112
     const w=.03+r()*.09
     box(g,papers[Math.floor(r()*5)],x,-.585+r()*.025,z,w,.004+r()*.012,w*(.5+r()),(r()-.5)*.7,r()*6,(r()-.5)*.7)
   }
   const butt=paint(0xc9b48c,.95,0)
-  for(let i=0;i<150;i++){
+  for(let i=0;i<40;i++){
     const home=[...oldBins,...oldCarts,[.7,2.1],[-.7,-33.9],[.6,-10]][Math.floor(r()*8)]??[0,0]
     const t=r()*6.3,d=.35+r()**2*2.4
     const x=home[0]+Math.cos(t)*d,z=home[1]+Math.sin(t)*d

@@ -225,8 +225,8 @@ async function loadKit(era:number){
    signArt??=stationName();o.material=mat.name==='signplate'?signArt.plate:signArt.face
   }
   if(mat.name==='warmled')o.material=paint(0xfff6e6,.45,.02,1.43)
-  if(mat.name==='softled')o.material=paint(0xffecd0,.4,.02,1.3)
-  if(mat.name==='dimled')o.material=paint(0xffe3bd,.4,.02,.9)
+  if(mat.name==='softled')o.material=paint(0xf6f4ee,.4,.02,1.3)
+  if(mat.name==='dimled')o.material=paint(0xf0efe9,.4,.02,.9)
   if(mat.name==='warmsoft')o.material=paint(0xffd9a6,.4,.02,.95)
   if(mat.name==='coldled')o.material=paint(0xbedde7,.29,.09,1.94)
   if(mat.name==='carpane'){

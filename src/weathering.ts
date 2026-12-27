@@ -12,7 +12,7 @@ import { random } from './parts'
 // parts share the same stains and a close-up never shows a stretched photo.
 export const legacyFinishes=new Set(['oldFloor','soffit','fascia','coachPaint','brakeDust','vinyl','cabinPaint','lino','dirtyGlass','cabGlass','glaze','curtain','render','prop','slat',
   // 2126: used every day, kept clean, worn only where hands and boots go.
-  'moulded','coated','brushed','plank','seatFabric'])
+  'moulded','coated','brushed','seatFabric'])
 
 let field:T.DataTexture|undefined
 // R broad stains, G finer mottling, B distance to a crack, A grain.
@@ -300,7 +300,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
   }
 
   const along=(moving?w.z.sub(nose):w.z).toVar()
-  if(finish==='moulded'||finish==='coated'||finish==='brushed'||finish==='plank'||finish==='seatFabric'){
+  if(finish==='moulded'||finish==='coated'||finish==='brushed'||finish==='seatFabric'){
     const flat=step(.7,abs(up.y))
     const p=mix(vec2(along.add(w.x.mul(.37)),w.y),vec2(along,w.x),flat).toVar()
     // Height above whichever deck carries the part.
@@ -338,17 +338,6 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
       diffuseColor.rgb.mulAssign(mix(float(.86),float(1.07),lineN).mul(mix(float(.9),float(1.05),broad.g)))
       roughVar.assign(clamp(float(.27).add(lineN.mul(.12)).add(mid.r.mul(.1)),.2,.6));metalVar.assign(.86)
       return null
-    }
-    if(finish==='plank'){
-      // Oiled oak: boards 13 cm wide on the floor and treads, plain figure elsewhere.
-      const q=mix(vec2(along.add(w.x.mul(.37)),w.y),vec2(along,w.x),flat)
-      const row=floor(q.y.div(.13)),tint=hash(row.add(floor(q.x.div(1.34).add(hash(row))).mul(13)))
-      const grain=at(vec2(q.x.mul(.17).add(tint),q.y.mul(3.1))),fibre=at(vec2(q.x.mul(.9),q.y.mul(17)))
-      const gap=smoothstep(.0012,.003,abs(fract(q.y.div(.13)).sub(.5)).sub(.5).abs().mul(.13)).oneMinus().mul(flat).mul(detail)
-      diffuseColor.rgb.mulAssign(mix(float(.86),float(1.14),grain.g).mul(mix(float(.93),float(1.05),fibre.g)).mul(mix(float(.92),float(1.08),tint)))
-      diffuseColor.rgb.mulAssign(float(1).sub(gap.mul(.45)))
-      roughVar.assign(clamp(float(.46).add(grain.g.mul(.1)),.3,.8));metalVar.assign(0)
-      return fibre.g.mul(.00012).sub(gap.mul(.0008)).mul(detail)
     }
     // Seat cloth: two-tone technical weave, pressed smoother where people lean.
     const t=vec2(along.add(w.y.mul(.9)),w.x.add(w.y.mul(.13))).mul(1650)

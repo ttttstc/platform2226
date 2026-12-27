@@ -20,7 +20,7 @@ const finishes:Record<string,string>={
   dustiron:'brakeDust',wornrail:'coated',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
   dirtyglass:'dirtyGlass',curtain:'curtain',soffit:'soffit',skyblue:'fascia',redtile:'glaze',binred:'prop',whiteenamel:'prop',lamphouse:'prop',
   // Interior of 2126, see scripts/orbital.py.
-  palepanel:'moulded',spinegrey:'coated',framedark:'coated',barealloy:'brushed',deckplate:'plank',oak:'plank',tanbar:'plank',shellpale:'moulded',cushion:'seatFabric',cushaccent:'seatFabric',carpet:'seatFabric'
+  palepanel:'moulded',spinegrey:'coated',framedark:'coated',barealloy:'brushed',deckplate:'coated',panelgrey:'coated',shellpale:'moulded',cushion:'seatFabric',cushaccent:'seatFabric',carpet:'seatFabric'
 }
 const weathered=new Map<string,T.MeshStandardMaterial>()
 export function weatheredMaterial(source:T.MeshStandardMaterial){

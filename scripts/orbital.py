@@ -1,23 +1,25 @@
 # Run inside scripts/hangzhou.py after legacy.py: shares its tube(), bend(),
-# outline() and finish(). Interior of the 2126 consist: a warm, lived-in room
-# of oat cloth, light oak and off-white shells, with the services covered up.
+# outline() and finish(). Interior of the 2126 consist: a bright, quiet
+# cabin of cold white shells, silver and graphite, with the services covered up.
 # Heights here are final; unlike HZ_Coach nothing is lifted on export.
 orbital=True
 rng=_random.Random(2126)
-material('barealloy','c4b9a8',.36,.6)
-material('webbing','d8cdb8',.94,0)
+material('barealloy','aeb7be',.32,.7)
+material('webbing','b4bcc2',.94,0)
 material('signalorange','c98552',.48,.08)
 material('signalred2','a0322a',.5,.1)
-material('storageblue','9fae9c',.66,.04)
-material('rubberblack','4b4641',.86,0)
-material('cushion','d2ae80',.92,0)
-material('cushaccent','b8714c',.92,0)
-material('shellpale','ece6da',.42,.02)
-material('carpet','a48e70',.95,0)
+material('storageblue','6f7f8c',.66,.04)
+material('rubberblack','2f353a',.86,0)
+material('cushion','56616a',.92,0)
+material('cushaccent','939ea6',.92,0)
+material('shellpale','e6ebee',.36,.03)
+material('carpet','7b858c',.95,0)
 
 def done():
  # Closed shells may be built in either winding.
- for bm in streams.values():bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+ # The seat shell is wound by hand: its strips are open and would be guessed one by one.
+ for key,bm in streams.items():
+  if key!=('shellpale',0):bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
  finish()
 def flat(x,y,z):return lambda u,v,n:(x+u,y+v,z+n)
 def tbox(m,at,c,size,r=0,yaw=0,pitch=0):
@@ -82,35 +84,62 @@ def screw(x,y,z,axis,r=.006,m='barealloy'):
  a={'x':(1,0,0),'z':(0,0,1),'y':(0,1,0)}[axis[-1]];s=-1 if axis[0]=='-' else 1
  pipe(m,(x,y,z),(x+a[0]*s*.003,y+a[1]*s*.003,z+a[2]*s*.003),r,6)
 
-def lounge(x,z,y0):
- # An upholstered chair on one column. Fourteen degrees of recline.
- B=lambda u,v,n:(x+u,y0+.440+.970*v+.242*n,z-.190-.242*v+.970*n)
- F=flat(x,y0,z)
- pipe('barealloy',(x,y0+.012,z),(x,y0+.03,z),.17,36,.16)
- pipe('barealloy',(x,y0+.03,z),(x,y0+.34,z),.045,20,.038)
- # Pale shell curved around the back and folded under the seat.
- cush('shellpale',.485,.8,.044,.1,lambda u,v,n:B(u,.375+v,-.062+n+1.05*u*u),.008,.016,6)
- cush('shellpale',.485,.5,.05,.09,lambda u,v,n:(x+u,y0+.352+n+.5*u*u,z+.015-v),.006,.016,5)
- # Deep cushions with a waterfall front edge.
- def thigh(u,v,n):
-  q=-v
-  return (x+u,y0+.432+n-max(0,q-.13)**2*2+.018*(1-cos(u*9)),z+.03+q)
- cush('cushion',.45,.48,.125,.07,thigh,.016,.034,6)
- cush('cushion',.435,.46,.105,.075,lambda u,v,n:B(u,.245+v,.004+n+1.05*u*u),.018,.032,6)
- cush('cushion',.405,.225,.085,.065,lambda u,v,n:B(u,.615+v,-.004+n+1.05*u*u),.014,.028,5)
- cush('cushaccent',.285,.145,.07,.055,lambda u,v,n:B(u,.655+v,.052+n+1.2*u*u),.016,.028,5)
+def shellseat(x,z,y0):
+ # One thin folded shell from the knee to the head on a single blade, with flat
+ # pads set into it. Everything follows one side profile, front lip to top.
+ side=[(.4,.262),(.425,.24),(.433,.15),(.424,.02),(.41,-.09),(.424,-.165),(.482,-.21),(.6,-.24),(.8,-.29),(1.0,-.338),(1.12,-.362),(1.2,-.37),(1.225,-.372)]
+ P=[Vector((0,y,q)) for _,y,q in smooth([(0,y,q) for y,q in side],3)]
+ S=[0]
+ for a,b in zip(P,P[1:]):S.append(S[-1]+(b-a).length)
+ def on(s,u,n):
+  s=max(0,min(S[-1]-1e-6,s))
+  i=next(k for k in range(len(S)-1) if S[k+1]>s)
+  t=(s-S[i])/(S[i+1]-S[i]);p=P[i].lerp(P[i+1],t)
+  T0=(P[min(i+1,len(P)-1)]-P[max(i-1,0)]).normalized();T1=(P[min(i+2,len(P)-1)]-P[i]).normalized()
+  d=T0.lerp(T1,t).normalized()
+  return (x+u,y0+p.y-d.z*n,z+p.z+d.y*n)
+ def ramp(v,pts):
+  for (a,p),(b,q) in zip(pts,pts[1:]):
+   if v<=b:return p+(q-p)*max(0,(v-a)/(b-a))
+  return pts[-1][1]
+ L=S[-1]
+ rings=[]
+ for i,s in enumerate(S):
+  h=P[i].y;back=s>.42
+  w=ramp(h,[(.5,.232),(.98,.222),(1.13,.15),(1.225,.135)]) if back else ramp(s,[(0,.2),(.05,.222),(.42,.232)])
+  k=ramp(s,[(0,.012),(.1,.03),(.42,.062),(.85,.056),(1.05,.03),(L,.018)])
+  rings.append([(-w,k),(-w+.01,k+.002),(-w+.045,.004),(w-.045,.004),(w-.01,k+.002),(w,k),(w-.035,-.024),(-w+.035,-.024)])
+ bm=be('shellpale',0)
+ # Strips do not share vertices, so folds stay sharp and curves stay smooth.
+ for j in range(8):
+  last=None
+  for s,ring in zip(S,rings):
+   e=[bm.verts.new(xyz(*on(s,*ring[q%8]))) for q in (j,j+1)]
+   if last:bm.faces.new((last[1],last[0],e[0],e[1])).smooth=True
+   last=e
+ for s,ring in ((0,rings[0]),(L,rings[-1][::-1])):bm.faces.new([bm.verts.new(xyz(*on(s,u,n))) for u,n in ring])
+ def slab(m,s0,s1,w,t=.034):
+  cush(m,w,s1-s0-.007,t,.012,lambda u,v,n:on((s0+s1)/2+v,u,.004+t/2+n),.002,.006,3)
+ slab('cushion',.035,.2,.35);slab('cushion',.2,.375,.35)
+ for k in range(5):slab('cushion',.45+k*.122,.572+k*.122,.345-.012*max(0,k-3),.03)
+ slab('cushaccent',1.1,1.235,.225,.036)
+ # A hairline of light along both shoulders.
  for a in [-1,1]:
-  # Oak arm on a closed loop, with a small lit call button.
-  tbox('oak',F,(a*.234,.632,-.02),(.04,.026,.33),.011)
-  tube('barealloy',bend([(x+a*.234,y0+.62,z+.11),(x+a*.226,y0+.36,z+.05),(x+a*.226,y0+.36,z-.06),(x+a*.234,y0+.62,z-.15)],.06,4),.0105,8)
- pipe('softled',(x+.234,y0+.644,z+.115),(x+.234,y0+.647,z+.115),.008,12)
- # Passenger behind: a framed display and a cloth pocket.
- cush('shellpale',.27,.175,.036,.022,flat(x,y0+.9,z-.422),.004,.01,4)
- tbox('spinegrey',F,(0,.9,-.385),(.1,.07,.06),.012)
- cush('cushaccent',.29,.17,.035,.03,lambda u,v,n:(x+u,y0+.63+v,z-.352-n-.12*v),.01,.014,4)
+  tube('coldled',[on(.5+k*.05,a*ramp(.5+k*.05,[(.5,.224),(1.0,.214)]),.012) for k in range(10)],.0032,4)
+  # Blade arms carried by one strut, touch control at the tip.
+  tbox('framedark',F:=flat(x,y0,z),(a*.24,.64,-.05),(.034,.016,.33),.005)
+  tbox('shellpale',F,(a*.24,.626,-.05),(.026,.014,.31),.004)
+  bar('barealloy',(x+a*.24,y0+.625,z-.13),(x+a*.232,y0+.43,z-.13),.05,.012)
+  tbox('coldled',F,(a*.24,.6485,.085),(.016,.002,.03))
+ tbox('framedark',F,(0,.012,-.02),(.3,.02,.34),.006)
+ prism('barealloy',lambda u,v,n:(x+n,y0+v,z+u),[(-.13,.02),(.07,.02),(.1,.4),(-.06,.4)],-.018,.018,.004)
+ # Passenger behind: a slim display and a flat pocket.
+ tbox('framedark',F,(0,.9,-.424),(.262,.165,.03),.006)
+ tbox('barealloy',F,(0,.9,-.375),(.12,.05,.07))
+ tbox('cushion',F,(0,.63,-.29),(.3,.17,.03),.008)
 
 start('Seat')
-lounge(0,0,0)
+shellseat(0,0,0)
 done()
 
 start('Console')
@@ -118,12 +147,12 @@ start('Console')
 K=flat(0,0,0)
 prism('palepanel',lambda u,v,n:(n,v,u),[(-.26,.1),(.26,.1),(.26,.47),(.2,.56),(-.26,.56)],-.083,.083,.006)
 tbox('framedark',K,(0,.055,0),(.13,.1,.44),.008)
-tbox('oak',K,(0,.563,-.03),(.172,.018,.46),.007)
+tbox('framedark',K,(0,.563,-.03),(.172,.018,.46),.007)
 tube('softled',[(.026*cos(i*pi/10),.5735,-.17+.026*sin(i*pi/10)) for i in range(20)],.0018,4,True)
 pipe('framedark',(0,.566,.05),(0,.574,.05),.038,24)
 for a in [-1,1]:
  tbox('barealloy',K,(a*.088,.4,.1),(.008,.02,.09),.003)
-cush('cushaccent',.12,.17,.05,.02,flat(0,.24,.283),.01,.014,3)
+tbox('coldled',K,(0,.3,.262),(.1,.004,.004))
 done()
 
 HOLE=2.45
@@ -161,14 +190,14 @@ for a in [-1,1]:
   if stairside:
    # Lining continues past the opening in the upper deck.
    tbox('palepanel',W,(0,2.17,.008),(L,.6,.022),.006)
-   tbox('oak',W,(0,2.17,.02),(L-.12,.44,.006),.003)
+   tbox('panelgrey',W,(0,2.17,.02),(L-.12,.44,.006),.003)
    for u in [-.53,.53]:
     for v in [1.93,2.42]:screw(*W(u,v,.02),'x',.009,'framedark')
   # Kick plate, wash light, then a removable cover in one of four designs.
   tbox('framedark',W,(0,.075,.012),(L,.1,.03),.004)
-  tbox('warmled',W,(0,.129,.01),(L-.2,.007,.012))
+  tbox('coldled',W,(0,.129,.01),(L-.2,.007,.012))
   tbox('spinegrey',W,(0,.435,-.004),(L,.6,.012))
-  tbox('oak',W,(0,.435,.012),(1.15,.585,.022),.006)
+  tbox('panelgrey',W,(0,.435,.012),(1.15,.585,.022),.006)
   # Slotted utility rail doubling as window sill.
   tbox('palepanel',W,(0,.79,.022),(L,.05,.07),.012)
   tbox('barealloy',W,(0,.757,.05),(L-.02,.026,.014),.003)
@@ -177,10 +206,10 @@ for a in [-1,1]:
    flange(m,a*(1.455-n),1.33,z,d,o,i,3)
   if seed in (1,6,8):
    h=[.3,.52,.4][seed%3]
-   tbox('cushion',W,(0,1.79-h/2,.01),(1.03,h,.008))
+   tbox('cushaccent',W,(0,1.79-h/2,.01),(1.03,h,.008))
    tbox('barealloy',W,(0,1.79-h,.012),(1.03,.02,.016),.004)
   if seed%2==0 and not stairside:
-   tube('tanbar',bend([W(-.562,1.06,.02),W(-.562,1.06,.085),W(.562,1.06,.085),W(.562,1.06,.02)],.035,3),.013,8)
+   tube('barealloy',bend([W(-.562,1.06,.02),W(-.562,1.06,.085),W(.562,1.06,.085),W(.562,1.06,.02)],.035,3),.013,8)
    for u in [-.562,.562]:pipe('framedark',W(u,1.06,.02),W(u,1.06,.036),.024,14)
   # Header with air nozzles, reading lamps and a mask hatch.
   if not stairside:
@@ -230,7 +259,7 @@ for a in [-1,1]:
 for s in [-1,1]:
  for w,x,y,h in [(.045,.16,2.28,.006),(.006,.14,2.257,.05),(.006,.18,2.257,.05)]:tbox('barealloy',flat(0,0,0),(s*x,y,0),(w,h,15.2))
  for x in [.146,.174]:tbox('barealloy',flat(0,0,0),(s*x,2.233,0),(.012,.005,15.2))
- tbox('tanbar',flat(0,0,0),(s*.33,2.262,0),(.012,.012,15.2))
+ tbox('barealloy',flat(0,0,0),(s*.33,2.262,0),(.012,.012,15.2))
  for j in range(23):
   tbox('spinegrey',flat(0,0,0),(s*.16,2.297,-7.5+j*.68),(.07,.03,.05))
 tbox('palepanel',flat(0,0,0),(0,2.342,0),(.68,.02,15.3))
@@ -246,7 +275,7 @@ for a in [-1,1]:
  for x in ([.646-.12,.646+.12,1.155-.12,1.155+.12] if a>0 else [.86-.12,.86+.12]):
   tbox('barealloy',flat(a*x,0,0),(0,.017,0),(.036,.012,15.3))
   tbox('framedark',flat(a*x,0,0),(0,.0235,0),(.012,.0015,15.3))
- tbox('tanbar',flat(.045+a*.362,0,0),(0,.0185,0),(.01,.009,15.3))
+ tbox('barealloy',flat(.045+a*.362,0,0),(0,.0185,0),(.01,.009,15.3))
  for j in range(12):
   z=-7.15+1.3*j
   tbox('carpet',flat(a*.93,0,z),(0,.0115,0),(1.07,.007,1.3))
@@ -272,24 +301,24 @@ for j in range(12):
  elif j%3==1:
   tbox('storageblue',flat(-1.28,0,z-.2),(0,.72,0),(.17,.17,.36),.014)
   for q in [-.1,.1]:tbox('barealloy',flat(-1.194,0,z-.2+q),(0,.73,0),(.006,.05,.03),.002)
-# Oak cabinet on each side of the stair well: a niche for the route
+# Cabinet on each side of the stair well: a niche for the route
 # display with closed doors above and below.
 for z in (-2.98,2.98):
  R=lambda u,v,n,z=z:(-1.4+n,v,z-u)
- tbox('oak',R,(0,.99,.0),(.62,1.9,.05),.004)
- for u in [-.3,.3]:tbox('oak',R,(u,.99,.11),(.03,1.9,.22),.005)
- for v in [.05,.93,1.29,1.93]:tbox('oak',R,(0,v,.11),(.58,.03,.215),.004)
+ tbox('panelgrey',R,(0,.99,.0),(.62,1.9,.05),.004)
+ for u in [-.3,.3]:tbox('panelgrey',R,(u,.99,.11),(.03,1.9,.22),.005)
+ for v in [.05,.93,1.29,1.93]:tbox('panelgrey',R,(0,v,.11),(.58,.03,.215),.004)
  tbox('shellpale',R,(0,1.11,.12),(.5,.3,.17),.012)
  for v,h in [(.49,.82),(1.61,.58)]:
   for u in [-.143,.143]:
    tbox('shellpale',R,(u,v,.21),(.278,h,.018),.006)
-   tbox('oak',R,(u-math.copysign(.11,u),v,.224),(.014,.14,.014),.004)
+   tbox('panelgrey',R,(u-math.copysign(.11,u),v,.224),(.014,.14,.014),.004)
 # Partition portals with cut upper corners.
 for d in [-1,1]:
  z=d*7.74
  for a in [-1,1]:
   C=lambda u,v,n:(a*u,v,z+n)
-  prism('oak',C,[(.5,.02),(1.46,.02),(1.46,2.33),(.31,2.33),(.31,2.24),(.5,2.05)],-.05,.05)
+  prism('panelgrey',C,[(.5,.02),(1.46,.02),(1.46,2.33),(.31,2.33),(.31,2.24),(.5,2.05)],-.05,.05)
   for s in [-1,1]:
    prism('palepanel',C,[(.63,.16),(1.43,.16),(1.43,2.02),(1.38,2.08),(.78,2.08),(.63,1.93)],s*.052,s*.064)
    for v in [.86,1.68]:tbox('framedark',C,(1.03,v,s*.0645),(.8,.008,.003))
@@ -310,7 +339,7 @@ for d in [-1,1]:
    for k in range(5):tbox('barealloy',C,(.53,.3+k*.4,s*.056),(.045,.06,.02),.004)
   pipe('signalred2',C(1.3,.95,-d*.13),C(1.3,1.3,-d*.13),.05,18);pipe('framedark',C(1.3,1.3,-d*.13),C(1.3,1.37,-d*.13),.02,10)
   for v in [1.02,1.22]:tbox('barealloy',C,(1.3,v,-d*.1),(.12,.025,.07),.004)
- tbox('oak',flat(0,0,z),(0,2.23,0),(1.2,.19,.12),.01)
+ tbox('panelgrey',flat(0,0,z),(0,2.23,0),(1.2,.19,.12),.01)
 # Vestibules: a docking hatch overhead, ribbed lining, crew handset.
 for d in [-1,1]:
  z=d*8.75
@@ -331,7 +360,7 @@ for d in [-1,1]:
   H=lambda u,v,n,t=t:(cos(t)*n-sin(t)*u,2.285+v,z+sin(t)*n+cos(t)*u)
   tbox('barealloy',H,(0,0,.475),(.075,.03,.05),.005)
   if i%3==0:tbox('signalred2',H,(0,-.024,.24),(.05,.008,.09))
- tube('tanbar',bend([(-.11,2.256,z),(-.11,2.2,z),(.11,2.2,z),(.11,2.256,z)],.03,3),.011,8)
+ tube('barealloy',bend([(-.11,2.256,z),(-.11,2.2,z),(.11,2.2,z),(.11,2.256,z)],.03,3),.011,8)
  for a in [-1,1]:
   X=lambda u,v,n,a=a:(a*u,v,d*(7.81+n))
   tbox('framedark',X,(.83,1.18,.004),(.16,.26,.03),.008)

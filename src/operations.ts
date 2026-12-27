@@ -708,10 +708,10 @@ function cabinMarkings(g:T.Object3D){
     // Bay numbers 01 to 11, black plates.
     for(let k=0;k<11;k++){
       const x=k*170,y=256
-      c.fillStyle='#8c6a47';c.fillRect(x,y,170,204)
-      put(String(k+1).padStart(2,'0'),x+22,y+122,126,'#f3ead9')
-      c.fillStyle='#e8d6b6';c.fillRect(x+22,y+148,126,10)
-      put('HZ-07',x+42,y+188,30,'#e3d3b8')
+      c.fillStyle='#3f484f';c.fillRect(x,y,170,204)
+      put(String(k+1).padStart(2,'0'),x+22,y+122,126,'#e9eef0')
+      c.fillStyle='#8fd0e0';c.fillRect(x+22,y+148,126,10)
+      put('HZ-07',x+42,y+188,30,'#aab4ba')
     }
     // Instruction card.
     c.fillStyle='#d7d3c5';c.fillRect(0,460,620,564);c.strokeStyle='#8f2f27';c.lineWidth=8;c.strokeRect(14,474,592,536)

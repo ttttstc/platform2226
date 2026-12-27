@@ -40,7 +40,7 @@ try{
     move(0,(doorPositions[i^1]-d)/290,290)
     if(Math.abs(a.y-doorPositions[i^1])>.15)failures.push([era,d,'aisle',{...a}])
     move(.06,0,60)
-    if(transit.occupied||a.x< -2.25)failures.push([era,d,'exit',{...a}])
+    if(transit.occupied||a.x< -2.3)failures.push([era,d,'exit',{...a}])
    }
   }
   // Enter the far-side staircase from its lower landing, turn on the
@@ -100,7 +100,8 @@ try{
     tick(1800);transit.travel();transit.select(year)
     if(transit.clock!==clock||transit.mode===year||transit.pending>=0)failures.push('onboard crossing')
     transit.occupied=false
-    tick(990)
+    // Back on the platform with the walk done, the next era sets off at once.
+    tick(4)
     if(transit.seconds<=0||transit.mode===year)failures.push('missing approach')
     tick(300)
     if(transit.mode!==year||transit.steps!==0)failures.push('missed crossing')

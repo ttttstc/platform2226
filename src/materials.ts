@@ -240,7 +240,7 @@ class StationLightingModel extends PhysicalLightingModel {
       if(this.opts.finish==='pier'){
         const lateral=max(0,dot(normalWorld,normalize(vec3(-.62,.05,-.82))))
         const surround=abs(normalWorld.x).mul(.225)
-        light.assign(mix(light,vec3(.43,.45,.475),.42).mul(float(.9).add(lateral.mul(.34)).add(surround.mul(.5))))
+        light.assign(mix(light,vec3(.43,.45,.475),.16).mul(float(.8).add(lateral.mul(.62)).add(surround.mul(.6))))
         // Bounce off the paving dies away in the gap at the foot.
         light.mulAssign(mix(float(.5),float(1),smoothstep(-1.15,.75,p.y)))
       }
@@ -650,7 +650,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const patina=clamp(float(.86).add(min(.31,fine).mul(.84)).add(stains.sub(.11).mul(.66)),.54,1.23)
       const pitting=smoothstep(.19,.475,fine.mul(1.29).add(stains.mul(.41)))
       // Stretched gravel leaves a rash of short dashes; long soft runs need plain noise.
-      const runOff=orbital?pow4(texture(grunge(),uvPaint.mul(vec2(.61,.043))).g).mul(.34).mul(smoothstep(.62,.93,texture(grunge(),uvPaint.mul(vec2(.137,.091)).add(.31)).g)):texture(aggregate,uvPaint.mul(vec2(1.39,.064))).g
+      const runOff=orbital?pow4(texture(grunge(),uvPaint.mul(vec2(.61,.043))).g).mul(.34).mul(smoothstep(.45,.9,texture(grunge(),uvPaint.mul(vec2(.137,.091)).add(.31)).g)):texture(aggregate,uvPaint.mul(vec2(1.39,.064))).g
       const drip=smoothstep(.129,.342,runOff).mul(smoothstep(.11,.23,stains))
       diffuseColor.rgb.mulAssign(float(1).sub(drip.mul(.19)))
       roughVar.addAssign(drip.mul(.21))
@@ -666,6 +666,21 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         roughVar.assign(clamp(roughVar.mul(.77).add(scale.a.mul(.23)).add(leak.mul(.15)),.18,.89))
         metalVar.mulAssign(float(.75).sub(leak.mul(.34)))
         this.agedRelief=scale.g.mul(.0019).add(dirt.g.mul(.0012))
+        if(!moving){
+          // Hands, trolleys and boots: grey rub marks up to shoulder height, and
+          // paint knocked off down to the primer in small clusters.
+          const h=positionWorld.y
+          const rub=texture(grunge(),uvPaint.mul(vec2(.37,.52)).add(.17)).toVar()
+          const reach=smoothstep(-.05,.35,h).mul(smoothstep(1.1,1.9,h).oneMinus())
+          const marks=smoothstep(.52,.95,rub.g).mul(reach)
+          diffuseColor.rgb.mulAssign(float(1).sub(marks.mul(.27)))
+          const broad=texture(grunge(),uvPaint.mul(vec2(.083,.061)).add(.6)).r
+          diffuseColor.rgb.mulAssign(mix(float(.84),float(1.07),broad))
+          const small=texture(grunge(),uvPaint.mul(1.7)).g
+          const chips=smoothstep(.925,.95,small.mul(.6).add(rub.r.mul(.4)).add(reach.mul(.03)))
+          diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.19,.175,.16),chips.mul(.7)))
+          roughVar.assign(clamp(roughVar.add(marks.mul(.14)).add(chips.mul(.2)),.18,.92))
+        }
       }
       diffuseColor.rgb.mulAssign((orbital?mix(float(1),patina,.55):patina).mul(orbital?float(.93).add(cracks.mul(.07)):float(.74).add(cracks.mul(.26))))
       diffuseColor.rgb.mulAssign(float(1).sub(baseGrime.mul(float(.14).add(stains.mul(.46)))))
@@ -695,8 +710,10 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       diffuseColor.rgb.assign(mix(vec3(neutral),diffuseColor.rgb,safety.mul(.56).add(.12)))
       // Used white paint returns about 60% of the light, never all of it.
       if(!moving&&!this.opts.hasEmissive){
-        const over=max(vec3(0),diffuseColor.rgb.sub(.36))
-        diffuseColor.rgb.assign(min(diffuseColor.rgb,vec3(.36)).add(over.div(over.mul(3.6).add(1))))
+        // Scale all three channels together, or orange safety paint turns to mustard.
+        const peak=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)).toVar()
+        const over=max(0,peak.sub(.36))
+        diffuseColor.rgb.mulAssign(min(peak,.36).add(over.div(over.mul(3.6).add(1))).div(peak.max(.001)))
       }
     }
     if(moving){

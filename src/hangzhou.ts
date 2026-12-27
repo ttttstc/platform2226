@@ -281,7 +281,7 @@ export function screen(c:CanvasRenderingContext2D,t:number,dead=false){
   c.fillStyle='#53626b';c.fillRect(998,39,2,306);c.fillRect(1055,104,401,2)
   for(let i=0;i<6;i++){
    const a=(t+56-i*8)%48
-   text(c,'L0'+(i+1)+' '+(a<2?'预备':a<6?'上行':a<18?'离站':a<23?'下行':'停靠'),1136+232*Math.floor(i/3),155+i%3*79,40,a<23?'#ffc067':'#83dfbc')
+   text(c,'L0'+(i+1)+' '+(a<2?'预备':a<6?'上行':a<18?'离站':a<23?'下行':'停靠'),1136+236*Math.floor(i/3),155+i%3*79,45,a<23?'#ffc067':'#83dfbc')
   }
  }
  const glass=c.createLinearGradient(0,0,92,384)
@@ -290,9 +290,9 @@ export function screen(c:CanvasRenderingContext2D,t:number,dead=false){
  c.fillStyle='#00000042'
  for(let x=128;x<1536;x+=128)c.fillRect(x,0,2,384)
  for(let y=96;y<384;y+=96)c.fillRect(0,y,1536,2)
- c.fillStyle='rgba(3,6,8,.5)'
- for(let i=0;i<1536;i+=6)c.fillRect(i,0,2,384)
- for(let i=0;i<384;i+=6)c.fillRect(0,i,1536,2)
+ c.fillStyle='rgba(3,6,8,.4)'
+ for(let i=0;i<1536;i+=4)c.fillRect(i,0,1,384)
+ for(let i=0;i<384;i+=4)c.fillRect(0,i,1536,1)
  if(dead){
   const rng=random(281)
   for(let j=0;j<112;j++){

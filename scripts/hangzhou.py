@@ -66,14 +66,15 @@ def pipe(m,a,b,r,n=12,r2=None):
 material('walnut','9e6849',.47,.02)
 material('ceiling','d3cfc1',.69,.04)
 material('charcoal','293139',.68,.17)
+material('oak','a97a48',.5,0)
 material('harness','a94f1e',.74,.08)
 material('coldled','bce5ef',.24,.1)
-material('tanbar','a8895e',.5,.1)
+material('tanbar','a97a48',.5,0)
 material('warmled','ffe6c0',.24,.1)
-material('palepanel','b9b6ab',.5,.05)
-material('spinegrey','59636a',.5,.35)
-material('framedark','262b2f',.46,.42)
-material('deckplate','7e8486',.5,.5)
+material('palepanel','ebe5d9',.5,.02)
+material('spinegrey','c0b7a8',.5,.1)
+material('framedark','8b8174',.5,.12)
+material('deckplate','946a42',.5,0)
 material('softled','cfe3e6',.4,.05)
 material('dimled','93a6aa',.4,.05)
 material('warmsoft','f3cf9c',.4,.05)
@@ -491,10 +492,9 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    for a in [-1,1]:
     pipe('tanbar',(a*1.058,4.64,z-.9),(a*1.058,4.64,z+.9),.017,10)
     # Lamp cassette: louvred diffuser between screwed end caps.
-    lamp='warmsoft' if j%5==2 else 'dimled' if (j+(a>0))%3==0 else 'softled'
+    lamp='softled'
     box('framedark',a*.86,4.768,z,.3,.03,1.8,.008)
     box(lamp,a*.86,4.75,z,.2,.012,1.2,.003)
-    for k in range(12):box('spinegrey',a*.86,4.743,z-.55+k*.1,.2,.014,.005)
     for d in [-1,1]:
      box('palepanel',a*.86,4.745,z+d*.7,.26,.03,.2,.008)
      box('spinegrey',a*.86+d*.107,4.744,z,.008,.022,1.2)
@@ -507,17 +507,16 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     box('framedark',a*.64,4.777,z,.12,.038,1.863,.01)
     for k in range(7):box('spinegrey',a*.64,4.748,z-.803+k*.078,.136,.019,.033)
     box('coal',a*.299,2.63,z,.019,.007,1.926)
-   box('spinegrey',0,4.759,z,.391,.064,1.872,.021)
+   box('palepanel',0,4.759,z,.391,.064,1.872,.021)
    for a in [-1,1]:
     box('palepanel',a*.42,4.752,z,.3,.03,1.84,.008)
     box('framedark',a*.42,4.735,z,.18,.006,.5)
     for k in range(6):box('palepanel',a*.42,4.732,z-.2+k*.08,.17,.005,.03)
-   box('ink',0,4.718,z,.252,.019,.813)
-   for k in range(8):box('alloy',0,4.705,z-.353+k*.096,.249,.014,.018)
+   box('softled',0,4.722,z,.2,.01,1.6,.003)
   # Inspection bridge above the passenger deck. The stair well is open through
   # the actual slab and has a landing at each end.
   for x,z,w,d in [(.545,0,2.05,19.68),(-1.025,-5.94,1.09,7.8),(-1.025,5.94,1.09,7.8)]:
-   box('charcoal',x,2.475,z,w,.244,d,.026)
+   box('palepanel',x,2.475,z,w,.244,d,.026)
    box('spinegrey',x,2.609,z,w,.024,d,.009)
   for k in range(16):
    h=(k+1)*2.62/16
@@ -525,8 +524,8 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    # Folded plate treads on perforated stringers; daylight passes between them.
    box('deckplate',-.97,h-.013,z,.86,.026,.27,.006)
    box('framedark',-.97,h-.045,z+.118,.86,.05,.018,.004)
-   box('amber',-.97,h+.001,z+.118,.84,.004,.022)
-   box('coldled',-.97,h-.036,z-.02,.7,.006,.014)
+   box('tanbar',-.97,h+.001,z+.118,.84,.004,.022)
+   box('warmled',-.97,h-.036,z-.02,.7,.006,.014)
    for a in [-1,1]:
     box('framedark',-.97+a*.44,h-.09,z,.026,.23,.262)
     pipe('spinegrey',(-.97+a*.424,h-.1,z),(-.97+a*.456,h-.1,z),.045,14)
@@ -539,18 +538,17 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
   for x in [-1.413,-.511]:
    for i in range(6):pipe('spinegrey',(x,i*.524,2-.8*i),(x,.879+i*.524,2-.8*i),.023)
   for h in [3.01,3.53]:
-   pipe('amber',(-.49,h,2.06),(-.49,h,-2.03),.028)
-   pipe('amber',(-.49,h,2.06),(-1.47,h,2.06),.028)
+   pipe('tanbar',(-.49,h,2.06),(-.49,h,-2.03),.028)
+   pipe('tanbar',(-.49,h,2.06),(-1.47,h,2.06),.028)
   for i in range(5):pipe('alloy',(-.49,2.62,2-i),(-.49,3.53,2-i),.023)
   for a in [-1,1]:
    box('coal',a*1.53,2.89,0,.225,1.083,19.68,.044)
    for i in range(10):
     z=(i-4.5)*1.931
     box('palepanel',a*1.41,2.98,z,.014,.6,1.75,.01)
-    box('framedark',a*1.4,2.86,z-.45,.012,.2,.56,.004)
-    for k in range(12):box('spinegrey',a*1.393,2.86,z-.68+k*.042,.008,.17,.014)
+    box('oak',a*1.4,2.95,z,.012,.44,1.7,.004)
     box('palepanel',a*1.4,3.36,z,.05,.1,1.87,.016)
-    box('warmled' if i%4==1 else 'coldled',a*1.404,2.665,z,.012,.01,1.5)
+    box('warmled',a*1.404,2.665,z,.012,.01,1.5)
     for d in [-.8,.8]:
      for y in [2.73,3.23]:pipe('framedark',(a*1.404,y,z+d),(a*1.399,y,z+d),.011,8)
    box('carpane',a*1.577,3.962,0,.021,1.203,19.43)

@@ -347,10 +347,9 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   // Prepare the same sight lines used by the destination's first frame.
   train.position.set(-5.99,0,schedule(0).z)
   scene.add(train)
-  const arm=orbital?await serviceArm(scene,field):undefined
   return (z:number,eye:T.Vector3)=>{
     train.position.z=z
-    arm?.(z,eye);fittings?.(z,eye)
+    fittings?.(z,eye)
     const open=transit.open
     for(const gate of gates)gate.position.set(-.195*Math.min(1,open*8),0,gate.userData.direction*1.541*open)
     steps.visible=open>.85
@@ -709,10 +708,10 @@ function cabinMarkings(g:T.Object3D){
     // Bay numbers 01 to 11, black plates.
     for(let k=0;k<11;k++){
       const x=k*170,y=256
-      c.fillStyle='#1b2023';c.fillRect(x,y,170,204)
-      put(String(k+1).padStart(2,'0'),x+22,y+122,126,'#dad8cc')
-      c.fillStyle=k%3===1?'#d5672a':'#7fa8b5';c.fillRect(x+22,y+148,126,10)
-      put('HZ-07',x+42,y+188,30,'#9a9a92')
+      c.fillStyle='#8c6a47';c.fillRect(x,y,170,204)
+      put(String(k+1).padStart(2,'0'),x+22,y+122,126,'#f3ead9')
+      c.fillStyle='#e8d6b6';c.fillRect(x+22,y+148,126,10)
+      put('HZ-07',x+42,y+188,30,'#e3d3b8')
     }
     // Instruction card.
     c.fillStyle='#d7d3c5';c.fillRect(0,460,620,564);c.strokeStyle='#8f2f27';c.lineWidth=8;c.strokeRect(14,474,592,536)
@@ -839,44 +838,5 @@ async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.
       for(const m of car.seats){m.count=n;m.instanceMatrix.needsUpdate=true}
     }
     for(const m of hero){m.count=used;m.visible=used>0;m.instanceMatrix.needsUpdate=true}
-  }
-}
-
-// Inspection arm on the ceiling rails of whichever carriage the visitor is in.
-async function serviceArm(scene:T.Scene,field:T.Data3DTexture){
-  const part=async(name:string)=>{
-    const g=new T.Group();place(g,name,0,0,0)
-    const b=await batchScene(g);lightMaterials(b,field,true);return b
-  }
-  const [base,upper,fore,tool]=await Promise.all(['HZ_ArmBase','HZ_ArmUpper','HZ_ArmFore','HZ_ArmTool'].map(part))
-  const root=new T.Group();root.add(base)
-  const turret=new T.Group();turret.position.y=-.1;base.add(turret);turret.add(upper)
-  upper.position.y=-.035;fore.position.z=.36;upper.add(fore);tool.position.z=.34;fore.add(tool)
-  scene.add(root)
-  const stops=[-6.2,-3.4,-1.1,1.6,4.3,6.3]
-  let at=stops[0],goal=1,reach=0,wait=0,last=performance.now(),yaw=1
-  const ease=(v:number)=>v*v*(3-2*v)
-  return (train:number,eye:T.Vector3)=>{
-    const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now
-    root.visible=transit.occupied&&transit.level<1.3
-    if(!root.visible)return
-    const car=Math.round((-17.25-(eye.z-train))/20),centre=train-17.25-20*car
-    const near=Math.abs(eye.z-centre-at)<1.25
-    // It never opens above a passenger, and never sweeps across one.
-    if(reach<.02&&Math.abs(stops[goal]-at)>.01){
-      const step=stops[goal]-at
-      at+=Math.sign(step)*Math.min(Math.abs(step),.28*dt*Math.min(1,Math.abs(step)*3+.15))
-    }else if(wait<7&&!near){wait+=dt;reach=Math.min(1,reach+dt/1.7)}
-    else{
-      reach=Math.max(0,reach-dt/1.5)
-      if(reach===0){goal=(goal+1+(near?1:0))%stops.length;wait=0;yaw=-yaw}
-    }
-    const r=ease(reach),scan=Math.sin(now*.0011)*r
-    root.position.set(-5.99,2.19,centre+at)
-    turret.rotation.y=yaw*r*(1.35+.16*scan)
-    upper.rotation.x=.05+r*.22
-    fore.rotation.x=(Math.PI-.06)*(1-r)-r*.62
-    tool.rotation.x=r*(.35+.2*scan)
-    tool.rotation.z=r*now*.0004
   }
 }

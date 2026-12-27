@@ -370,7 +370,7 @@ class StationLightingModel extends PhysicalLightingModel {
         .add(vec3(2.98,2.74,2.37).mul(top)).add(vec3(1.63,1.88,2.01).mul(side).mul(sin(z.mul(4.833)).mul(.25).add(.94))).mul(occlusion)
       // Project a soft daylight footprint from each real glazing bay. All
       // coordinates move with the coach, including when it is braking.
-      const soft=(field.userData.orbital?pool.mul(vec3(.91,1.032,1.127)):pool).toVar()
+      const soft=(field.userData.orbital?pool.mul(vec3(1.56,1.34,1.05)):pool).toVar()
       if(!legacy){
         const upstairs=field.userData.orbital?smoothstep(2.59,2.631,positionWorld.y):float(0)
         const period=mix(1.3,1.931,upstairs)
@@ -391,7 +391,7 @@ class StationLightingModel extends PhysicalLightingModel {
         const mullion=smoothstep(.28,.51,bay)
         const wall=smoothstep(.34,1.48,abs(sx))
         const under=smoothstep(.17,.81,h).oneMinus().mul(wall)
-        const bounced=vec3(.39,.338,.261).mul(upper).mul(mullion.oneMinus()).mul(wall)
+        const bounced=vec3(.62,.53,.41).mul(upper).mul(mullion.oneMinus()).mul(wall)
         soft.mulAssign(float(1).sub(upper.mul(mullion.mul(.29).add(under.mul(.55)))))
         soft.addAssign(bounced)
       }

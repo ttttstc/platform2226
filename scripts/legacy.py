@@ -8,8 +8,10 @@ rng=_random.Random(2006)
 material('oldgreen','3f6e52',.38,.03)
 material('oldstripe','d2ac55',.42,.02)
 material('oldroof','6f7472',.7,.04)
-material('locoblue','2c4a7c',.42,.04)
-material('lococream','cfc7a6',.45,.02)
+material('locoblue','1d3274',.32,.04)
+material('locoroof','8b97a1',.55,.05)
+material('locoglass','1b2a30',.08,.2)
+material('lococream','e9e1bf',.34,.02)
 material('dustiron','4a3b2f',.92,.08)
 material('wornrail','6f5847',.72,.18)
 material('seatvinyl','24513a',.44,0)
@@ -488,60 +490,156 @@ for y in [.893,1.81,2.516]:pipe('wornrail',(.043,y,-.485),(.043,y+.09,-.485),.02
 finish()
 
 start('Old_Diesel')
+# DF11 0302 of the Hangzhou depot, after photographs taken at Hangzhou station in 2009.
 for d in [-1,1]:
  trucks(d*5.926,[-1.787,0,1.787])
-box('locoblue',0,1.269,0,3.197,1.421,19.617,.095)
-box('lococream',0,2.521,0,3.142,1.175,19.509,.123)
-box('oldroof',0,3.227,0,3.13,.611,19.348,.241)
-box('dustiron',0,.271,0,2.902,.823,6.705,.129)
-for a in [-1,1]:
- for y in [.998,1.856]:box('lococream',a*1.606,y,0,.016,.043,19.418)
- for j in range(7):
-  z=(j-3)*2.174
-  if j in [0,1,5,6]:
-   box('nylonblack',a*1.577,2.558,z,.049,.694,1.944,.02)
-   for k in range(10):box('oldroof',a*1.604,2.284+k*.062,z,.031,.022,1.886)
-   for k in range(8):box('dustiron',a*1.609,1.252+k*.062,z,.022,.024,1.865)
-  else:
-   box('gasket',a*1.583,2.497,z,.038,.746,.571,.017)
-   box('glass',a*1.606,2.496,z,.019,.668,.492,.009)
- for d in [-1,1]:
-  box('ink',a*1.578,2.529,d*8.688,.029,.807,1.097,.014)
-  box('glass',a*1.6,2.526,d*8.688,.021,.74,1.042)
-  box('gasket',a*.748,2.513,d*9.762,1.337,.914,.069,.033)
-  box('glass',a*.748,2.522,d*9.806,1.229,.823,.053,.023)
-  pipe('ink',(a*.65,2.096,d*9.86),(a*1.085,2.791,d*9.86),.017)
-  for q in [1.062,1.312]:
-   pipe('wornrail',(a*q,1.551,d*9.761),(a*q,1.551,d*9.887),.109,24)
-   pipe('signalred' if q<1.2 else 'lamp',(a*q,1.551,d*9.891),(a*q,1.551,d*9.913),.081,24)
-  tube('wornrail',bend([(a*1.5,.62,d*9.76),(a*1.5,.62,d*9.9),(a*1.5,1.9,d*9.9),(a*1.5,1.9,d*9.76)],.05),.018,8)
+# Each level is a closed plan outline; the ends lean back above the waist and
+# the roof rolls over the cab. (height at the side, height on the nose, half width, half length)
+LEVELS=[(.52,.50,1.545,9.60),(.74,.74,1.6,9.70),(.99,.97,1.602,9.775),(1.035,1.015,1.602,9.785),(1.40,1.30,1.602,9.83),
+ (1.83,1.735,1.602,9.86),(1.885,1.79,1.602,9.858),(1.925,1.83,1.602,9.852),(2.35,2.30,1.598,9.715),(2.84,2.83,1.585,9.565),(2.93,2.94,1.56,9.52),(3.02,3.06,1.50,9.43),
+ (3.13,3.18,1.385,9.27),(3.245,3.295,1.21,9.02),(3.35,3.395,.985,8.70),(3.44,3.475,.70,8.34),(3.495,3.52,.40,8.0),(3.515,3.535,.08,7.8)]
+SKIN=['oldroof','locoblue','lococream','locoblue','locoblue','lococream','locoblue','lococream','lococream','locoroof','locoroof']+['locoroof']*6
+def lerp_level(y):
+ # Half width and length of the nose at a height measured on the nose.
+ for p,q in zip(LEVELS,LEVELS[1:]):
+  if y<=q[1]:
+   t=max(0,(y-p[1])/(q[1]-p[1]));return p[2]+(q[2]-p[2])*t,p[3]+(q[3]-p[3])*t
+ return LEVELS[-1][2:]
+def nose_z(x,w,l):
+ # Gently bowed across the front, with a firm corner.
+ u=min(1,abs(x)/max(w,.001))
+ r=min(.27,w*.6);e=max(0,abs(x)-(w-r))
+ return l-.105*u*u-(r-math.sqrt(max(0,r*r-e*e)))
+def ring(ys,yn,w,l):
+ pts=[]
+ xs=[-1,-.995,-.975,-.94,-.9,-.84,-.7,-.5,-.25,0,.25,.5,.7,.84,.9,.94,.975,.995,1]
+ zs=[8.6,8.2,7.6,7.0,6.4,4.2,2.1,0,-2.1,-4.2,-6.4,-7.0,-7.6,-8.2,-8.6]
+ def h(z):
+  t=max(0,min(1,(abs(z)-6.4)/2.3));t=t*t*(3-2*t)
+  return ys+(yn-ys)*t
+ k=min(1,(l-.4)/9.2)
+ for q in xs:pts.append((q*w,yn,nose_z(q*w,w,l)))
+ for z in zs:pts.append((w,h(z),z*k))
+ for q in xs[::-1]:pts.append((q*w,yn,-nose_z(q*w,w,l)))
+ for z in zs[::-1]:pts.append((-w,h(z),z*k))
+ return pts
+last=None
+for i,level in enumerate(LEVELS):
+ pts=ring(*level)
+ if last:
+  bm=be(SKIN[i-1],0)
+  a=[bm.verts.new(xyz(*p)) for p in last];b=[bm.verts.new(xyz(*p)) for p in pts]
+  for j in range(len(pts)):bm.faces.new((a[j],b[j],b[j-1],a[j-1])).smooth=True
+ last=pts
+bm=be('locoroof',0);bm.faces.new([bm.verts.new(xyz(*p)) for p in last])
+def on_nose(x,y,d,off=0):
+ w,l=lerp_level(y);_,l2=lerp_level(y+.02)
+ slope=(l2-l)/.02
+ return (x*d,y-off*slope*.9,d*(nose_z(x,w,l)+off))
+def plaque(m,x,y,w,h,r,d,off,thick=.02,n=5):
+ # A rounded panel that follows the curve of the nose.
+ bm=be(m,0)
+ edge=[(x+u,y+v) for u,v in outline(w,h,[r]*4,0,n)]
+ inner=[(x+u,y+v) for u,v in outline(w,h,[r]*4,min(.03,min(w,h)*.2),n)]
+ rows=[[bm.verts.new(xyz(*on_nose(px,py,d,off-thick))) for px,py in edge],
+  [bm.verts.new(xyz(*on_nose(px,py,d,off-.004))) for px,py in edge],[bm.verts.new(xyz(*on_nose(px,py,d,off))) for px,py in inner]]
+ for a,b in zip(rows,rows[1:]):
+  for j in range(len(a)):
+   f=(a[j-1],a[j],b[j],b[j-1]);bm.faces.new(f if d>0 else f)
+ # Strips across the panel keep the bow of the glass.
+ top=rows[2];k=len(top)//2
+ for j in range(k-1):
+  try:bm.faces.new((top[(j+n//2+1)%len(top)],top[(j+n//2+2)%len(top)],top[(n//2-j-1)%len(top)],top[(n//2-j)%len(top)])).smooth=True
+  except ValueError:pass
 for d in [-1,1]:
- box('signalred',0,1.55,d*9.811,1.143,.307,.04)
- box('dustiron',0,.27,d*9.809,2.827,.762,.11,.048)
- for k in range(15):box('signalred' if k%2 else 'whiteenamel',k*.172-1.204,.192,d*9.879,.09,.417,.026,0,-.5 if k<7 else .5)
- pipe('gasket',(0,3.242,d*9.534),(0,3.242,d*9.799),.249,36)
- pipe('lamp',(0,3.242,d*9.799),(0,3.242,d*9.822),.174,32)
- for a in [-1,1]:pipe('wornrail',(a*.42,3.52,d*9.3),(a*.42,3.52,d*9.72),.04,16,.085)
- box('dustiron',0,.467,d*9.987,.362,.316,.409,.061)
- box('wornrail',0,.466,d*10.185,.321,.251,.24,.038)
- box('wornrail',.11,.458,d*10.324,.141,.242,.195,.044)
+ # Two large panes in black rubber, a cream pillar between them.
  for a in [-1,1]:
-  for q in [-1,1]:
-   x=a*(.786+q*.081)
-   tube('gasket',bend([(x,.772,d*9.846),(x,.546,d*10.024),(x-.063,.305,d*10.128),(x-.173,.247,d*10.136),(x-.263,.364,d*10.042)],.08),.032,10)
-   pipe('signalred',(x,.772,d*9.846),(x,.796,d*9.914),.044)
-  for u in [-1,1]:
-   pipe('trim',(a*.748+u*.626,2.102,d*9.838),(a*.748+u*.626,2.917,d*9.838),.021)
-  pipe('ink',(a*.943,2.243,d*9.873),(a*.943,2.854,d*9.873),.012)
+  plaque('gasket',a*.69,2.36,1.28,.84,.07,d,.024)
+  plaque('locoglass',a*.69,2.36,1.2,.76,.055,d,.03)
+  tube('ink',[on_nose(a*.36,1.98,d,.05),on_nose(a*.62,2.2,d,.06),on_nose(a*.9,2.46,d,.055)],.011,6)
+  tube('ink',[on_nose(a*.80,2.31,d,.056),on_nose(a*1.0,2.64,d,.052)],.013,6)
+  # Marker lamp and tail lamp in bright rims.
+  for q,m in [(.93,'signalred'),(1.2,'lamp')]:
+   p=on_nose(a*q,1.545,d);z=p[2]
+   pipe('wornrail',(p[0],p[1],z-d*.05),(p[0],p[1],z+d*.045),.105,28,.098)
+   pipe('gasket',(p[0],p[1],z+d*.04),(p[0],p[1],z+d*.05),.084,24)
+   pipe(m,(p[0],p[1],z+d*.045),(p[0],p[1],z+d*.058),.074,24,.05)
+  tube('sashmetal',bend([on_nose(a*1.36,1.95,d,.01),on_nose(a*1.36,1.97,d,.075),on_nose(a*1.38,2.72,d,.075),on_nose(a*1.38,2.74,d,.01)],.03),.014,7)
+  for q in [.42,.98]:
+   # Brake and main-pipe cocks above the skirt.
+   p=on_nose(a*q,.80,d)
+   pipe('dustiron',(p[0],p[1],p[2]-d*.05),(p[0],p[1],p[2]+d*.09),.035,12)
+   box('signalred',p[0]+a*d*.05,p[1]+.045,p[2]+d*.085,.13,.022,.022,.006)
+   hx=p[0]
+   tube('gasket',bend([(hx,.79,p[2]+d*.07),(hx,.62,p[2]+d*.24),(hx-d*a*.05,.34,p[2]+d*.27),(hx-d*a*.13,.27,p[2]+d*.24),(hx-d*a*.17,.36,p[2]+d*.17)],.1),.029,10)
+ # Kick board and the rail above it.
+ tube('sashmetal',[on_nose(x*.1,1.135,d,.055) for x in range(-12,13)],.014,7)
+ for x in [-1.1,-.4,.4,1.1]:tube('sashmetal',[on_nose(x,1.135,d,-.01),on_nose(x,1.135,d,.055)],.012,6)
+ # Headlight on the brow of the roof.
+ pipe('locoroof',(0,3.2,d*8.65),(0,3.2,d*9.40),.275,40,.262)
+ pipe('wornrail',(0,3.2,d*9.40),(0,3.2,d*9.445),.262,40,.25)
+ pipe('gasket',(0,3.2,d*9.44),(0,3.2,d*9.45),.226,36)
+ pipe('lamp',(0,3.2,d*9.445),(0,3.2,d*9.475),.205,36,.15)
  for a in [-1,1]:
-  for i in range(6):box('wornrail',a*.698,1.124+i*.042,d*9.826,1.21,.017,.021)
-  box('locoblue',a*.75,2.988,d*9.818,1.436,.069,.249,.022)
-  for j in range(3):box('dustiron',a*1.593,.372+j*.158,d*8.144,.209,.04,.493)
-for z in [-4.61,0,4.61]:
- pipe('nylonblack',(0,3.456,z),(0,3.606,z),1.167,48)
- for k in range(-8,9):
-  u=k*.129;t=math.sqrt(1.23-u*u)
-  pipe('dustiron',(u,3.606,z-t),(u,3.606,z+t),.02,8)
+  pipe('oldroof',(a*.5,3.56,d*8.35),(a*.5,3.56,d*8.62),.034,16,.05);pipe('oldroof',(a*.5,3.56,d*8.62),(a*.5,3.56,d*8.8),.05,20,.105)
+  box('dustiron',a*.5,3.49,d*8.42,.07,.1,.1,.01)
+ pipe('oldroof',(.0,3.53,d*7.6),(.0,3.76,d*7.6),.013,8);pipe('oldroof',(0,3.53,d*7.2),(0,3.6,d*7.2),.11,20,.07)
+ # Skirt, coupler and the striped plough.
+ box('oldroof',0,.36,d*9.50,2.96,.38,.12,.03)
+ for a in [-1,1]:box('gasket',a*1.23,.36,d*9.563,.09,.2,.012,.006)
+ def plough(x,y):
+  return (x,y,d*(9.70-.10*abs(x)-.18*max(0,y-.02)))
+ n=22
+ for j in range(n):
+  m='signalred' if j%2 else 'whiteenamel'
+  bm=be(m,0)
+  def edge(q,y):
+   u=q/n*2-1;lean=.13*(1 if u>0 else -1)*(y-.10)
+   return max(-1.33+.25*(y+.14),min(1.33-.25*(y+.14),u*1.33+lean))
+  p=[plough(edge(j,-.14),-.14),plough(edge(j+1,-.14),-.14),plough(edge(j+1,.2),.2),plough(edge(j,.2),.2)]
+  f=[bm.verts.new(xyz(*q)) for q in p]
+  try:bm.faces.new(f if d>0 else f[::-1])
+  except ValueError:pass
+ box('dustiron',0,.03,d*9.50,2.5,.32,.06,.01)
+ box('dustiron',0,.47,d*9.80,.42,.36,.36,.05)
+ box('wornrail',0,.47,d*10.08,.28,.27,.34,.05)
+ box('wornrail',.13,.47,d*10.27,.13,.27,.2,.04);box('wornrail',-.12,.47,d*10.21,.1,.27,.1,.03)
+ for a in [-1,1]:
+  # Cab side window, recessed door, its rails and steps.
+  box('ink',a*1.594,2.36,d*8.72,.03,.74,.74,.012);box('locoglass',a*1.606,2.36,d*8.72,.02,.66,.66,.008)
+  box('sashmetal',a*1.615,2.36,d*8.72,.012,.66,.022)
+  box('gasket',a*1.594,1.86,d*7.92,.026,1.86,.66,.01);box('lococream',a*1.602,2.35,d*7.92,.034,.86,.6,.01);box('locoblue',a*1.602,1.405,d*7.92,.034,.93,.6,.01)
+  box('ink',a*1.612,2.45,d*7.92,.026,.52,.4,.012);box('locoglass',a*1.62,2.45,d*7.92,.018,.45,.33)
+  for q in [-.4,.4]:tube('sashmetal',bend([(a*1.6,1.02,d*7.92+q),(a*1.67,1.02,d*7.92+q),(a*1.67,2.7,d*7.92+q),(a*1.6,2.7,d*7.92+q)],.05),.015,8)
+  for j in range(3):box('dustiron',a*1.53,.34-j*.2,d*7.92,.2,.035,.5,.006)
+# Machine room: tall intake louvres towards one end, small windows, radiator shutters at the other.
+def louvre(a,z,y,w,h,step=.058):
+ box('ink',a*1.592,y,z,.03,h,w,.01)
+ for k in range(int(h/step)):box('nylonblack',a*1.612,y-h/2+step*(k+.5),z,.026,.018,w-.05)
+ for q in [-1,1]:box('lococream' if y>1.9 else 'locoblue',a*1.608,y,z+q*(w/2+.012),.03,h+.03,.024)
+for a in [-1,1]:
+ for z in [5.95,5.0,4.05]:
+  louvre(a,z,2.42,.82,.74);louvre(a,z,1.46,.82,.62)
+ for z in [2.7,1.75,-.55,-1.5]:
+  box('ink',a*1.594,2.45,z,.03,.56,.42,.012);box('locoglass',a*1.606,2.45,z,.02,.48,.34,.008)
+ for z in [-4.2,-5.15,-6.1]:louvre(a,z,2.42,.82,.74)
+ louvre(a,-5.15,1.46,1.6,.5)
+ # Sill and equipment boxes.
+ box('oldroof',a*1.5,.49,0,.1,.12,18.9,.012)
+ for z in [-2.65,2.7]:box('dustiron',a*1.22,.18,z,.5,.42,.7,.02)
+box('oldroof',0,.13,0,2.7,.86,4.2,.14)
+for a in [-1,1]:
+ box('dustiron',a*1.36,.13,-1.1,.03,.5,.7,.01);pipe('signalred',(a*1.35,.36,1.4),(a*1.41,.36,1.4),.06,18)
+# Roof hatches, fan rings and the exhaust.
+for z in [5.1,3.6,-1.9]:box('locoroof',0,3.525,z,1.5,.05,1.2,.02)
+for z in [-4.3,-5.9]:
+ pipe('oldroof',(0,3.49,z),(0,3.6,z),.72,40);pipe('nylonblack',(0,3.6,z),(0,3.603,z),.64,36)
+ for k in range(-4,5):
+  u=k*.14;t=math.sqrt(.4-u*u);pipe('dustiron',(u,3.608,z-t),(u,3.608,z+t),.014,6)
+box('dustiron',0,3.6,1.1,.5,.18,.9,.03);box('nylonblack',0,3.692,1.1,.36,.01,.74)
+for a in [-1,1]:
+ for z in [6.6,2.4,-3.2]:
+  box('ink',a*1.28,3.19,z,.05,.16,.9,.01)
 finish()
 
 start('Old_Shelter')

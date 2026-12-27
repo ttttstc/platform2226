@@ -184,7 +184,7 @@ class StationLightingModel extends PhysicalLightingModel {
       const top=legacy?float(3.19):orbital?select(positionWorld.y.greaterThan(2.596),4.81,2.342):float(2.076)
       const rayX=positionWorld.x.add(5.99).add(top.sub(positionWorld.y).mul(sun.x/sun.y))
       const roof=smoothstep(1.46,1.61,abs(rayX)).oneMinus().mul(smoothstep(-.04,.04,top.sub(positionWorld.y)))
-      const cabin=smoothstep(1.43,1.57,abs(positionWorld.x.add(5.99))).oneMinus()
+      const cabin=smoothstep(1.43,1.57,abs(positionWorld.x.add(5.99))).oneMinus().mul(legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
       const cover=roof.mul(.18).add(.82).mul(cabin).mul(smoothstep(-.01,.051,top.sub(positionWorld.y))).oneMinus()
       reflectedLight.directDiffuse.mulAssign(cover)
       reflectedLight.directSpecular.mulAssign(cover)
@@ -286,6 +286,8 @@ class StationLightingModel extends PhysicalLightingModel {
       const deck=field.userData.legacy?float(.817):field.userData.orbital?select(positionWorld.y.greaterThan(2.596),2.62,0):float(0)
       const h=positionWorld.y.sub(deck)
       const cover=smoothstep(1.513,1.615,abs(positionWorld.x.add(5.99))).oneMinus().mul(smoothstep(field.userData.orbital||field.userData.legacy?2.34:2.074,field.userData.orbital||field.userData.legacy?2.47:2.204,h).oneMinus())
+        // The locomotive ahead of the coaches is solid; its nose stands in the open.
+        .mul(field.userData.legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
       // Local metres relative to a moving 20 m coach. Both vestibules have
       // a ceiling strip, recessed seals and a bright threshold when opened.
       const sx=positionWorld.x.add(5.99)

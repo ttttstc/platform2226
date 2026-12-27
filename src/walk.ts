@@ -346,7 +346,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||!document.body.classList.contains('ready'))return
     if(e.target instanceof HTMLSelectElement && e.code.startsWith('Arrow'))return
-    if(/^Digit[1234]$/.test(e.code)){ui.acknowledgeTravel();begin();transit.select(Number(e.code.slice(-1))-1);return}
+    if(/^Digit[1234]$/.test(e.code)){ui.acknowledgeTravel();begin();const era=Number(e.code.slice(-1))-1;if(transit.mode===3&&era===0)transit.travel();else transit.select(era);return}
     if(e.code==='KeyF'){ui.toggleReflections();return}
     if(e.code==='KeyH'){document.body.classList.toggle('help'); return}
     if(e.code==='KeyM'){const muted=audio.toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
@@ -464,6 +464,8 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   return {
     update,
+    // The punch of the ticket is the first gesture, so sound can begin with it.
+    listen(){audio.start();audio.punch()},
     player,steps,get crouch(){return crouch},
     get z(){return pos.y},
     // Fixed viewpoints for scripted screenshots; only reachable from the dev build.

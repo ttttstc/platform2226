@@ -11,6 +11,7 @@ import { transit, reveal, collapse } from './transit'
 import { createTimeFrontTSL, lensCurve } from './chronology'
 import { createShallowsTSL, reflectionView } from './water'
 import { ripples } from './waterline'
+import { ticketFlight } from './lift'
 import { gpuReady, uploadCanvases } from './startup'
 import type { AgeMaps } from './patina'
 import type { createAvatar } from './avatar'
@@ -568,6 +569,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     stNode(),rtUV,present.texture,ruins.texture,weather.erosion,transit.blend,timeU,
     presentClip,ruinsClip,cameraWorld,projScale
   ))
+  // While two eras cross, the alpha of each finished picture holds its depth.
+  const crossU=uniform(0)
+  const flight=ticketFlight(renderer,camera,u=>select(crossU.greaterThan(.5),
+    select(transit.blend.lessThan(.5),texture(present.texture,u).a,texture(ruins.texture,u).a),readLinearZ(rtUV(u))))
   let turn=-1
 
   let taaIndex=0, taaFrame=0, taaLastEra=-1
@@ -737,6 +742,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       }
       renderer.setRenderTarget(null)
       crossing.render(renderer)
+      flight.prime()
       fade?.composite(1)
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
       await gpuReady(renderer)
@@ -764,6 +770,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         renderer.setRenderTarget(null)
         crossing.render(renderer)
       }
+      crossU.value=turn<0?0:1
+      renderer.setRenderTarget(null)
+      flight.draw(deltaU.value)
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     }
   }

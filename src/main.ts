@@ -139,6 +139,12 @@ async function boot() {
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
   const walk=walker(canvas,camera,ui)
+  const {gate}=ui
+  gate.onEnter(()=>{
+    // The train seen from the ticket is the one now braking along the platform.
+    if(!transit.future)transit.times[first]=8.4
+    walk.listen()
+  })
   if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera}})
   let prevMode=transit.mode
   boundaries(prevMode)
@@ -169,7 +175,7 @@ async function boot() {
   walk.update(0,0)
   await prepare(current)
   initial=false
-  paceBackground(()=>transit.pending>=0?22:7)
+  paceBackground(()=>transit.pending>=0||gate.waiting?22:7)
   let warming=false
   async function warm(){
     if(warming||lost||!queue.length)return
@@ -196,7 +202,7 @@ async function boot() {
   if(width!==innerWidth||height!==innerHeight||dpr!==devicePixelRatio)layout()
   window.addEventListener('resize',layout)
   window.visualViewport?.addEventListener('resize',layout)
-  let prev=performance.now(),elapsed=0,dustTime=0
+  let prev=performance.now(),elapsed=0,dustTime=0,primed=0
   function frame(now:number) {
     const dt=Math.max(0,Math.min((now-prev)*.001,.072))
     prev=now
@@ -204,8 +210,15 @@ async function boot() {
       requestAnimationFrame(frame)
       return
     }
+    // Nobody sees the station behind the ticket. Draw it a few times so that the
+    // first real frame is ready, then leave the machine to the other eras.
+    if(gate.waiting&&++primed>8){
+      if(queue.length&&!warming)void warm()
+      requestAnimationFrame(frame)
+      return
+    }
     elapsed+=dt
-    transit.advance(dt,walk.z)
+    if(!gate.waiting)transit.advance(dt,walk.z)
     if(prevMode!==transit.mode)boundaries(prevMode=transit.mode)
     breeze.value=elapsed
     ui.display(elapsed,transit.age.value,transit.future)

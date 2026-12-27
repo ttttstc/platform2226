@@ -138,6 +138,13 @@ export class Soundscape {
     source.connect(gain).connect(pan).connect(this.canopy!)
     source.start(ctx.currentTime,index*length,length)
   }
+  // Steel jaws through stiff paper: the bite, then the spring letting go.
+  punch(){
+    if(!this.master||this.muted)return
+    this.impact(this.master,5200,.05,2.6,.05,4)
+    this.impact(this.master,900,.055,3.2,.09,2)
+    this.impact(this.master,3600,.19,1.1,.07,7)
+  }
   step(speed:number,tile:boolean,water:number,side:number) {
     if(!this.master || this.muted)return
     const v=Math.min(speed,2.65)

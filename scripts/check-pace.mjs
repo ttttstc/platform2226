@@ -38,7 +38,7 @@ try{
  // The panel itself, in a real station.
  const shot=process.argv[2]
  p.on('pageerror',e=>{throw e})
- await p.goto('http://127.0.0.1:5394/?year=2006')
+ await p.goto('http://127.0.0.1:5394/?ticket=0&year=2006')
  await p.waitForSelector('body.ready',{state:'attached',timeout:240000})
  const auto=()=>p.evaluate(()=>window.station.transit.auto)
  if(!await p.isVisible('#howto')||!await auto())throw Error('panel hidden or auto not the default')
@@ -54,7 +54,7 @@ try{
  if(!await auto())throw Error('G has no effect')
  const touch=await browser.newContext({viewport:{width:844,height:390},hasTouch:true,isMobile:true,userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36'})
  const m=await touch.newPage()
- await m.goto('http://127.0.0.1:5394/?year=2006');await m.waitForSelector('body.ready',{state:'attached',timeout:240000})
+ await m.goto('http://127.0.0.1:5394/?ticket=0&year=2006');await m.waitForSelector('body.ready',{state:'attached',timeout:240000})
  if(shot)await m.screenshot({path:shot+'-mobile.png'})
  await m.tap('#btnAuto')
  if(await m.evaluate(()=>window.station.transit.auto))throw Error('touch button has no effect')

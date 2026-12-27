@@ -51,19 +51,35 @@ export function waterMargin(x:number,z:number){
     const dx=x-cx-(z-cz)*lean,dz=(z-cz)*k
     shore=max(shore,r-Math.sqrt(dx*dx+dz*dz))
   }
+  return edgeMargin(x,z,shore)
+}
+function edgeMargin(x:number,z:number,shore:number){
   if(abs(shore)<.56)shore+=.123*sin(z*4.34+x*3.2)+.081*cos(x*11.53-z*6.48)+
     .046*sin(z*13.7+sin(x*17.9)*2.6)+.033*cos(x*29.4+z*24.6)
   return min(shore,3.98-abs(x),53.57-abs(z),max(abs(x)-1.19,z+11.81,-19.93-z))
 }
 
 export async function bankTexture(){
-  const data=new Uint8Array(width*length)
+  const data=new Uint8Array(width*length),row=new Float64Array(width)
   for(let j=0;j<length;j++){
     if(j%512===0)await yieldPage()
     const z=((j+.5)/length-.5)*108
+    // Evaluate the footprint of each pocket once per row. Outside the
+    // radius plus 66 cm its signed distance cannot affect the maximum.
+    row.fill(-.66)
+    for(const [cx,cz,r,k,lean] of pockets.get(Math.floor(z))??empty){
+      const dz=(z-cz)*k,shift=(z-cz)*lean
+      if(abs(dz)>r+.66)continue
+      const lo=Math.max(0,Math.floor(((cx+shift-r-.66)/8.5+.5)*width-.5))
+      const hi=Math.min(width,Math.ceil(((cx+shift+r+.66)/8.5+.5)*width+.5))
+      for(let i=lo;i<hi;i++){
+        const dx=((i+.5)/width-.5)*8.5-cx-shift
+        row[i]=max(row[i],r-Math.sqrt(dx*dx+dz*dz))
+      }
+    }
     for(let i=0;i<width;i++){
       const x=((i+.5)/width-.5)*8.5
-      data[i+width*j]=T.MathUtils.clamp(127.5+waterMargin(x,z)*205,0,255)
+      data[i+width*j]=T.MathUtils.clamp(127.5+edgeMargin(x,z,row[i])*205,0,255)
     }
   }
   const map=new T.DataTexture(data,width,length,T.RedFormat)

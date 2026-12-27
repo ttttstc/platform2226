@@ -21,9 +21,14 @@ export async function waveTexture(){
     const a=rng()*6.283,frequency=2+rng()**1.55*21
     const kx=Math.round(Math.cos(a)*frequency),ky=Math.round(Math.sin(a)*frequency)
     const phi=rng()*6.283,weight=.33/(1+frequency*.025)
+    // Integer wave vectors repeat the same phase across a whole diagonal.
+    // Keep the original (unwrapped) arguments and double precision.
+    const offset=(Math.max(0,-kx)+Math.max(0,-ky))*(n-1)
+    const slopes=new Float64Array((Math.abs(kx)+Math.abs(ky))*(n-1)+1)
+    for(let j=0;j<slopes.length;j++)slopes[j]=weight*Math.sin((j-offset)*2*Math.PI/n+phi)
     for(let z=0;z<n;z++){
       for(let x=0;x<n;x++){
-        const w=weight*Math.sin((kx*x+ky*z)*2*Math.PI/n+phi)
+        const w=slopes[offset+kx*x+ky*z]
         dx[z*n+x]+=w*kx/frequency
         dz[z*n+x]+=w*ky/frequency
       }

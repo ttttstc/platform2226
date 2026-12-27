@@ -109,8 +109,10 @@ export const transit={
     }
     if(this.manual&&this.seconds>=0){
       this.seconds+=dt
-      this.blend.value=smoothstep(this.seconds,0,4.8)
-      if(this.seconds>=4.8)this.select(this.next)
+      // Leaving 2006, the tickets take to the air before the front moves.
+      const from=years[this.mode]===2006?1.7:0
+      this.blend.value=smoothstep(this.seconds,from,from+4.8)
+      if(this.seconds>=from+4.8)this.select(this.next)
       return
     }
     this.times[this.mode]+=dt

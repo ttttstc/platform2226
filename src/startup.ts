@@ -1,5 +1,6 @@
 import { CanvasTexture, CompressedTexture, Mesh, type Object3D, type Texture } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
+import { transposeProbes } from './probeLayout'
 
 const uploaded=new WeakSet<Texture>()
 
@@ -84,8 +85,12 @@ export function stationBytes(file:string){
 async function fetchStation(file:string,priority:RequestPriority){
   const base=import.meta.env.BASE_URL
   if(import.meta.env.PROD&&globalThis.DecompressionStream){
-    const r=await fetch(base+'textures/start/'+file,{priority})
-    if(r.ok&&r.body)return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    const probe=file.endsWith('.bin')
+    const r=await fetch(base+'textures/start/'+(probe?'planes-':'')+file,{priority})
+    if(r.ok&&r.body){
+      const bytes=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+      return probe?transposeProbes(new Uint8Array(bytes),bytes.byteLength/8).buffer:bytes
+    }
   }
   const raw=await fetch(base+file,{priority})
   if(!raw.ok)throw Error('Missing station asset '+file)

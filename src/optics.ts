@@ -11,10 +11,11 @@ import { transit, reveal, collapse } from './transit'
 import { createTimeFrontTSL, lensCurve } from './chronology'
 import { createShallowsTSL, reflectionView } from './water'
 import { ripples } from './waterline'
+import { ticketFlight } from './lift'
 import { gpuReady, uploadCanvases } from './startup'
 import type { AgeMaps } from './patina'
 import type { createAvatar } from './avatar'
-import { avatarShadowPass, walkingShadow } from './avatarShadow'
+import { avatarShadowPass, avatarVisibility, walkingShadow } from './avatarShadow'
 import { avatarFade } from './avatarFade'
 
 function makeTarget(useRG11B10:boolean, depthBuffer=false, alpha=false) {
@@ -519,7 +520,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         const shine=mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055))
         const f=pow(clamp(float(1).sub(abs(cameraWorld.mul(vec4(normalize(p),0)).y)),0,1),4)
         const amount=f.mul(.175).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus())
-        pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.428,.96))))
+        // The planar mirror contains only station geometry. Occlude part of
+        // its bright sky strip where the walker's body blocks that light.
+        const cover=mix(float(.57),float(1),avatarVisibility(at))
+        pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.428,.96)).mul(cover)))
       })
     })
     const flare=blurTex[0].sample(uvRT).level(lod0).rgb.mul(.25)
@@ -550,8 +554,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     tone.mulAssign(mix(vec3(1),mix(vec3(.97,.995,1),vec3(1.03,1.005,.955),smoothstep(.03,.55,luma)),abandoned))
     tone.addAssign(vec3(.0028,.0037,.0049).add(vec3(.002,.004,.006).mul(abandoned)).mul(smoothstep(0,.32,luma).oneMinus()))
     // Lifted, slightly green shadows of an early compact camera.
-    // Its highlights clip hard, so the cloud deck is paper white.
-    tone.assign(mix(tone,tone.mul(1.085).add(vec3(.0031,.0038,.0033)),overcast))
+    // Roll off the lift before the cloud deck loses its texture.
+    const lift=overcast.mul(smoothstep(.32,.9,luma).oneMinus())
+    tone.addAssign(tone.mul(.085).add(vec3(.0031,.0038,.0033)).mul(lift))
     const linearOut=max(tone,vec3(0))
     const depth=select(abandoned.greaterThan(.5),floodedTex.sample(uvRT).level(lod0).a,max(1,p.z.negate()))
     const srgbOut:any=sRGBTransferOETF(linearOut)
@@ -568,6 +573,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     stNode(),rtUV,present.texture,ruins.texture,weather.erosion,transit.blend,timeU,
     presentClip,ruinsClip,cameraWorld,projScale
   ))
+  // While two eras cross, the alpha of each finished picture holds its depth.
+  const crossU=uniform(0)
+  const flight=ticketFlight(renderer,camera,u=>select(crossU.greaterThan(.5),
+    select(transit.blend.lessThan(.5),texture(present.texture,u).a,texture(ruins.texture,u).a),readLinearZ(rtUV(u))))
   let turn=-1
 
   let taaIndex=0, taaFrame=0, taaLastEra=-1
@@ -583,7 +592,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     abandoned.value=after?1:0
     granite.value=world.era===0?1:world.era===1?2:0
     overcast.value=world.era===3?1:0
-    drawAvatarShadow?.(after)
+    if(world.era!==3||avatar)drawAvatarShadow?.(after)
     // During a fade, leave the VRM in its shadow scene until the
     // unobstructed station has been drawn from this same viewpoint.
     const fading=avatar && player?.visible && fade && avatar.opacity<1
@@ -702,6 +711,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       rays.setSize(raysW,raysH)
       blur.forEach((rt,i)=>rt.setSize(Math.max(1,width>>(i+1)),Math.max(1,height>>(i+1))))
     },
+    loadShadow:proxy?.load,
     pose:proxy?.pose,
     async prepare(world:World,progress:(step:number)=>void){
       if(world.era===2)water=makeWater(world)
@@ -737,6 +747,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       }
       renderer.setRenderTarget(null)
       crossing.render(renderer)
+      flight.prime()
       fade?.composite(1)
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
       await gpuReady(renderer)
@@ -764,6 +775,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         renderer.setRenderTarget(null)
         crossing.render(renderer)
       }
+      crossU.value=turn<0?0:1
+      renderer.setRenderTarget(null)
+      flight.draw(deltaU.value)
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     }
   }

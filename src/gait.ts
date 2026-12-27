@@ -48,7 +48,14 @@ function legSolver(thigh:Object3D,shin:Object3D,foot:Object3D,front:number,sign:
   return {ankle,length:upper+lower,solve}
 }
 
-export function gait(vrm:VRM){
+type WalkingRig={
+  scene:Object3D
+  meta:Pick<VRM['meta'],'metaVersion'>
+  humanoid:Pick<VRM['humanoid'],'getNormalizedBoneNode'>
+  expressionManager?:VRM['expressionManager']
+}
+
+export function gait(vrm:WalkingRig){
   const bone=(name:VRMHumanBoneName)=>{
     const node=vrm.humanoid.getNormalizedBoneNode(name)
     if(!node)throw new Error(`Missing VRM bone: ${name}`)

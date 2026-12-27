@@ -4,6 +4,10 @@ import {createServer} from 'vite'
 const server=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:5394,strictPort:true,watch:null,hmr:false}})
 await server.listen()
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-gpu','--enable-unsafe-webgpu','--ignore-gpu-blocklist']})
+async function waitForStation(page){
+ await page.waitForSelector('body.ready, #loading.failed',{state:'attached',timeout:240000})
+ if(await page.locator('#loading.failed').count())throw Error(await page.locator('#status').innerText())
+}
 try{
  const p=await browser.newPage({viewport:{width:1280,height:720}})
  await p.route('**/pace-test',r=>r.fulfill({contentType:'text/html',body:'<!doctype html>'}))
@@ -38,8 +42,8 @@ try{
  // The panel itself, in a real station.
  const shot=process.argv[2]
  p.on('pageerror',e=>{throw e})
- await p.goto('http://127.0.0.1:5394/?year=2006')
- await p.waitForSelector('body.ready',{state:'attached',timeout:240000})
+ await p.goto('http://127.0.0.1:5394/?ticket=0&year=2006')
+ await waitForStation(p)
  const auto=()=>p.evaluate(()=>window.station.transit.auto)
  if(!await p.isVisible('#howto')||!await auto())throw Error('panel hidden or auto not the default')
  if(shot)await p.screenshot({path:shot+'-panel.png'})
@@ -48,13 +52,17 @@ try{
  await p.mouse.click(640,80);await p.waitForTimeout(900)
  if(await p.isVisible('#howto'))throw Error('panel stays open while walking')
  if(shot)await p.screenshot({path:shot+'-walk.png'})
- await p.reload();await p.waitForSelector('body.ready',{state:'attached',timeout:240000})
+ await p.reload();await waitForStation(p)
  if(await auto())throw Error('choice forgotten after a reload')
  await p.keyboard.press('g')
  if(!await auto())throw Error('G has no effect')
+ // The touch check needs a fresh station, not another four worlds rendering
+ // alongside it. Release the desktop device before starting mobile emulation.
+ await p.context().close()
  const touch=await browser.newContext({viewport:{width:844,height:390},hasTouch:true,isMobile:true,userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36'})
  const m=await touch.newPage()
- await m.goto('http://127.0.0.1:5394/?year=2006');await m.waitForSelector('body.ready',{state:'attached',timeout:240000})
+ m.on('pageerror',e=>{throw e})
+ await m.goto('http://127.0.0.1:5394/?ticket=0&year=2006');await waitForStation(m)
  if(shot)await m.screenshot({path:shot+'-mobile.png'})
  await m.tap('#btnAuto')
  if(await m.evaluate(()=>window.station.transit.auto))throw Error('touch button has no effect')

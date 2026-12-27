@@ -2,7 +2,7 @@
 
 ## Avatar
 
-`AvatarSample_L.vrm` by pixiv VRoid Project. See the model's embedded usage terms and [VRM Public License 1.0](https://vrm.dev/licenses/1.0/).
+`AvatarSample_L.vrm` by pixiv VRoid Project. The [Tokyo Platform source model](https://github.com/norio/tokyo-platform/blob/main/public/AvatarSample_L.vrm) is reduced to a normalized, depth-only rig in `public/textures/walker.bin` by `scripts/build-shadow.mjs`. See the model's embedded usage terms and [VRM Public License 1.0](https://vrm.dev/licenses/1.0/).
 
 ## Webcam tracking
 

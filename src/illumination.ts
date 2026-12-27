@@ -59,15 +59,17 @@ function skyDome(panorama:T.Texture,future:boolean,overcast=false) {
       return vec4(min(sky,vec3(42)),1)
     }
     if(overcast){
-      // One closed deck of cloud, about three times brighter overhead, with the
-      // sun only guessed at. The exposure for the shade below lets it burn out.
-      const deck=mix(float(.56),float(.94),smoothstep(-.02,.7,ray.y))
-      // Slow rolls in the stratus, stretched along the horizon.
+      // An unbroken layer of stratus. Haze hides its texture at the horizon,
+      // while the thinner parts of the deck admit a little warmer sunlight.
       const flat=ray.xz.div(max(.12,ray.y.add(.16)))
-      const roll=texture(grunge(),flat.mul(vec2(.031,.052))).level(float(1.5)).r.mul(.65).add(texture(grunge(),flat.mul(vec2(.083,.12)).add(.4)).level(float(1.5)).r.mul(.35))
-      const billow=smoothstep(.1,1.1,hdr.r).mul(.08).add(mix(float(.5),float(.98),smoothstep(.15,.85,roll)))
-      const veil=vec3(1,.985,.96).mul(exp(d.mul(-2.1)).mul(.34))
-      const cloud=vec3(.985,1,1.03).mul(deck.mul(billow)).add(veil)
+      const stratus=(uv:any,lod:number)=>texture(grunge(),uv).level(float(lod)).r
+      const roll=stratus(flat.mul(vec2(.034,.046)),2.5).mul(.62)
+        .add(stratus(flat.mul(vec2(.11,.15)).add(.4),2).mul(.27))
+        .add(stratus(flat.mul(.38),1.5).mul(.11))
+      const thickness=smoothstep(.28,.72,roll)
+      const zenith=mix(vec3(.132,.156,.193),vec3(.49,.51,.537),thickness)
+      const veil=vec3(1,.944,.87).mul(exp(d.mul(-2.8)).mul(.225))
+      const cloud=mix(vec3(.56,.58,.602),zenith,smoothstep(-.084,.32,ray.y)).add(veil)
       return vec4(eclipseSky!(ray,cloud),1)
     }
     const zenith=vec3(.19,.4,.78)
@@ -108,7 +110,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
                            filter:PMREMGenerator,progress:(step:number)=>void,future=false,orbital=false,legacy=false) {
   const dusk=new T.Color(.359,.423,.507), night=new T.Color(.037,.082,.106)
   if(future)dusk.setRGB(.4,.51,.57)
-  if(legacy)dusk.setRGB(.8,.825,.845)
+  if(legacy)dusk.setRGB(.595,.635,.681)
   const fog=scene.fog=new T.FogExp2(dusk,.0076)
   let captured=false
   scene.onBeforeRender=(_renderer,_scene,camera)=>{

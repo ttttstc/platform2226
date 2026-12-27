@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
-import { Fn, If, abs, float, max, mix, normalWorldGeometry, positionWorld, renderGroup, shadow, texture, uniform, vec2, vec4 } from 'three/tsl'
+import { Fn, If, abs, clamp, dot, exp, float, max, mix, normalWorldGeometry, positionWorld, renderGroup, shadow, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import type { StepCycle } from './steps'
 import type { createAvatar } from './avatar'
 import { isMobile } from './device'
 import { sunDir, summerSun } from './daylight'
@@ -102,47 +103,43 @@ export function avatarShadowPass(renderer:WebGPURenderer,avatar:ReturnType<typeo
   }
 }
 
-// A depth-only articulated walker. No avatar download, camera or tracking permissions.
+// Under the old canopy there is no directional silhouette. Fade each contact
+// as its foot leaves the ground, with a much wider penumbra below the body.
+const feet=[-1,1].map(()=>uniform(new T.Vector3(0,100,0)).setGroup(renderGroup))
+export function footVisibility(point:any){
+  if(!map)return float(1)
+  const shade=(p:any,k:number)=>{
+    const d=point.sub(p)
+    return exp(dot(d,d).mul(-k))
+  }
+  const [left,right]=feet
+  const centre=left.add(right).mul(.5)
+  // Both openings admit sky. The wider shade leans towards the column line
+  // while the two short, darker contacts stay attached to the shoe soles.
+  const spill=clamp(centre.x.mul(.15),-.32,.32)
+  const body=shade(centre.sub(vec3(spill,0,0)),1.62).mul(.355)
+  const foot=(at:any)=>shade(at,8.5).mul(.26).add(shade(at,39).mul(.365))
+  return float(1).sub(body.add(max(foot(left),foot(right))))
+}
+
 export function walkingShadow(){
   const root=new T.Group(),key=new T.DirectionalLight()
-  const mesh=new T.MeshBasicMaterial()
-  const joint=(parent:T.Object3D,x:number,y:number,z:number)=>{
-    const node=new T.Group()
-    parent.add(node);node.position.set(x,y,z)
-    return node
-  }
-  const oval=(parent:T.Object3D,x:number,y:number,z:number,w:number,h:number,d:number)=>{
-    const o=new T.Mesh(shape,mesh)
-    o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o)
-  }
-  const shape=new T.SphereGeometry(1,12,8)
-  const hips=joint(root,0,.91,0),body=joint(hips,0,0,0)
-  oval(body,0,.23,0,.202,.364,.133)
-  oval(body,0,.459,0,.243,.119,.128)
-  oval(body,0,.582,.01,.073,.111,.078)
-  oval(body,0,.72,.035,.103,.134,.112)
-  const limbs=[-1,1].map(side=>{
-    const thigh=joint(hips,.093*side,0,0),shin=joint(thigh,0,-.426,0)
-    oval(thigh,0,-.19,0,.1,.281,.109)
-    oval(shin,0,-.198,0,.072,.246,.08)
-    oval(shin,0,-.42,.061,.067,.066,.15)
-    const arm=joint(body,side*.207,.456,0),forearm=joint(arm,0,-.29,0)
-    oval(arm,0,-.125,0,.074,.209,.077)
-    oval(forearm,0,-.163,0,.057,.203,.061)
-    return {side,arm,forearm,thigh,shin}
-  })
+  let step:((time:number,steps:StepCycle,crouch:number)=>void)|undefined
   return {root,key,softenOcclusion:()=>float(0),
-    pose(player:T.Object3D,cycle:number,weight:number,crouch:number){
-      root.position.copy(player.position);root.rotation.copy(player.rotation)
-      hips.position.y=.91-.32*crouch+.024*weight*Math.sin(2*cycle)
-      body.rotation.x=.09+.38*crouch
-      for(const {side,arm,forearm,thigh,shin} of limbs){
-        const step=side*Math.sin(cycle)*weight
-        thigh.rotation.x=-.44*step-.85*crouch
-        shin.rotation.x=1.67*crouch+.67*weight*Math.max(0,side*Math.cos(cycle))
-        arm.rotation.x=.38*step
-        forearm.rotation.x=-.21-.3*weight
+    async load(){
+      if(!map)return
+      try{
+        const {bindWalker}=await import('./walkerModel')
+        step=await bindWalker(root,feet.map(p=>p.value))
+      }catch(error){
+        // This optional mesh must never hold up a station or its other eras.
+        console.warn('Walking shadow unavailable',error)
       }
+    },
+    pose(player:T.Object3D,time:number,steps:StepCycle,crouch:number){
+      root.position.copy(player.position)
+      root.quaternion.copy(player.quaternion)
+      step?.(time,steps,crouch)
     }
   }
 }

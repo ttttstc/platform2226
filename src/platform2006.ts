@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box, label, paint, random, rod } from './parts'
+import { box, label, paint, random, rod, slab } from './parts'
 import { concrete, paving } from './surface'
 import { lowTracks } from './railsTrack'
 import { woodland } from './wildTrees'
@@ -16,7 +16,7 @@ export const oldBenchEvery=3
 
 // Imported material name -> weathered finish.
 const finishes:Record<string,string>={
-  oldgreen:'coachPaint',oldstripe:'coachPaint',oldroof:'coachPaint',locoblue:'coachPaint',lococream:'coachPaint',
+  oldgreen:'coachPaint',oldstripe:'coachPaint',oldroof:'coachPaint',locoblue:'coachPaint',locoglass:'cabGlass',lococream:'coachPaint',locoroof:'coachPaint',
   dustiron:'brakeDust',seatvinyl:'vinyl',cabinwall:'cabinPaint',cabinceil:'cabinPaint',lino:'lino',
   dirtyglass:'dirtyGlass',curtain:'curtain',soffit:'soffit',skyblue:'fascia',redtile:'glaze',binred:'prop',whiteenamel:'prop',lamphouse:'prop',
   // Interior of 2126, see scripts/orbital.py.
@@ -31,6 +31,8 @@ export function weatheredMaterial(source:T.MeshStandardMaterial){
     m=new T.MeshStandardMaterial({color:source.color,roughness:source.roughness,metalness:source.metalness})
     m.name=source.name
     m.userData.finish=finish
+    // DF11-0302 has a medium blue waist and a cream band above it.
+    if(source.name==='locoblue')m.color.setHex(0x175490)
     if(finish==='dirtyGlass'){m.transparent=true;m.depthWrite=false;m.side=T.DoubleSide}
     if(finish==='curtain')m.side=T.DoubleSide
     weathered.set(source.name,m)
@@ -207,8 +209,8 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
     const enamel=label(1360,612,c=>{
       c.fillStyle='#c4c7c2';c.fillRect(0,0,1360,612)
       c.fillStyle='#2a4f94';c.fillRect(10,10,836,592)
-      text(c,'杭州东',428,236,236,'#e3e6e2',700)
-      text(c,'HANG ZHOU DONG',428,470,84,'#dde1dd',600,'Arial,sans-serif')
+      text(c,'杭 州',428,236,260,'#e3e6e2',700)
+      text(c,'HANGZHOU',428,470,96,'#dde1dd',600,'Arial,sans-serif')
       text(c,number,1100,214,300,'#2a4f94',700,'Arial,sans-serif')
       text(c,'站  台',1100,418,92,'#2a4f94')
       text(c,'PLATFORM',1100,520,62,'#2a4f94',600,'Arial,sans-serif')
@@ -282,11 +284,20 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
     c.fillStyle='#9e2b20';c.fillRect(0,0,256,320)
     text(c,'消火栓',128,110,72,'#e6dcc6',700,hei);text(c,'火警 119',128,218,50,'#e6dcc6',700,hei)
     age(c,256,320,31)
+    // Rolled lip catches the skylight above the recessed enamel door.
+    c.lineWidth=2;c.strokeStyle='#481815';c.strokeRect(5,5,246,310)
+    c.strokeStyle='#bb5741';c.strokeRect(7,7,242,306)
   })
   for(const [x,z] of [...oldBins,[-16.4,12.55],[17.7,-11.45]])place(g,'Old_Bin',x,.002,z,(r()-.5)*.5)
   for(const z of [0,-36,24]){
-    box(g,fire,.35,1.74,z-.02,.17,.52,.42)
-    face(g,extinguisher,.437,1.74,z-.02,.4,.5,Math.PI/2)
+    const centre=z-.02
+    box(g,iron,.262,1.74,centre,.026,.47,.36)
+    slab(g,fire,.35,1.74,centre,.17,.52,.42,.006)
+    face(g,extinguisher,.437,1.74,centre,.4,.5,Math.PI/2)
+    for(const y of [1.58,1.9])rod(g,fire,.434,y-.028,centre+.2,.434,y+.028,centre+.2,.008)
+    rod(g,iron,.437,1.74,centre-.152,.449,1.74,centre-.152,.018,12)
+    rod(g,pale,.449,1.74,centre-.152,.451,1.74,centre-.152,.012,12)
+    box(g,iron,.452,1.74,centre-.152,.002,.013,.003)
   }
   for(const [x,z] of [...oldBags,[-16,3],[16.2,-20]])place(g,'Old_Luggage',x,.002,z,r()*6)
 
@@ -357,17 +368,74 @@ export function trainNumbers(g:T.Group,face:Face,stencil:(w:number,h:number,draw
   }
 }
 
-export function coachLettering(coach:T.Group,face:Face,stencil:(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void)=>T.Material){
-  const plate=stencil(1040,200,c=>{
-    c.fillStyle='#dcdacd';c.fillRect(0,0,1040,200)
-    c.fillStyle='#1d2a3a';c.fillRect(24,128,330,50);c.fillRect(686,128,330,50)
-    text(c,'杭　州',189,68,96,'#191c1e',700,song);text(c,'金华西',851,68,96,'#191c1e',700,song)
-    text(c,'HANGZHOU',189,155,38,'#dcdacd',600,'Arial');text(c,'JINHUAXI',851,155,38,'#dcdacd',600,'Arial')
-    text(c,'8996',520,146,72,'#a02a20',700,'Arial');c.strokeStyle='#a02a20';c.lineWidth=8
-    c.beginPath();c.moveTo(470,60);c.lineTo(570,60);c.moveTo(556,44);c.lineTo(572,60);c.lineTo(556,76);c.stroke()
-    age(c,1040,200,5,1.3)
+// The railway emblem in its wreath, small enough here to be drawn with a few strokes.
+function emblem(c:CanvasRenderingContext2D,x:number,y:number,r:number){
+  c.save();c.translate(x,y)
+  c.fillStyle='#25306b';c.beginPath();c.arc(0,0,r,0,7);c.fill()
+  c.fillStyle='#c9b04a'
+  for(const s of [-1,1])for(let i=0;i<11;i++)for(const k of [0,1]){
+    const t=Math.PI*.5+s*(.22+i*.225)
+    c.save();c.translate(Math.cos(t)*r*(.75+k*.13),Math.sin(t)*r*(.75+k*.13));c.rotate(t+s*(.95-k*.5));c.beginPath();c.ellipse(0,0,r*.115,r*.043,0,0,7);c.fill();c.restore()
+  }
+  c.fillStyle='#b9262a';c.beginPath();c.arc(0,0,r*.6,0,7);c.fill()
+  c.strokeStyle='#f1eee4';c.lineWidth=r*.12;c.beginPath();c.arc(0,-r*.02,r*.37,Math.PI*.72,Math.PI*2.28);c.stroke()
+  c.fillStyle='#f1eee4';c.beginPath()
+  c.moveTo(-r*.17,-r*.2);c.lineTo(r*.17,-r*.2);c.lineTo(r*.17,-r*.07);c.lineTo(r*.07,-r*.02);c.lineTo(r*.07,r*.24);c.lineTo(r*.27,r*.33);c.lineTo(r*.27,r*.42)
+  c.lineTo(-r*.27,r*.42);c.lineTo(-r*.27,r*.33);c.lineTo(-r*.07,r*.24);c.lineTo(-r*.07,-r*.02);c.lineTo(-r*.17,-r*.07);c.closePath();c.fill()
+  c.restore()
+}
+
+// Number plates and markings of DF11 0302, as photographed at Hangzhou in 2009.
+export function locoLettering(loco:T.Group,face:Face,stencil:(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void)=>T.Material,centre:number){
+  const number=stencil(768,176,c=>{
+    c.fillStyle='#b3231f';c.fillRect(0,0,768,176);c.strokeStyle='#e8ded0';c.lineWidth=7;c.strokeRect(8,8,752,160)
+    c.fillStyle='#f4efe4';c.textBaseline='alphabetic';c.textAlign='left'
+    let x=44
+    for(const [q,size] of [['DF',138],['11',80],['0302',138]] as [string,number][]){c.font='700 '+size+'px Arial';c.fillText(q,x,137);x+=c.measureText(q).width+8}
+    age(c,768,176,8,.6)
   })
-  for(const a of [-1,1])face(coach,plate,a*1.592,1.51,a*1.7,.92,.177,a*Math.PI/2).rotateZ(-.012)
+  const mark=stencil(256,160,c=>{
+    // High-voltage arrows either side of the cocks.
+    c.strokeStyle='#ece7da';c.lineWidth=11
+    for(const x of [70,186]){c.beginPath();c.moveTo(x+18,14);c.lineTo(x-16,84);c.lineTo(x+16,76);c.lineTo(x-14,142);c.stroke()}
+  })
+  mark.transparent=true;mark.depthWrite=false
+  const depot=stencil(256,300,c=>{
+    c.strokeStyle='#e9e1bf';c.lineWidth=17;c.beginPath();c.arc(128,96,66,Math.PI*.72,Math.PI*2.28);c.stroke()
+    c.fillStyle='#e9e1bf';c.fillRect(98,62,60,22);c.fillRect(116,62,24,90);c.beginPath();c.moveTo(82,188);c.lineTo(174,188);c.lineTo(140,146);c.lineTo(116,146);c.fill()
+    text(c,'上局杭段',128,244,56,'#e9e1bf',700,hei)
+  })
+  depot.transparent=true;depot.depthWrite=false
+  for(const d of [-1,1]){
+    face(loco,number,0,1.545,centre+d*9.872,.98,.224,d<0?Math.PI:0)
+    for(const a of [-1,1]){
+      face(loco,mark,a*1.05,1.29,centre+d*9.775,.27,.17,d<0?Math.PI:0).rotateY(a*d*.13)
+      face(loco,number,a*1.612,1.63,centre+d*8.72,.52,.119,a*Math.PI/2)
+    }
+  }
+  for(const a of [-1,1])face(loco,depot,a*1.61,1.48,centre+.6,.38,.445,a*Math.PI/2)
+}
+
+export function coachLettering(coach:T.Group,face:Face,stencil:(w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void)=>T.Material){
+  // The enamel board of the period: names in Song type, the emblem between them,
+  // the class of train above and pinyin on two green bars.
+  const plate=stencil(1280,256,c=>{
+    c.fillStyle='#e9e8e2';c.fillRect(0,0,1280,256)
+    c.fillStyle='#1f5a41';c.fillRect(0,165,504,68);c.fillRect(756,165,524,68)
+    const name=(s:string,x:number,w:number)=>{
+      c.fillStyle='#17191b';c.font='900 118px '+song;c.textAlign='center';c.textBaseline='middle'
+      const step=s.length>1?(w-118)/(s.length-1):0
+      ;[...s].forEach((q,k)=>{const at=x-w/2+59+step*k;c.fillText(q,at,88);c.strokeStyle='#17191b';c.lineWidth=3;c.strokeText(q,at,88)})
+    }
+    name('杭州',252,350);name('金华西',1018,420)
+    const latin=(s:string,x:number,space:number)=>{c.font='700 52px "Times New Roman",serif';c.fillStyle='#eceae2';c.textAlign='left';let w=0;for(const q of s)w+=c.measureText(q).width+space;let at=x-(w-space)/2;for(const q of s){c.fillText(q,at,201);at+=c.measureText(q).width+space}}
+    latin('HANGZHOU',252,11);latin('JINHUAXI',1018,11)
+    c.fillStyle='#17191b';c.font='700 38px '+hei;c.textAlign='center';c.fillText('普',532,40);c.fillText('快',730,40)
+    emblem(c,631,112,88)
+    c.fillStyle='#17191b';c.font='700 32px Arial';c.fillText('8996',631,226)
+    age(c,1280,256,5,.75)
+  })
+  for(const a of [-1,1])face(coach,plate,a*1.592,1.545,a*1.7,1.15,.23,a*Math.PI/2).rotateZ(-.006)
   const notice=stencil(420,560,c=>{
     c.fillStyle='#dfdccb';c.fillRect(0,0,420,560);c.strokeStyle='#a8332a';c.lineWidth=16;c.strokeRect(14,14,392,532)
     text(c,'旅 客 须 知',210,72,54,'#a8332a',700,hei)

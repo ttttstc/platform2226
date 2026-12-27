@@ -1,6 +1,7 @@
 import {stepGoal,transit,years} from './transit'
 import { waterSSR } from './waterline'
 import { isMobile } from './device'
+import { ticketGate } from './intro'
 
 const messages={
   controls:{reflectionTitle:'水面反射',planar:'平面',ratioAuto:'自动'},
@@ -36,11 +37,11 @@ export function stationUI(startInFuture:boolean){
   const btnPerf=document.getElementById('btnPerf')!
   const cross=document.querySelector<HTMLButtonElement>('#cross')!
   const returnHint=document.getElementById('returnHint')!
-  const loading=document.getElementById('loading')!
-  const line=loading.querySelector<HTMLElement>('.line')!
+  const gate=ticketGate((years[transit.mode]===2006?'杭州　':'杭州东　')+years[transit.mode])
   const journey=document.getElementById('journey')!
   const journeyText=document.getElementById('journeyText')!
   const service=document.createElement('div')
+  service.id='service'
   service.setAttribute('role','status')
   service.style.cssText='position:fixed;bottom:12%;left:50%;transform:translateX(-50%);background:#091620c9;color:#fff;letter-spacing:.08em;border-radius:4px;padding:.55em 1em;pointer-events:none;font:13px system-ui;white-space:nowrap;z-index:7'
   service.hidden=true
@@ -96,8 +97,6 @@ export function stationUI(startInFuture:boolean){
     shown=transit.mode
     mobileCross.hidden=false
     year.textContent=String(years[shown])
-    document.querySelector('.badge b')!.textContent=shown===3?'05':'12'
-    document.querySelector('.sign small')!.textContent=shown===3?'普快':'南 3'
     era.textContent=['杭州东站','轨道基地','无人之夏','旧站台'][shown]
     const dest='切换到 '+years[transit.next]
     next.textContent=dest
@@ -113,19 +112,18 @@ export function stationUI(startInFuture:boolean){
     btnPerf.setAttribute('aria-label',text.touch.perf)
     document.querySelector('canvas')!.setAttribute('aria-label',isMobile?text.touchCanvas:text.canvas)
     updateTime()
-    if(failure){
-      document.getElementById('status')!.textContent=failure==='load'?text.load:
-        [text[failure.reason],failure.detail].filter(Boolean).join(' ')
-    }
+    if(failure)gate.fail(failure==='load'?text.load:[text[failure.reason],failure.detail].filter(Boolean).join(' '))
   }
   localize()
   window.addEventListener('languagechange',localize)
 
   return {
+    gate,
     ready(){
       cross.disabled=false
       touchUI.setAttribute('aria-hidden',String(!isMobile))
       document.body.classList.add('ready')
+      gate.ready()
     },
     resetCrossing(){
       updateTime()
@@ -161,9 +159,7 @@ export function stationUI(startInFuture:boolean){
       }
     },
     progress(percent:number){
-      percent=Math.min(100,Math.max(Number(line.getAttribute("aria-valuenow")),percent))
-      line.style.setProperty('--progress',String(percent/100))
-      line.setAttribute('aria-valuenow',String(Math.round(percent)))
+      gate.progress(percent)
     },
     display(t:number,value:number,target:boolean){
       clock=t
@@ -195,7 +191,6 @@ export function stationUI(startInFuture:boolean){
     fail(error:unknown){
       if(failure instanceof StartupError&&failure.reason==='lost')return
       failure=error instanceof StartupError?error:'load'
-      loading.classList.add('failed')
       localize()
     }
   }

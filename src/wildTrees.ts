@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, Mesh,
+  BufferGeometry, CanvasTexture, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, Mesh,
   MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3,
 } from 'three'
 import { random } from './parts'
@@ -216,6 +216,16 @@ export function woodland(group: Group) {
   const corner = new Vector3()
   const range = (a: number, b: number) => a + rand() * (b - a)
 
+  // Boughs grow in curves: round the corners off and let them wander a little.
+  const grown = random(90817)
+  function grow(points: Vector3[], steps: number, sway: number) {
+    const curve = new CatmullRomCurve3(points, false, 'centripetal')
+    const a = grown() * tau, b = 5 + grown() * 4
+    return Array.from({length: steps + 1}, (_, i) => {
+      const t = i / steps, p = curve.getPoint(t), s = sway * Math.sin(t * Math.PI)
+      return p.add(new Vector3(s * Math.sin(a + t * b), .6 * s * Math.sin(a * 2 + t * b * 1.3), s * Math.cos(a + t * b * .8)))
+    })
+  }
   function limb(points: Vector3[], base: number, tip: number, sides: number) {
     group.add(new Mesh(wood(points, base, tip, sides), barkMaterial))
   }
@@ -325,7 +335,7 @@ export function woodland(group: Group) {
       stem.push(new Vector3(x + height * t * (slope + .053 * Math.sin(wave + i * 1.45)),
         y + height * t * .86, z + t * height * .079 * Math.cos(wave + i)))
     }
-    limb(stem, radius, radius * .115, sparse ? 5 : 8)
+    limb(grow(stem, 12, height * .008), radius, radius * .115, sparse ? 6 : 8)
     const boughs = sparse ? 7 : 13
     const openBank = z > 12 && z < 24 && x > 7 && x < 13
     const w = range(.18, .33) * height * (openBank ? .79 : 1)
@@ -337,7 +347,21 @@ export function woodland(group: Group) {
       const end = start.clone().add(new Vector3(r * Math.cos(angle), height * range(.115, .235), r * Math.sin(angle)))
       const bend = start.clone().lerp(end, .55)
       bend.y -= .065 * height
-      limb([start, bend, end], radius * (.51 - t * .23), radius * .053, sparse ? 4 : 5)
+      // Leave the trunk at an uneven height, rising, then level off and lift again at the tip.
+      const root = start.clone().lerp(stem[Math.min(6, 3 + Math.floor(t * 4))], grown() * .8)
+      const rise = root.clone().lerp(end, .3)
+      rise.y += height * .035 * grown()
+      const path = grow([root, rise, bend.clone().lerp(end, .25), end], 7, r * .055)
+      limb(path, radius * (.51 - t * .23), radius * .053, sparse ? 4 : 5)
+      for (const k of sparse ? [4] : [3, 5]) {
+        // Forks break up the long bare stretch between trunk and leaves.
+        const from = path[k], out = end.clone().sub(root).multiplyScalar(.22 + grown() * .16)
+        out.applyAxisAngle(axis, (k % 2 ? 1 : -1) * (.5 + grown() * .6))
+        out.y += height * (.03 + grown() * .05)
+        const tip = from.clone().add(out)
+        limb(grow([from, from.clone().lerp(tip, .5).setY(from.y + out.y * .25), tip], 4, r * .03), radius * (.2 - t * .08), .012, 4)
+        cluster(tip, height * (sparse ? .13 : .11), false, 3)
+      }
       cluster(end, height * range(.19, .29) * (openBank && t < .5 ? .46 : 1), false, sparse ? 5 : 7)
       if (!sparse && i % 2 === 0) cluster(bend, height * (openBank ? .085 : .19), false, 4)
     }

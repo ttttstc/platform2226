@@ -250,7 +250,7 @@ export function createShallowsTSL(inp:WaterPassInputs){
         water.assign(mix(transmitted,reflection.mul(vec3(.88,.99,1.04)),amount))
       }).Else(()=>{
         // Shallow runoff has essentially no optical path through coloured water.
-        const film=mix(baseColor.mul(vec3(.53,.59,.61)),reflection,min(.96,float(.34).add(fresnel.mul(.95))))
+        const film=mix(baseColor.mul(vec3(.53,.59,.61)),reflection,min(.96,mix(float(.34),float(.1),smoothstep(.42,.86,incidence)).add(fresnel.mul(.95))))
         water.assign(mix(baseColor,film,wet))
       })
       const spec=max(dot(reflected,sunDir),0)

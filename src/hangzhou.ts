@@ -74,7 +74,7 @@ const skins:Record<string,[string,string,number,number]>={
 }
 const coated=new Map<string,T.MeshStandardMaterial>()
 const plain=(name:string,color:number,roughness:number,finish:string)=>{const m=new T.MeshStandardMaterial({color,roughness,metalness:0});m.name=name;m.userData.finish=finish;return m}
-const rep=plain('rep',0x1e3863,.93,'ribbed'),flooring=plain('flooring',0x4a4744,.5,'rubberFloor'),liner=plain('liner',0xd5d7d6,.4,'plastic'),greyTrim=plain('greytrim',0xa9adae,.42,'plastic')
+const rep=plain('rep',0x27375a,.93,'ribbed'),flooring=plain('flooring',0x4a4744,.5,'rubberFloor'),liner=plain('liner',0xd5d7d6,.4,'plastic'),greyTrim=plain('greytrim',0xa9adae,.42,'plastic')
 // The bodywork of the 2026 train: one smooth coat of white, lacquered.
 const blackLacquer=plain('blackLacquer',0x0c0f12,.12,'carbody'),blueLacquer=plain('blueLacquer',0x123f86,.16,'carbody')
 const lacquer=plain('lacquer',0xc6c9c8,.15,'carbody')
@@ -188,6 +188,7 @@ async function loadKit(era:number){
   // The train itself is moulded panels and coated frame, not cast station structure.
   const clad=era===1?trainFinish(o.parent?.name??'',mat.name):null
   if(clad){o.material=clad;return}
+  if(mat.name==='shadowjoint')mat.userData.core=true
   if(mat.name==='mineral'||mat.name==='agedcast')o.material=mineral
   if(mat.name==='twilled'||mat.name==='seatweave'&&o.parent?.name==='HZ_Upper')skinPart(o,mat.name==='twilled'?'HZ_Textile':'HZ_CoachRow',mat)
   if(era===1&&o.parent?.name.startsWith('HZ_')){
@@ -1003,21 +1004,53 @@ function grounds(g:T.Group,era:number){
   }
   return
  }
- const distant=paint(0x9aaeba,.58,.18)
+ // Housing and plant beyond the port: glazed storeys, shafts, set-back tops and roof gear.
+ const roofing=paint(0x6f7a80,.8,.1),mast=paint(0x4d565b,.6,.4)
+ const facades=[0,1,2].map(kind=>{
+  const pick=random(311+kind)
+  const m=label(512,1024,c=>{
+   c.fillStyle=['#a9b4ba','#b9bab4','#8e9ba3'][kind];c.fillRect(0,0,512,1024)
+   const rows=16,cols=[14,10,18][kind],w=512/cols
+   for(let r=0;r<rows;r++)for(let k=0;k<cols;k++){
+    const x=k*w,y=r*64,lum=30+pick()*16
+    c.fillStyle=pick()<.07?'#c9c3a4':'hsl(204 '+(12+pick()*9)+'% '+lum+'%)'
+    if(kind===0)c.fillRect(x+4,y+15,w-7,40)
+    else if(kind===1){c.fillRect(x+3,y+13,w-6,35);c.fillStyle='#8f938f';c.fillRect(x,y+50,w,8);if(pick()<.4){c.fillStyle='#7b8285';c.fillRect(x+w*.6,y+40,w*.24,10)}}
+    else c.fillRect(x+2,y+4,w-3,57)
+    c.fillStyle='#ffffff30';c.fillRect(x+4,y+15,w-7,5)
+   }
+   c.fillStyle='#5d686e';for(let r=0;r<rows;r+=8)c.fillRect(0,r*64+58,512,6)
+   for(let k=0;k<70;k++){c.fillStyle='rgba(66,62,54,'+pick()*.1+')';c.fillRect(pick()*512,pick()*900,3+pick()*9,60+pick()*160)}
+  })
+  m.roughness=.62;m.metalness=.12;m.color.setScalar(.8)
+  return m
+ })
+ const rand=random(6120)
+ function tower(x:number,z:number,h:number,w:number,i:number){
+  const kind=Math.abs(i*7+3)%3,skin=facades[kind],d=w*(.8+rand()*.3),low=h*(.55+rand()*.25)
+  box(g,skin,x,low/2-3,z,w,low,d)
+  box(g,roofing,x,low-2.93,z,w+.3,.34,d+.3)
+  const tw=w*(.5+rand()*.25),td=d*(.55+rand()*.3),tx=x+(rand()-.5)*(w-tw)*.8
+  box(g,skin,tx,low+(h-low)/2-3,z,tw,h-low,td)
+  box(g,roofing,tx,h-2.93,z,tw+.25,.34,td+.25)
+  // The stair and duct shaft on one side.
+  box(g,roofing,x+(rand()<.5?-1:1)*(w/2+.35),low*.52-3,z+(rand()-.5)*d*.5,1.1,low*1.04,1.5)
+  for(let k=0;k<3;k++)box(g,roofing,x+(rand()-.5)*w*.7,low-2.3,z+(rand()-.5)*d*.7,1+rand()*1.8,1+rand(),1+rand()*1.8)
+  box(g,mast,tx+(rand()-.5)*tw*.5,h-1.1+rand(),z,.12,4.2,.12)
+  if(i%3===0)box(g,mast,tx,h-1.9,z,tw*.5,1.3,.2)
+ }
  for(const s of [-1,1]){
   box(g,base,0,-2.32,s*142,300,1.22,180)
   for(let i=-14;i<=14;i++){
    const x=i*9+3,h=7+(1+Math.cos(i*73.1))*6
    const z=s*(123+11*Math.sin(i*17))
-   box(g,distant,x,h*.5-3,z,8.85,h,9)
-   for(let j=1;j<h/3;j++)box(g,steel,x,j*3-2,z,8.966,1.29,9.09)
+   tower(x,z,h+rand()*9,7.6+rand()*3,i)
   }
   for(let x=0;x<3;x++){
    box(g,base,s*(32+x*17),-.94,0,17,1.54,260)
    for(let j=-6;j<=6;j++){
     const h=(x===0?2:7)+4*(1+Math.sin(j*2.15+x))
-    box(g,distant,s*(40+17*x),h/2-1,j*15,13,h,13)
-    for(let k=1;k<h/3;k++)box(g,steel,s*(40+17*x),k*3-1,j*15,13.094,1.37,12.14)
+    tower(s*(40+17*x),j*15,h+2,13,j+x*5)
    }
   }
  }

@@ -90,7 +90,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const granite=uniform(0)
   // 1 under the flat winter sky of 2006: a small camera, little colour, no visible sun.
   const overcast=uniform(0)
-  let adapted=0
+  let adapted=0,glare=0
   const toSRGB=uniform(1)
 
   const downTexel=uniform(new T.Vector2())
@@ -606,7 +606,11 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const indoors=world.era===3&&transit.occupied&&transit.mode===3?1:0
     adapted=resetTAA?indoors:adapted+(indoors-adapted)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
     openU.value=1-adapted
-    exposureU.value=after?1.16:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55
+    // Beyond the hall the 2026 platform lies in daylight, about a stop brighter.
+    const eyeZ=camera.position.z,bright=world.era===0&&!(transit.occupied&&transit.mode===0)
+      ?Math.max(T.MathUtils.smoothstep(-eyeZ,24,46),T.MathUtils.smoothstep(eyeZ,40,50)):0
+    glare=resetTAA?bright:glare+(bright-glare)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
+    exposureU.value=after?1.16:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55-1.42*glare
     toSRGB.value=output===null?1:0
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])

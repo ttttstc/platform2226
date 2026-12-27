@@ -89,7 +89,9 @@ function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boole
   const {legacy,orbital,ruin}=field.userData
   // The slab over the exit bay fills the cells above 5.7 m with black.
   const clear=ruin||legacy||orbital?p.y:min(p.y,mix(float(9),float(5.2),smoothstep(5,9,p.z)))
-  const at=ruin?p:vec3(p.x.sub(floor(p.x.div(17.04).add(.5)).mul(17.04)),clear,p.z).toVar()
+  // The carts and bins stand on this platform only: leave their shade out of the others.
+  const height=legacy?select(abs(p.x).greaterThan(8.52),max(p.y,1.45),p.y):clear
+  const at=ruin?p:vec3(p.x.sub(floor(p.x.div(17.04).add(.5)).mul(17.04)),height,p.z).toVar()
   const outdoors=(ruin?smoothstep(6.4,8,abs(p.x)):legacy?smoothstep(24.6,25.4,abs(p.x)):orbital?smoothstep(23,27,abs(p.x)):smoothstep(42,60,abs(p.x)))
     .add(smoothstep(51,56,abs(p.z)).mul(legacy||ruin?1:.7))
     .add(ruin?smoothstep(3.9,5,p.y):legacy?smoothstep(4.72,5.1,p.y):smoothstep(7.6,8.6,p.y)).add(smoothstep(.3,1.8,p.y.negate()).mul(legacy||ruin?1:.25)).toVar()
@@ -296,7 +298,7 @@ class StationLightingModel extends PhysicalLightingModel {
     const {front:ibl,back:backside}=stationLightPairTSL(field,positionWorld,normalWorld,!!this.leafOpt)
     if(field.userData.legacy){
       const base=ibl.mul(1.06).add(.012)
-      builder.context.iblIrradiance.assign(this.opts.moving?base:shelterLight(base,this.opts.finish))
+      builder.context.iblIrradiance.assign(this.opts.moving?base.mul(1.3).add(vec3(.05,.053,.055)):shelterLight(base,this.opts.finish))
     }else builder.context.iblIrradiance.assign(weather?ibl.mul(1.21):ibl.mul(vec3(1.218,1.234,1.277)).add(vec3(.084,.086,.09)))
     if(!weather&&!field.userData.orbital&&!field.userData.legacy){
       // Cross-platform soffit starts at z=8. Daylight enters from the west
@@ -452,16 +454,16 @@ class StationLightingModel extends PhysicalLightingModel {
         const underRack=smoothstep(.75,1.25,distance).mul(smoothstep(1.55,1.98,h)).mul(smoothstep(2.02,1.96,h))
         const bounce=vec3(.092,.086,.074).mul(normalWorld.y.mul(-.38).add(1)).mul(mix(float(1),float(.52),vestibule))
         // Two stops below the platform: exposing for the room burns out the windows.
-        soft.assign(light.mul(mix(float(1),float(.4),vestibule)).add(bounce)
+        soft.assign(light.mul(mix(float(1),float(.62),vestibule)).add(bounce)
           .mul(float(1).sub(underSeat.mul(.74))).mul(float(1).sub(underRack.mul(.45))).mul(.42))
         // Open doors spill daylight into the vestibule.
         const door=vec3(sign(sx).mul(1.5).sub(sx),float(.95).sub(h),doorZ.negate())
-        soft.addAssign(vec3(.24,.245,.245).mul(max(0,dot(normalWorld,normalize(door.add(.0001))))).mul(vestibule).div(float(1).add(dot(door,door))))
+        soft.addAssign(vec3(.42,.43,.43).mul(max(0,dot(normalWorld,normalize(door.add(.0001))))).mul(vestibule).div(float(1).add(dot(door,door))))
       }
       // Diffuse return from the platform facing the lower car body.
       const bounce=max(0,normalWorld.x).mul(smoothstep(1.51,1.64,abs(positionWorld.x.add(5.99))))
         .mul(smoothstep(-.54,.42,positionWorld.y)).mul(smoothstep(1.92,3.43,positionWorld.y).oneMinus())
-      builder.context.iblIrradiance.assign(mix(builder.context.iblIrradiance,soft,cover.mul(field.userData.legacy?.97:.78)).add((field.userData.legacy?vec3(.13,.13,.125):field.userData.orbital?vec3(.31,.293,.268):vec3(.52,.493,.462)).mul(bounce)))
+      builder.context.iblIrradiance.assign(mix(builder.context.iblIrradiance,soft,cover.mul(field.userData.legacy?.97:.78)).add((field.userData.legacy?vec3(.3,.3,.29):field.userData.orbital?vec3(.31,.293,.268):vec3(.52,.493,.462)).mul(bounce)))
     }
     if(this.opts.finish==='brakeDust'){
       // Pale ballast throws light back up into the running gear.
@@ -761,8 +763,8 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       }else{
         // Blue rep: fine cross ribs with a lighter thread on every ridge.
         const flat=smoothstep(.5,.8,abs(normalWorldGeometry.y))
-        const across=mix(at.y,at.z,flat).mul(Math.PI*2/.0062)
-        const near=smoothstep(.0009,.0032,grain).oneMinus()
+        const across=mix(at.y,at.z,flat).mul(Math.PI*2/.0078)
+        const near=smoothstep(.0013,.0046,grain).oneMinus()
         const rib=sin(across).mul(.5).add(.5)
         const thread=sin(at.x.mul(Math.PI*2/.0034)).mul(.5).add(.5).mul(near)
         diffuseColor.rgb.mulAssign(mix(float(1),rib.mul(rib).mul(thread.mul(.5).add(.75)).mul(1.5).add(.42),near))

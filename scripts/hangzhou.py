@@ -68,6 +68,10 @@ def pipe(m,a,b,r,n=12,r2=None):
    if len(p.verts)==4:p.smooth=True
 material('walnut','9e6849',.47,.02)
 material('ceiling','d3cfc1',.69,.04)
+material('bagblue','4d6a8c',.7,0)
+material('bagtan','a98a63',.7,0)
+material('baggrey','8b9196',.6,.05)
+material('bagred','8d3b3d',.7,0)
 material('charcoal','293139',.68,.17)
 material('panelgrey','99a3aa',.5,.1)
 material('harness','a94f1e',.74,.08)
@@ -85,7 +89,7 @@ def seatback(m,x):
  # Cross sections of lumbar bolster, shoulder and curved top return.
  bm=be(m,0)
  last=[]
- for h,w,d,z in [(.42,.183,.041,-.175),(.51,.219,.073,-.173),(.634,.225,.076,-.191),(.93,.231,.065,-.245),(1.174,.227,.066,-.289),(1.282,.217,.064,-.303),(1.321,.183,.05,-.31),(1.337,.124,.032,-.315)]:
+ for h,w,d,z in [(.42,.183,.041,-.175),(.51,.219,.073,-.173),(.634,.225,.076,-.191),(.93,.231,.065,-.245),(1.174,.227,.066,-.289),(1.25,.2235,.066,-.3),(1.271,.2195,.0655,-.303),(1.292,.211,.063,-.3055),(1.31,.199,.058,-.308),(1.325,.184,.051,-.3105),(1.335,.167,.042,-.3125),(1.341,.146,.031,-.314),(1.343,.12,.018,-.315)]:
   ring=[]
   for i in range(16):
    t=2*pi*i/16
@@ -99,11 +103,11 @@ def seatback(m,x):
  bm.faces.new(last[::-1])
 def cloth(x):
  bm=be('linen',0);last=[]
- for i,(h,z) in enumerate([(1.085,-.184),(1.24,-.206),(1.312,-.223),(1.35,-.261),(1.357,-.313),(1.35,-.366),(1.302,-.389),(1.11,-.38)]):
+ for i,(h,z) in enumerate([(1.085,-.19),(1.17,-.205),(1.25,-.2215),(1.293,-.231),(1.322,-.2445),(1.34,-.264),(1.349,-.288),(1.351,-.315),(1.348,-.341),(1.337,-.363),(1.318,-.379),(1.292,-.388),(1.22,-.389),(1.11,-.383)]):
   line=[]
   for j in range(11):
    u=(j-5)/5
-   line.append(bm.verts.new(xyz(x+.134*u,h-.008*u*u+.003*sin(3*j+7*x)+(.011*sin(x*9+j*.29) if i==0 else 0),z+.009*u*u+.005*cos(2.4*j+i*.43+11*x))))
+   line.append(bm.verts.new(xyz(x+.134*u,h-(.012*u**4 if 3<i<11 else .004*u*u)+.0012*sin(3*j+7*x)+(.011*sin(x*9+j*.29) if i==0 else 0),z+.009*u*u+.0022*cos(2.4*j+i*.23+11*x))))
   if last:
    for j in range(10):bm.faces.new((last[j],last[j+1],line[j+1],line[j])).smooth=True
   last=line
@@ -790,9 +794,13 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
     sheet('warmled',[(a*1.434,1.634),(a*1.446,1.612),(a*1.452,1.6)],-7.6,7.6)
    for t in [-1,1]:
     box('liner',0,2.115,t*8.74,3.0,.05,1.95)
+    # Closed joint between the side lining and the ceiling, above and beside the doors.
+    for q in [-1,1]:
+     box('liner',q*1.497,2.078,t*8.76,.062,.1,2.05,.004)
+     for z,l in ([(7.93,.34),(9.62,.46)] if t>0 else [(-7.8,.2),(-9.52,.66)]):box('liner',q*1.487,2.0,z,.045,.16,l,.004)
     box('liner',0,2.105,t*7.72,2.92,.33,.084,.01)
     box('ink',0,2.03,t*7.72,.35,.215,.13,.012)
-    box('ink',-t*.62,2.02,t*7.72,.66,.13,.126,.008)
+    box('ink',-t*.515,2.02,t*7.72,.655,.13,.126,.008)
   wall='charcoal' if orbital else 'liner'
   for j in range(0):
    z=(j-7.5)*1.199
@@ -849,8 +857,10 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    # belt panels stop at the doorway, open windows with liner returns
    for z,length in [(.1,15.99),(9.624,.451),(-9.525,.648)]:
     box(outer,x,.141,z,.146,1.204,length,.038)
-    box('ink',a*1.585,.735,z,.126,.159,length)
-    box(stripe,a*1.645,.529,z,.015,.091,length)
+    # The livery stops cleanly short of the rolled corner at the coach end.
+    s,l=(z,length) if length>1 else (z-.05*(1 if z>0 else -1),length-.1)
+    box('ink',a*1.585,.735,s,.126,.159,l)
+    box(stripe,a*1.645,.529,s,.015,.091,l)
     box('alloy',a*1.641,.394,z,.012,.013,length)
     box(wall,a*1.486,.389,z,.044,.742,length,.013)
     if not orbital:box('liner',a*1.48,.764,z,.161,.056,length,.019)
@@ -963,7 +973,7 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
      pipe('shade',(a*.887,1.932,z-.644),(a*.476,2.034,z-.644),.058,8)
     else:
      if j in (1,3,4,8,10):
-      bag=['ink','walnut','shade','charcoal'][(j+a)%4]
+      bag=['bagblue','bagtan','baggrey','bagred'][(j+a)%4]
       box(bag,a*1.09,1.965,z,.28,.15,.46,.05)
       for q in [-1,1]:box('gasket',a*1.09,1.966,z+q*.13,.29,.156,.019,.007)
       box('alloy',a*.945,1.97,z,.022,.03,.13,.008)

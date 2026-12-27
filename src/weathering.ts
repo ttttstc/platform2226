@@ -390,7 +390,8 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     roughVar.assign(clamp(float(.3).add(dust.mul(.62)).add(streak.mul(.12)).add(rust.mul(.4)).add(roof.mul(.3)).add(fine.g.sub(.5).mul(.05)),.24,.95))
     metalVar.assign(.03)
     const nearPane=smoothstep(.45,.62,abs(pane)).mul(smoothstep(1.2,1.6,w.y))
-    return at(p.mul(vec2(.47,.19))).r.mul(float(.0042).add(nearPane.mul(.0022))).add(at(p.mul(vec2(1.13,.61)).add(.3)).r.mul(.0011))
+    // Long shallow dents: a gloss coat shows a slightly bent reflection, never a torn one.
+    return sin(pane.mul(3.83)).mul(sin(w.y.mul(4.1).add(along.mul(.37)))).mul(.0011).add(sin(along.mul(1.13).add(w.y.mul(2.3))).mul(.0014)).mul(nearPane.mul(.5).add(1))
   }
   if(finish==='brakeDust'){
     const p=mix(vec2(along,w.y),vec2(along,w.x),step(.6,abs(up.y)))
@@ -449,7 +450,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const spill=smoothstep(.9,.975,at(vec2(along,sx).mul(.47).add(.3)).g)
     diffuseColor.rgb.mulAssign(float(1).sub(spill.mul(.12)))
     roughVar.assign(clamp(float(.58).sub(aisle.mul(.2)).add(mid.g.sub(.5).mul(.16)).add(fine.g.sub(.5).mul(.08)).sub(spill.mul(.12)),.26,.9));metalVar.assign(0)
-    return mid.r.mul(.0011).sub(seam.mul(.0012)).add(fine.g.mul(.0002)).mul(detail)
+    return sin(along.mul(2.1).add(sx.mul(3.3))).mul(.0007).sub(seam.mul(.0012)).add(skin.sand.mul(.00012)).mul(detail)
   }
   if(finish==='curtain'){
     const p=vec2(along,w.y)
@@ -471,7 +472,8 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     diffuseColor.rgb.assign(mix(vec3(.2,.18,.15),vec3(.3,.27,.22),fine.g))
     diffuseColor.a.assign(film)
     roughVar.assign(film.mul(.6).add(.05));metalVar.assign(0)
-    return at(p.mul(.8)).r.mul(.0007)
+    // Drawn sheet glass: faint waves, different in every sash.
+    return sin(w.y.mul(5.3).add(along.mul(.9)).add(each.mul(9))).mul(.00022).add(sin(along.mul(3.7).sub(w.y.mul(1.9)).add(each.mul(17))).mul(.00016))
   }
   return null
 }

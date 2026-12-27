@@ -13,7 +13,9 @@ const v=new T.Vector3()
 function suitable(o:T.Object3D):o is T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
   if(!(o instanceof T.Mesh)||!o.geometry.index||o instanceof T.SkinnedMesh||o.userData.near)return false
   const m=o.material as T.MeshStandardMaterial&{positionNode?:unknown}
-  const {organic,sway,swim}=m.userData
+  const {organic,sway,swim,finish,core}=m.userData
+  // The bells of the piers stand a finger's width in front of a dark core.
+  if(finish==='pier'||core)return false
   if(m.transparent||m.alphaTest||m.alphaMap||m.positionNode||organic||sway||swim||o.userData.studs||o.userData.underwater)return false
   if(o.geometry instanceof T.InstancedBufferGeometry)return false
   return o.geometry.index.count*(o instanceof T.InstancedMesh?o.count:1)>=1800
@@ -21,7 +23,7 @@ function suitable(o:T.Object3D):o is T.Mesh<T.BufferGeometry,T.MeshStandardMater
 
 // Runs once the era can already be entered; until it is done everything stays in full.
 export async function simplify(scene:T.Scene,renderer:WebGPURenderer){
-  const jobs=new Map<string,{meshes:T.Mesh[],index:Uint32Array,position:Float32Array}>()
+  const jobs=new Map<string,{meshes:T.Mesh[],index:Uint32Array,position:Float32Array,normal:Float32Array}>()
   const found:T.Mesh[]=[]
   scene.traverse(o=>{if(suitable(o))found.push(o)})
   let since=performance.now()
@@ -42,7 +44,9 @@ export async function simplify(scene:T.Scene,renderer:WebGPURenderer){
     }
     const position=new Float32Array(used.length*3)
     used.forEach((a,i)=>{position[i*3]=p.getX(a);position[i*3+1]=p.getY(a);position[i*3+2]=p.getZ(a)})
-    jobs.set(key,{meshes:[o],index:local,position})
+    const normal=new Float32Array(used.length*3),n=g.attributes.normal
+    if(n)used.forEach((a,i)=>{normal[i*3]=n.getX(a);normal[i*3+1]=n.getY(a);normal[i*3+2]=n.getZ(a)})
+    jobs.set(key,{meshes:[o],index:local,position,normal})
     o.userData.lodVertices=used
   }
   const list=[...jobs.values()]
@@ -54,7 +58,7 @@ export async function simplify(scene:T.Scene,renderer:WebGPURenderer){
   const next=()=>{
     const job=list[id]
     if(!job){worker.terminate();return}
-    worker.postMessage({id,index:job.index,position:job.position,errors} satisfies LodJob,[job.index.buffer,job.position.buffer])
+    worker.postMessage({id,index:job.index,position:job.position,normal:job.normal,errors} satisfies LodJob,[job.index.buffer,job.position.buffer,job.normal.buffer])
   }
   worker.onmessage=({data}:MessageEvent<{levels:Uint32Array[]}>)=>{
     const {meshes}=list[id++],src=meshes[0].geometry,used=meshes[0].userData.lodVertices as number[]

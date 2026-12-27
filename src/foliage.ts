@@ -37,7 +37,7 @@ export function leafOpticalTSL(diffuseRGB:any, thickness:any){
 
 export function leafDirectScatterTSL(normalView:any, viewDir:any, lightDirection:any, lightColor:any, transmission:any, opticalDepth:any){
   const back=dot(normalView,lightDirection).negate()
-  const wrap=max(0,back.add(.24).div(1.24))
+  const wrap=max(0,back.add(.38).div(1.38))
   const alignment=dot(viewDir,lightDirection).negate()
   // Henyey-Greenstein forward scattering mixed with diffuse transport.
   const g=.52

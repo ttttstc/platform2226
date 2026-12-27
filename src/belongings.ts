@@ -30,7 +30,7 @@ function stuffed(w:number,h:number,d:number,seed:number,slump=.12,fold=.008){
 
 export function belongings(root:T.Group,seats:T.Vector3[]){
   const r=random(2126)
-  const olive=cloth(0x5c5f4a),rust=cloth(0x8a4a2c),navy=cloth(0x33445a),sand=cloth(0x9a8f79),slate=cloth(0x50565b)
+  const olive=cloth(0x33362a),rust=cloth(0x5a2f1d),navy=cloth(0x212c3a),sand=cloth(0x5b5140),slate=cloth(0x2e3235)
   const dark=cloth(0x1f2326),steel=cloth(0xa9adab,'brushed')
   steel.metalness=.8;steel.roughness=.35
   const put=(geometry:T.BufferGeometry,mat:T.Material,x:number,y:number,z:number,ry=0,rx=0,rz=0)=>{
@@ -58,9 +58,6 @@ export function belongings(root:T.Group,seats:T.Vector3[]){
     }
     rod(g,dark,-.04,.425,-.05,.04,.425,-.05,.008,5)
   }
-  const jacket=(x:number,y:number,z:number,mat:T.Material,ry:number)=>{
-    for(let i=0;i<3;i++)put(stuffed(.36-i*.03,.045,.27-i*.02,Math.floor(r()*1e6),.35,.009),mat,x+(r()-.5)*.02,y+i*.03,z+(r()-.5)*.02,ry+(r()-.5)*.14)
-  }
   const flask=(x:number,y:number,z:number,mat:T.Material)=>{
     put(new T.CylinderGeometry(.034,.034,.19,18),mat,x,y+.095,z);put(new T.CylinderGeometry(.026,.03,.035,16),dark,x,y+.207,z)
   }
@@ -69,7 +66,7 @@ export function belongings(root:T.Group,seats:T.Vector3[]){
   for(let i=0,k=1;k<free.length;i++,k+=3+Math.floor(r()*3)){
     const p=free[k],mat=mats[i%mats.length]
     if(i%3===0)pack(p.x,p.y+.5,p.z+.1,mat,(r()-.5)*.4,-.2)
-    else if(i%3===1)jacket(p.x,p.y+.5,p.z+.16,mat,r()*.5)
+    else if(i%3===1)continue
     else duffel(p.x+(r()-.5)*.04,p.y+.5,p.z+.16,mat,(r()-.5)*.3,.8)
   }
   for(const [k,mat] of [[4,steel],[11,rust],[19,steel]] as const){

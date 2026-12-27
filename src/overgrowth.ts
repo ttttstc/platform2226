@@ -4,6 +4,7 @@ import { plantMaterial } from './leafAtlas'
 import { detritus } from './rubble'
 import { trackLevel, waterMargin } from './waterline'
 import { yieldPage } from './startup'
+import { bark } from './wildTrees'
 
 const V=T.Vector3
 const tau=2*Math.PI
@@ -59,8 +60,7 @@ export async function reclaim(root:T.Group){
   const rng=random(832177)
   const range=(a:number,b:number)=>a+(b-a)*rng()
   const {blade,finish}=leaves(root,rng)
-  const stem=new T.MeshStandardMaterial({color:0x494125,roughness:.95})
-  stem.userData.organic=true
+  const stem=bark()
   const leaf=(at:T.Vector3,s:number,theta:number,c:number)=>{
     const h=s*range(.72,1.38)
     blade(at,0,theta,h,h*range(.79,1.04),range(-1.1,.12),.27,c,range(-.86,.86))

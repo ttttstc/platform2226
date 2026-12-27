@@ -40,13 +40,13 @@ export function place(g:T.Object3D,name:string,x:number,y:number,z:number,ry=0,r
 }
 const kits=new Map<number,Promise<T.Group>>()
 let photos:Promise<void>|undefined
-let ledPhoto:HTMLImageElement,clothPhoto:HTMLImageElement,exitPhoto:HTMLImageElement,stationPhoto:HTMLImageElement,reversePhoto:HTMLImageElement,platformPhoto:HTMLImageElement
+let ledPhoto:HTMLImageElement,clothPhoto:HTMLImageElement,reversePhoto:HTMLImageElement,platformPhoto:HTMLImageElement
 export function preloadKit(era=0){
  if(!kits.has(era)){
   const base=import.meta.env.BASE_URL
   const file=kitsByEra[era]
-  if(era===0)photos??=Promise.all(['depart.webp','cloth.webp','exit.webp','station.webp','return.webp','platform.webp'].map(key=>new T.ImageLoader().loadAsync(base+'textures/'+key)))
-   .then(([led,cloth,exit,name,reverse,floor])=>{ledPhoto=led;clothPhoto=cloth;exitPhoto=exit;stationPhoto=name;reversePhoto=reverse;platformPhoto=floor})
+  if(era===0)photos??=Promise.all(['depart.webp','cloth.webp','return.webp','platform.webp'].map(key=>new T.ImageLoader().loadAsync(base+'textures/'+key)))
+   .then(([led,cloth,reverse,floor])=>{ledPhoto=led;clothPhoto=cloth;reversePhoto=reverse;platformPhoto=floor})
   kits.set(era,Promise.all([stationBytes(file+'.glb').then(bytes=>new GLTFLoader().parseAsync(bytes,base)),era===0?photos:undefined]).then(([g])=>g.scene))
  }
  return kits.get(era)!
@@ -78,8 +78,8 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
   const skin=concrete(name,0xffffff,1,.73,name==='upholstery'?'cloth':'')
   if(key==='DoorLiner'||key==='CoachLiner'){
    skin.color.setHex(key==='DoorLiner'?0xe5dfd2:0xd9d5c9)
-   skin.roughness=1.53
-   skin.normalScale.setScalar(.42)
+   skin.roughness=.95
+   skin.normalScale.setScalar(.12)
   }
   if(key==='HZ_Panel'){
    skin.color.multiplyScalar(1.44)
@@ -97,7 +97,11 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
    skin.normalScale.setScalar(.31)
   }
   if(key==='HZ_Mechanic'||key==='HZ_ControlRoom'||key==='HZ_Dock'){
-   skin.color.multiplyScalar(1.78)
+   skin.color.multiplyScalar(key==='HZ_Mechanic'?1.18:1.78)
+  }
+  if(key==='Coach'||key==='Nose'||key==='PlugDoor'){
+   // Clear-coated white: the ceiling lamps and the platform edge slide along it.
+   skin.roughness=.42;skin.normalScale.setScalar(.12)
   }
   if(key==='CoachRow')skin.color.setHex(0xb4bbcc)
   if(key.startsWith('HZ_')&&finish==='ivory')skin.color.multiplyScalar(1.39)
@@ -135,7 +139,7 @@ async function loadKit(era:number){
  if(group.userData.prepared)return
  const mineral=concrete('concrete_floor_worn_001',0xd1cfc9,.96,.091,'pier')
  mineral.color.multiplyScalar(4.22)
- if(era===0){mineral.normalScale.setScalar(.042);mineral.roughness=.81}
+ if(era===0){mineral.normalScale.setScalar(.02);mineral.roughness=.74;mineral.color.multiplyScalar(1.22)}
  mineral.metalness=.024
  const metal=concrete('metal032',0xe1e4e7,.82,.32)
  metal.metalness=.71
@@ -340,13 +344,56 @@ function board(g:T.Group,mat:T.Material,x:number,y:number,z:number,w:number,h:nu
  }
  return part
 }
+// Ballastless track: precast slabs with open joints, a rolled rail on clips.
+const cast=paint(0x9a978e,.9,0),joint=paint(0x3b3935,.95,0),web=paint(0x5b4436,.85,.15),running=paint(0xa3a29c,.36,.8),clip=paint(0x3c3a37,.7,.3)
+function slabTrack(g:T.Group,x:number,top:number,length:number,near:boolean){
+ box(g,cast,x,top-.12,0,4.46,.24,length)
+ box(g,cast,x,top+.02,0,2.5,.04,length)
+ for(const a of [-1,1]){
+  const c=x+a*.754
+  box(g,web,c,top+.05,0,.14,.022,length)
+  box(g,web,c,top+.085,0,.02,.07,length)
+  box(g,web,c,top+.129,0,.07,.03,length)
+  box(g,running,c,top+.146,0,.052,.005,length)
+ }
+ const reach=near?62:36
+ for(let z=-reach;z<=reach;z+=6.4)box(g,joint,x,top+.0405,z,2.5,.003,.06)
+ if(near)for(let z=-48;z<=48;z+=.64)for(const a of [-1,1])box(g,clip,x+a*.754,top+.052,z,.34,.028,.15)
+}
 function signMaterials(){
  const panel=(image:HTMLImageElement,glow:number,tint:number,rough:number)=>{
   const mat=label(image.width,image.height,c=>c.drawImage(image,0,0),glow)
   mat.roughness=rough;mat.color.setScalar(tint)
   return mat
  }
- const name=panel(stationPhoto,.32,.38,.61),exit=panel(exitPhoto,.42,.4,.58)
+ const navy='#0c2740',pale='#eaf4f8',sans='"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif'
+ const word=(c:CanvasRenderingContext2D,s:string,x:number,y:number,size:number,color:string,wide:number,spacing='0px',weight=600)=>{
+  c.font=weight+' '+size+'px '+sans;c.fillStyle=color;c.textAlign='center';c.textBaseline='middle'
+  c.letterSpacing=spacing;c.fillText(s,x,y,wide);c.letterSpacing='0px'
+ }
+ const board=(w:number,h:number,glow:number,tint:number,rough:number,draw:(c:CanvasRenderingContext2D)=>void)=>{
+  const mat=label(w,h,draw,glow);mat.roughness=rough;mat.color.setScalar(tint);return mat
+ }
+ const name=board(1536,252,.32,.38,.61,c=>{
+  c.fillStyle='#132c49';c.fillRect(0,0,1536,252)
+  word(c,'杭州东站',794,80,118,pale,900,'44px');word(c,'Hangzhoudong Railway Station',780,182,60,pale,980)
+ })
+ const exit=board(1700,308,.42,.4,.58,c=>{
+  c.fillStyle='#e6e9e7';c.fillRect(0,0,1700,308)
+  c.fillStyle=navy;c.beginPath();c.roundRect(0,-60,1700,266,44);c.fill()
+  word(c,'杭州东站',470,62,88,pale,430,'22px');word(c,'Hangzhoudong Railway Station',456,138,42,pale,640)
+  c.strokeStyle=pale;c.fillStyle=pale;c.lineWidth=5
+  c.beginPath();c.moveTo(815,17);c.lineTo(815,161);c.stroke()
+  const arrow=(x:number,y:number,s:number)=>{c.beginPath();for(const [a,b] of [[-.16,-1],[.16,-1],[.16,.1],[.62,-.3],[.62,.12],[0,.8],[-.62,.12],[-.62,-.3],[-.16,.1]])c.lineTo(x+a*s,y+b*s);c.fill()}
+  arrow(896,92,64);c.strokeRect(971,17,138,143)
+  c.lineWidth=13;c.beginPath();c.moveTo(1010,104);c.lineTo(988,104);c.lineTo(988,36);c.lineTo(1092,36);c.lineTo(1092,104);c.lineTo(1070,104);c.stroke()
+  arrow(1040,112,40)
+  word(c,'出站口',1262,62,80,pale,270,'8px');word(c,'Exit',1178,138,42,pale,120);word(c,'(南3)',1480,128,62,pale,180)
+  const ink='#1c2226'
+  c.fillStyle=ink;c.beginPath();for(const [a,b] of [[588,228],[604,248],[592,248],[592,276],[584,276],[584,248],[572,248]])c.lineTo(a,b);c.fill()
+  c.fillRect(622,228,50,48);c.fillStyle='#e6e9e7';for(const x of [635,647,659]){c.beginPath();c.arc(x,240,4,0,7);c.fill();c.fillRect(x-4,246,8,22)}
+  word(c,'便捷换乘向前20m',900,253,42,ink,430,'5px',500)
+ })
  name.userData.finish=exit.userData.finish='matteSign'
  const led=panel(ledPhoto,.437,.051,.38),back=panel(reversePhoto,.437,.051,.38)
  led.metalness=back.metalness=.08
@@ -818,8 +865,7 @@ function grounds(g:T.Group,era:number){
   for(const s of [-1,1]){
    // Continue the track field through the vanishing point.
    for(const x of [5.99,10.96,23.04,28.01,40.09,45.06,57.14,62.11,74.19]){
-    box(g,steel,x*s,-1.39,0,4.42,.24,408)
-    for(const a of [-1,1])box(g,silver,x*s+a*.754,-1.228,0,.074,.121,408)
+    slabTrack(g,x*s,-1.27,408,false)
    }
    for(const x of [34.05,51.1,68.15]){
     box(g,base,s*x,-.77,0,8.39,1.44,282)
@@ -834,8 +880,7 @@ function grounds(g:T.Group,era:number){
    }
    {
     const x=s*23.04
-    box(g,steel,x,-1.27,0,4.48,.259,280)
-    for(const a of [-1,1])box(g,silver,x+a*.754,-1.125,0,.074,.125,280)
+    slabTrack(g,x,-1.141,280,Math.abs(x)<12)
     if(s>0)for(let k=0;k<4;k++){
      const z=-46+k*20
      place(g,'Coach',x,0,z)

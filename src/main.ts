@@ -139,7 +139,7 @@ async function boot() {
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
   const walk=walker(canvas,camera,ui)
-  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer}})
+  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera}})
   let prevMode=transit.mode
   boundaries(prevMode)
   let platformLens=61

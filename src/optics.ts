@@ -197,7 +197,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const pz=p.z.negate()
     If(luma.lessThan(1).and(pz.lessThanEqual(40)),()=>{
       const ao=sampleBilateralAO(u,pz)
-      out.assign(pixel.mul(mix(ao,1,smoothstep(.35,1,luma))))
+      // Overcast light leaves its only shadows where things touch.
+      out.assign(pixel.mul(mix(pow(max(ao,.001),overcast.mul(.9).add(1.15)),1,smoothstep(.35,1,luma))))
     })
     return out
   })
@@ -543,7 +544,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     // Digital greens run to neon. Film leans them towards olive.
     const lime=max(0,tone.g.sub(max(tone.r,tone.b))).mul(abandoned)
     const azure=max(0,tone.b.sub(max(tone.r,tone.g))).mul(abandoned)
-    tone.assign(max(vec3(0),tone.add(vec3(.16,-.3,.03).mul(lime)).add(vec3(.2,.06,-.5).mul(azure))))
+    tone.assign(max(vec3(0),tone.add(vec3(.16,-.3,.03).mul(lime)).add(vec3(.2,-.02,-.36).mul(azure))))
     tone.mulAssign(mix(vec3(1),mix(vec3(.89,.995,1.07),vec3(1.014,1.005,.978),smoothstep(.03,.55,luma)),abandoned))
     tone.addAssign(vec3(.0028,.0037,.0049).add(vec3(.002,.004,.006).mul(abandoned)).mul(smoothstep(0,.32,luma).oneMinus()))
     // Lifted, slightly green shadows of an early compact camera.
@@ -589,7 +590,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     // The 2006 camera meters for the dim coach, so the windows burn out behind it.
     const indoors=world.era===3&&transit.occupied&&transit.mode===3?1:0
     adapted=resetTAA?indoors:adapted+(indoors-adapted)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
-    exposureU.value=after?1.16:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55
+    exposureU.value=after?1.3:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55
     toSRGB.value=output===null?1:0
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])

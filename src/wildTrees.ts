@@ -17,7 +17,7 @@ function canvas(n: number) {
   return c.getContext('2d',{willReadFrequently:true})!
 }
 
-function bark() {
+export function bark() {
   const c = canvas(512)
   const rand = random(4432)
   c.fillStyle = '#534538'
@@ -72,7 +72,7 @@ function fan(variant: number, near: boolean) {
       const x = u - .5
       positions.push(x, v, near ? x * x * .44 - v * v * .21 : 0)
       uv.push((u + variant % 2) / 2, (v + 1 - (variant >> 1)) / 2)
-      const shade = .66 + .34 * v
+      const shade = .5 + .5 * v
       colors.push(shade, shade, shade)
       const k = j * (n + 1) + i
       if (i && j) index.push(k - n - 2, k - n - 1, k, k - n - 2, k, k - 1)
@@ -153,7 +153,7 @@ export function woodland(group: Group, tint = 0xffffff) {
       const angle = range(.14, 1.65) + drop
       const width = range(.69, 1.2) * size
       // Wide cards use the fine-leaved half of the atlas, so a leaf stays leaf-sized.
-      const g = shapes[(near ? 4 : 0) + Math.floor(rand() * 2) + (width > 1.25 ? 2 : 0)]
+      const g = shapes[(near ? 4 : 0) + Math.floor(rand() * 2) + (width > .8 ? 2 : 0)]
       const m = new Mesh(g, leafMaterial)
       direction.set(Math.sin(angle) * Math.cos(az), Math.cos(angle), Math.sin(angle) * Math.sin(az))
       m.quaternion.setFromUnitVectors(axis, direction)

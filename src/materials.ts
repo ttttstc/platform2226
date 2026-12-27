@@ -189,6 +189,12 @@ class StationLightingModel extends PhysicalLightingModel {
       reflectedLight.directDiffuse.mulAssign(cover)
       reflectedLight.directSpecular.mulAssign(cover)
     }
+    if(!this.opts.weather&&!this.opts.moving&&!this.opts.field.userData.legacy){
+      // Sun that reaches the trough grazes ballast and rail feet between the trains.
+      const sunk=smoothstep(-.3,-.55,positionWorld.y).mul(step(4.2,abs(positionWorld.x))).mul(.72).oneMinus().mul(this.opts.field.userData.orbital?.84:1)
+      reflectedLight.directDiffuse.mulAssign(sunk)
+      reflectedLight.directSpecular.mulAssign(sunk)
+    }
     if(!this.opts.moving && !this.opts.weather){
       // The fixed shadow map excludes the moving train. Intersect the key light
       // against the occupied span to shade the track and far platform as it passes.
@@ -350,9 +356,9 @@ class StationLightingModel extends PhysicalLightingModel {
           const rise=float(1.98).sub(h).div(float(1.42).sub(h).min(-.01))
           const over=mix(sx,float(s*1.5),clamp(rise,0,1)).mul(s)
           const rack=smoothstep(.86,1.12,over).mul(smoothstep(1.98,2.03,h)).mul(.72)
-          return sky.mul(facing).mul(opening).mul(rack.oneMinus()).div(float(1).add(to.x.mul(to.x).mul(1.12)).add(to.y.mul(to.y).mul(.8)))
+          return sky.mul(facing).mul(opening).mul(rack.oneMinus()).div(float(1).add(to.x.mul(to.x).mul(2)).add(to.y.mul(to.y).mul(.8)))
         }
-        const light=row(-1,vec3(1.34,1.4,1.46)).add(row(1,vec3(.6,.6,.585)))
+        const light=row(-1,vec3(2.15,2.24,2.32)).add(row(1,vec3(.95,.95,.93)))
         const distance=abs(sx.sub(.1))
         const underSeat=smoothstep(.26,.6,distance).mul(smoothstep(.1,.45,h).oneMinus())
         const underRack=smoothstep(.75,1.25,distance).mul(smoothstep(1.55,1.98,h)).mul(smoothstep(2.02,1.96,h))
@@ -618,13 +624,15 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const bevel=smoothstep(vec2(.002),vec2(.019,.012).add(width.mul(.45)),dist).oneMinus()
         .mul(smoothstep(vec2(.024),vec2(.097),width).oneMinus())
       const groove=max(grout.x,grout.y)
-      const scuffs=texture(abrasions,st.mul(.126)).r
-      const pits=texture(aggregate,st.mul(.525)).g
-      const dirt=texture(aggregate,st.mul(.089)).g
+      const plain=finish==='floor'&&!this.opts.field.userData.orbital
+      const own=plain?st.add(square.mul(vec2(3.17,5.71))):st
+      const scuffs=texture(abrasions,own.mul(.126)).r
+      const pits=texture(aggregate,own.mul(.525)).g
+      const dirt=texture(aggregate,own.mul(.089)).g
       const edgeDirt=smoothstep(0,.43,abs(abs(st.x).sub(3))).oneMinus()
       const grain=float(.97).add(clamp(pits.sub(.108).mul(1.12),-.13,.21))
       const abrasion=clamp(scuffs.mul(1.05).sub(.05),.28,1)
-      diffuseColor.rgb.mulAssign(vec3(.96,.99,1).mul(float(.875).add(t.mul(.2))).mul(grain).mul(abrasion))
+      diffuseColor.rgb.mulAssign(vec3(.96,.99,1).mul(float(plain?.84:.875).add(t.mul(plain?.27:.2))).mul(grain).mul(abrasion))
       diffuseColor.rgb.mulAssign(mix(.965,1.125,smoothstep(.06,.29,dirt)))
       diffuseColor.rgb.mulAssign(float(1).sub(edgeDirt.mul(.22)))
       diffuseColor.rgb.mulAssign(float(1).sub(groove.mul(.71)))
@@ -648,7 +656,12 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         roughVar.assign(clamp(roughVar.sub(buff.mul(.14)).add(edgeWear.mul(.11)).sub(bolt.mul(.23)),.24,.86))
         metalVar.assign(float(.27).add(bolt.mul(.46)))
       }
-      this.pavingSlope=vec3(sign(g.x).mul(bevel.x),0,sign(g.y).mul(bevel.y)).toVar()
+      if(plain){
+        // Salt-and-pepper crystals of the granite.
+        const grain=grit(own)
+        diffuseColor.rgb.mulAssign(grain.sand.mul(.34).add(1))
+      }
+      this.pavingSlope=vec3(sign(g.x).mul(bevel.x),0,sign(g.y).mul(bevel.y)).add(plain?vec3(t.sub(.5),0,fract(t.mul(7.3)).sub(.5)).mul(.017):vec3(0)).toVar()
     }else if(aged){
       const clean=diffuseColor.rgb.add(0).toVar()
       const cleanRough=roughVar.add(0).toVar()
@@ -678,9 +691,11 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         const wear=clamp(dirt.g.mul(2.8).add(scale.g.mul(1.52)),.24,1.35)
         const leak=smoothstep(.04,.24,runOff).mul(smoothstep(.06,.2,stains))
         diffuseColor.rgb.mulAssign(mix(vec3(.61,.55,.48),vec3(1.24,1.22,1.19),wear.mul(.8)))
-        diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.53,.42,.34),leak))
+        // Rain marks show on flat paint, hardly on bare metal and never on rubber.
+        const paintOnly=cleanMetal.mul(.8).oneMinus().mul(smoothstep(.02,.12,dot(clean,vec3(.33))))
+        diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.53,.42,.34),leak.mul(paintOnly).mul(.62)))
         diffuseColor.rgb.assign(mix(diffuseColor.rgb,oxide.rgb,clamp(cracks.oneMinus().mul(.2).mul(smoothstep(.09,.2,stains)).add(leak.mul(.112)).add(baseGrime.mul(.15)),0,.72)))
-        roughVar.assign(clamp(roughVar.mul(.77).add(scale.a.mul(.23)).add(leak.mul(.15)),.18,.89))
+        roughVar.assign(clamp(roughVar.sub(.5).mul(1.35).add(.47).add(scale.a.sub(.5).mul(.16)).add(leak.mul(.12)),.14,.92))
         metalVar.mulAssign(float(.75).sub(leak.mul(.34)))
         this.agedRelief=scale.g.mul(.0019).add(dirt.g.mul(.0012))
         if(!moving){
@@ -694,8 +709,10 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
           const broad=texture(grunge(),uvPaint.mul(vec2(.083,.061)).add(.6)).r
           diffuseColor.rgb.mulAssign(mix(float(.84),float(1.07),broad))
           const small=texture(grunge(),uvPaint.mul(1.7)).g
-          const chips=smoothstep(.925,.95,small.mul(.6).add(rub.r.mul(.4)).add(reach.mul(.03)))
-          diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.19,.175,.16),chips.mul(.7)))
+          // Carts and boots reach knee height; above that the paint survives.
+          const knock=small.mul(.55).add(rub.r.mul(.45)).sub(smoothstep(.15,.95,h).mul(.12)).toVar()
+          const chips=smoothstep(.9,.93,knock)
+          diffuseColor.rgb.assign(mix(diffuseColor.rgb,mix(vec3(.13,.115,.1),vec3(.42,.42,.41),smoothstep(.94,.965,knock)),chips.mul(.8)))
           roughVar.assign(clamp(roughVar.add(marks.mul(.14)).add(chips.mul(.2)),.18,.92))
         }
       }
@@ -716,7 +733,9 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         const railside=smoothstep(1.5,.2,min(abs(abs(px).sub(5.99)),abs(abs(px).sub(10.99))))
         const lying=smoothstep(.4,.9,normalWorldGeometry.y)
         const dust=bed.mul(lying.mul(.6).add(.25)).mul(railside.mul(.6).add(.35)).mul(broad.r.mul(.8).add(.75))
-        diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.15,.1,.066).mul(broad.g.mul(.6).add(.7)),clamp(dust.mul(age),0,.85)))
+        const tie=fract(sin(floor(positionWorld.z.div(.625)).mul(12.9898)).mul(43758.5453))
+        diffuseColor.rgb.mulAssign(mix(float(1),tie.mul(.42).add(.55).mul(texture(grunge(),positionWorld.xz.mul(vec2(1.7,2.3))).g.mul(.5).add(.75)),bed.mul(lying).mul(age)))
+        diffuseColor.rgb.assign(mix(diffuseColor.rgb,mix(vec3(.062,.056,.05),vec3(.17,.108,.068),smoothstep(.2,.62,min(abs(abs(px).sub(5.99)),abs(abs(px).sub(10.99))))).mul(broad.g.mul(.6).add(.7)),clamp(dust.mul(age),0,.85)))
         roughVar.assign(mix(roughVar,float(.94),dust.mul(age)))
       }
       if(moving){

@@ -5,10 +5,10 @@ import {
 import { box, paint, random, rod } from './parts'
 import { surface } from './surface'
 
-const aged = paint(0x605b52, .92, .015)
+const aged = paint(0x57534c, .93, .015)
 const rust = paint(0x6e432b, .83, .31)
 const oil = paint(0x302521, .75, .25)
-const head = paint(0xc8c5b8, .22, .86)
+const head = paint(0x9b9a93, .34, .86)
 const steel = paint(0x635749, .49, .53)
 const flex = paint(0x211f1d, .83, .05)
 const cab = paint(0x817f71, .73, .32)
@@ -63,7 +63,7 @@ function rails(group: Group, x: number) {
 }
 
 function sleepers(group: Group, x: number) {
-  const ties = [aged, paint(0x6d6657, .91, .04), paint(0x545047, .95, .02)]
+  const ties = [aged, paint(0x5f5b53, .93, .02), paint(0x504d47, .95, .02)]
   const rand = random(43299)
   for (let i = -288; i < 288; i++) {
     const z = (i + .5) * .625

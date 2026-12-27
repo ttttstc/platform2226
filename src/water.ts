@@ -233,10 +233,10 @@ export function createShallowsTSL(inp:WaterPassInputs){
         const bed=baseColor.mul(float(.93).add(shimmer))
         const trans=exp(extinction.negate().mul(depth).div(max(refracted.y.negate(),.3)))
         const tint=texture(erosion,xz.mul(.123)).level(lod0).r
-        const scatter=mix(vec3(.02,.082,.078),vec3(.055,.23,.2),sun)
+        const scatter=mix(vec3(.012,.026,.02),vec3(.034,.072,.05),sun)
           .mul(mix(vec3(.86,1.17,.83),vec3(.81,.82,1.17),tint))
         const transmitted=bed.mul(trans).add(scatter.mul(trans.oneMinus()).mul(float(.74).add(shimmer.mul(.49))))
-        const amount=min(.94,float(.047).add(fresnel.mul(.86)))
+        const amount=min(.96,float(.1).add(fresnel.mul(1.25)))
         water.assign(mix(transmitted,reflection.mul(vec3(.88,.99,1.04)),amount))
       }).Else(()=>{
         // Shallow runoff has essentially no optical path through coloured water.
@@ -245,7 +245,7 @@ export function createShallowsTSL(inp:WaterPassInputs){
       })
       const spec=max(dot(reflected,sunDir),0)
       water.addAssign(vec3(1,.99,.91).mul(sun).mul(wet).mul(pow(spec,1860).mul(17).add(pow(spec,140).mul(.67))))
-      water.assign(mix(water,vec3(.255,.529,.83),exp(range.mul(range).mul(-.000045)).oneMinus()))
+      water.assign(mix(water,vec3(.3,.41,.46),exp(range.mul(range).mul(-.00003)).oneMinus()))
       outColor.assign(vec4(water,max(1,p.z.negate().mul(d))))
     })
     return outColor

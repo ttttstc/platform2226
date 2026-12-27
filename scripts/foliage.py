@@ -41,7 +41,7 @@ def leaf_mesh(rng, length, width, fold, curl, wave):
     return v, f, uv
 
 def spray(index, rng):
-    fine = index < 2; unit = .5 if fine else .74
+    fine = index < 2; unit = .36 if fine else .56
     verts, faces, tint, coords = [], [], [], []
     wv, wf = [], []
     def twig(points, r0, r1):
@@ -61,7 +61,7 @@ def spray(index, rng):
         v, f, uv = leaf_mesh(rng, length, length*rng.uniform(.19, .25), rng.uniform(.1, .55), rng.uniform(-.05, .5), rng.uniform(-1, 1))
         # Blades turn their faces to the light, which comes over the viewer's shoulder.
         d = d.normalized()
-        face = Vector((rng.gauss(0, .55), rng.uniform(.1, .9), rng.gauss(.95, .4)))
+        face = Vector((rng.gauss(0, .7), rng.uniform(-.1, 1.1), rng.gauss(.85, .5)))
         side = d.cross(face).normalized(); up = side.cross(d).normalized()
         m = Matrix((side, d, up)).transposed()
         o = len(verts)
@@ -79,7 +79,7 @@ def spray(index, rng):
         tint.extend([(*c, 1)]*len(v)); coords.extend(uv)
         twig([p, base], .0011*unit, .0008*unit)
     def grow(p, d, length, rank, r):
-        n = (9 if rank else 13)+(3 if fine and rank < 2 else 0)
+        n = (11 if rank else 15)+(5 if fine and rank < 2 else 0)
         path = [p.copy()]
         for k in range(n):
             d = (d+Vector((rng.gauss(0, .11), .05-.05*rank+rng.gauss(0, .06), rng.gauss(0, .13)))).normalized()

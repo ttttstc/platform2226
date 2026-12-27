@@ -189,10 +189,11 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     c.fillText(orbital?'07   杭州东   ▸   轨道港':'杭州东     HANGZHOU EAST',31,114,962)
   },.84)
   const coachName=stencil(1536,178,c=>{
-    c.fillStyle=orbital?'#272d2e':'#f5f6f3';c.fillRect(0,0,1536,178)
+    if(orbital){c.fillStyle='#272d2e';c.fillRect(0,0,1536,178)}
     c.fillStyle=orbital?'#f9b552':'#242928'
     c.font='italic bold 123px "Microsoft YaHei"';c.fillText(orbital?'HZ   /   ORBITAL    07':'和  谐  号       CRH',56,134,1410)
   })
+  if(!orbital){coachName.transparent=true;coachName.depthWrite=false}
   const route=stencil(1024,144,c=>{
     c.fillStyle='#131a1f';c.fillRect(0,0,1024,144)
     c.fillStyle='#fac066';c.font='bold 76px "Microsoft YaHei"'

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { obstacles } from './parts'
+import { bays } from './hangzhou'
 import { Soundscape } from './audio'
 import { waterMargin, splash } from './waterline'
 import { oldCenters,oldDoors,coachCenters, doorOffsets, doorPositions, doorHalf, transit, tremor, reveal, collapse } from './transit'
@@ -12,6 +13,13 @@ const {damp,clamp}=T.MathUtils
 const start={x:2.28,z:28.93,yaw:.017,pitch:-.138}
 const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
 const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
+
+// The grating under each lift of the ruined station is a step up from the paving.
+function deckLevel(x:number,z:number){
+  let level=0
+  for(const bay of bays)level=Math.max(level,.278*clamp((1.62-Math.abs(x))/.25,0,1)*clamp((1.42-Math.abs(z-bay))/.25,0,1))
+  return level
+}
 
 export function constrain(p:T.Vector2,previous:T.Vector2) {
   // Resolve the vestibule, aisle and gangway as a connected walkable region.
@@ -100,6 +108,7 @@ export function constrain(p:T.Vector2,previous:T.Vector2) {
     return
   }
   const r=.248
+  if(transit.mode===2)transit.level=deckLevel(p.x,p.y)
   p.x=clamp(p.x,-3.433,3.433)
   p.y=clamp(p.y,-53.34,53.34)
   for(const {x,z,w,d} of obstacles){

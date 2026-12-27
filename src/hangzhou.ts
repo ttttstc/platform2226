@@ -814,20 +814,8 @@ function grounds(g:T.Group,era:number){
      if(z<30)board(g,stationName,x,3.6,z,3.42,.61,6.55)
      continue
     }
-    else if(wreck&&j%2){
-     // The roof was lost here. Support both faces from the surviving slab.
-     const y=1.947
-     const sign=board(g,stationName,x,y,z,3.31,.553,0)
-     for(const a of [-1,1]){
-      const u=a*3.31*.359
-      box(g,rust,x+u,.879,z,.096,1.758,.102)
-      box(g,steel,x+u,.046,z,.357,.092,.406)
-      box(g,rust,x+u,.119,z,.189,.088,.22)
-      rod(g,rust,x+u,.63,z,x+u+.33*a,.092,z,.035,9)
-      for(const d of [-1,1])box(g,rust,x+u+.123*d,.099,z,.036,.039,.044)
-      box(sign,rust,u,-.292,0,.165,.102,.184)
-     }
-    }else if(!future||!wreck&&j%2){
+    // Neither roof nor name boards are left on the outer platforms of the ruin.
+    if(!future||!wreck&&j%2){
      if(future)box(g,steel,x+s*.32,7.144,z,3.719,.168,.194)
      board(g,stationName,x,3.29,z,3.31,.553,7.15)
     }
@@ -1084,7 +1072,7 @@ function orbital(g:T.Group,wreck:boolean){
    box(g,steel,s*1.59,.36,z+1.2,.108,.66,.142)
    box(g,wreck?rust:lens,s*1.59,.714,z+1.2,.102,.097,.13)
   }
-  if(wreck&&i!==1)place(g,'Lift',0,i%3===2?3.93:.69,z,.064,i%3===2?.084:-.214)
+  if(wreck&&i!==1)place(g,'Lift',0,i%3===2?3.93:3.21+i*.13,z,.064,i%3===2?.084:-.134)
   const terminal=place(g,wreck?'Terminal':'HZ_Terminal',1.14,0,z+1.72,.51,wreck?.19:0)
   place(g,'Seat',-3.038,0,benchZ(z),Math.PI/2,wreck?.15:0)
   if(!wreck&&i%2===1){
@@ -1256,8 +1244,17 @@ export function boundaries(era:number){
   for(const x of [-3.53,3.53])block(x,8.5,.76,.76)
  }else{
   for(const [i,z] of bays.entries()){
-   block(0,z,3.31,2.519)
-   block(1.14,z+1.72,.919,.716)
+   if(era===2){
+    // The cars hang in their shafts, so only the posts and handrails are in the way.
+    for(const s of [-1,1]){
+     block(s*1.59,z+.03,.1,2.42)
+     for(const t of [-.745,.745])block(s*1.25,z+t,.4,.42)
+    }
+    block(1.14,z+1.72,.7,.6)
+   }else{
+    block(0,z,3.31,2.519)
+    block(1.14,z+1.72,.919,.716)
+   }
    block(-3.04,benchZ(z),.716,1.739)
    block(-2.79,caseZ(z),.989,1.798)
    if(era===1||i%2===0)block(1.21,z+4.68,1.26,2.051)

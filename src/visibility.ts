@@ -4,7 +4,7 @@ import { yieldPage } from './startup'
 import { stationOccluders } from './occluders'
 
 type Span={box:T.Box3, start:number, end:number, backFacing:boolean}
-type Stream={mesh:T.Mesh, box:T.Box3, spans:Span[]}
+type Stream={mesh:T.Mesh, box:T.Box3, spans:Span[], ranged?:T.BufferGeometry}
 const frustum=new T.Frustum()
 const clip=new T.Matrix4()
 const crop=new T.Matrix4()
@@ -88,10 +88,11 @@ function strips(mesh:T.Mesh):Stream[]{
     geometry.boundingSphere=bounds.getBoundingSphere(new T.Sphere())
     geometry.setDrawRange(offsets[first],offsets[first+rows]-offsets[first])
     const part=new T.Mesh(geometry,material)
+    part.userData.whole=[offsets[first],offsets[first+rows]-offsets[first]]
     part.castShadow=mesh.castShadow
     part.receiveShadow=mesh.receiveShadow
     part.matrixAutoUpdate=false
-    parts.push({mesh:part,box:bounds,spans})
+    parts.push({mesh:part,box:bounds,spans,ranged:geometry})
   }
   return parts
 }
@@ -181,15 +182,16 @@ export async function sectionStation(root:T.Group) {
       tile.geometry=caps[size>.23?0:size>.077?1:2]
     }
     const onPlatform=eyes.containsPoint(camera.position)
-    for(const {mesh,box,spans} of streams){
+    for(const {mesh,box,spans,ranged} of streams){
       mesh.visible=intersects(box)
-      if(!mesh.visible || !spans.length)continue
+      // Simplified copies are drawn whole.
+      if(!mesh.visible || !ranged || mesh.geometry!==ranged)continue
       let lo=0,hi=spans.length-1
       if(onPlatform && spans[hi].backFacing)hi--
       while(lo<=hi&&!intersects(spans[lo].box))lo++
       if(lo>hi){mesh.visible=false;continue}
       while(hi>lo&&!intersects(spans[hi].box))hi--
-      mesh.geometry.setDrawRange(spans[lo].start,spans[hi].end-spans[lo].start)
+      ranged.setDrawRange(spans[lo].start,spans[hi].end-spans[lo].start)
     }
   }
 }

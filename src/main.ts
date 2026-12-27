@@ -12,6 +12,8 @@ import { checkTextureSupport, readTexture, refineTextures } from './ktx'
 import { coatings,loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
 import { compressCanvases, prewarmCompression, releaseCompression, releaseUploadedCpuMemory } from './compress'
 import { perfMonitor } from './perf'
+import { chooseLevels, simplify } from './lod'
+import { adaptiveQuality } from './quality'
 import { lightMaterials, loadProbes } from './materials'
 import { optics } from './optics'
 import { walker } from './walk'
@@ -138,6 +140,7 @@ async function boot() {
   ui.bindPerf(()=>perf.toggle())
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
+  const quality=adaptiveQuality(()=>layout())
   const walk=walker(canvas,camera,ui)
   const {gate}=ui
   gate.onEnter(()=>{
@@ -145,7 +148,7 @@ async function boot() {
     if(!transit.future)transit.times[first]=8.4
     walk.listen()
   })
-  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera}})
+  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera,quality}})
   let prevMode=transit.mode
   boundaries(prevMode)
   let platformLens=61
@@ -159,7 +162,7 @@ async function boot() {
     platformLens=camera.fov
     camera.updateProjectionMatrix()
     const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
-    const scale=(!isMobile && perf.pixelRatio) || auto
+    const scale=(!isMobile && perf.pixelRatio) || auto*Math.sqrt(quality.pixels)
     film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)))
   }
   const width=innerWidth,height=innerHeight,dpr=devicePixelRatio
@@ -168,8 +171,9 @@ async function boot() {
   // shadows, interior, mirrors and post-processing. Keep other kits off its path.
   async function prepare(world:Stage){
     await film.prepare(world,i=>progress(80+5*i))
-    releaseUploadedCpuMemory(renderer,[world.scene],[world.sky,world.probes])
     worlds[world.era]=world
+    // The simplifier still reads the shapes; their copies in memory go after that.
+    void simplify(world.scene,renderer).catch(console.warn).then(()=>releaseUploadedCpuMemory(renderer,[world.scene],[world.sky,world.probes]))
     performance.mark('station-'+years[world.era]+'-ready')
   }
   walk.update(0,0)
@@ -239,8 +243,11 @@ async function boot() {
     world.traffic?.(transit.railSeconds,camera.position)
     perf.setFuture(transit.age.value>=.5)
     perf.begin(now)
+    chooseLevels(world.scene,camera,canvas.height,quality.detail)
+    if(transit.blend.value>0&&next)chooseLevels(next.scene,camera,canvas.height,quality.detail)
     film.draw(elapsed,speed,world,next)
     perf.end(now)
+    quality.frame(now,!queue.length&&!warming&&transit.blend.value===0)
     // Compile one world at a time, prioritising a requested destination.
     if(queue.length&&!warming&&transit.seconds<0&&elapsed>.5)void warm()
     requestAnimationFrame(frame)

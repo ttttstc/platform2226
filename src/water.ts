@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mirrorLevel } from './lod'
 import { avatarVisibility } from './avatarShadow'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import {
@@ -16,7 +17,7 @@ import { StationNodeMaterial } from './materials'
 // see the platform retaining wall and the old train's undercarriage.
 export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
   let bounds:ReturnType<typeof reflectionBounds>|undefined
-  type ReflItem={mesh:T.Mesh,base:StationNodeMaterial,refl:StationNodeMaterial,clipped:StationNodeMaterial|null,minY:number}
+  type ReflItem={mesh:T.Mesh,full?:T.BufferGeometry,base:StationNodeMaterial,refl:StationNodeMaterial,clipped:StationNodeMaterial|null,minY:number}
   const caches=new WeakMap<T.Scene,{items:ReflItem[],underwater:T.Object3D[]}>()
   const mirror=new T.PerspectiveCamera()
   const opts={format:T.RGBAFormat,type:T.HalfFloatType}
@@ -78,6 +79,9 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
         reflectionFloor.value=level
         for(const item of clipCache!.items){
           item.mesh.material=(item.clipped && item.minY<level)?item.clipped:item.refl
+          const plain=polished&&!compile?mirrorLevel(item.mesh):undefined
+          item.full=plain&&item.mesh.geometry
+          if(plain)item.mesh.geometry=plain
         }
         renderer.setRenderTarget(target)
         if(compile)return renderer.compileAsync(scene,mirror)
@@ -88,7 +92,10 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
         return reflectPass(puddleLevel,puddle)
       }finally{
         reflectionFloor.value=-1000
-        for(const item of clipCache.items)item.mesh.material=item.base
+        for(const item of clipCache.items){
+          item.mesh.material=item.base
+          if(item.full){item.mesh.geometry=item.full;item.full=undefined}
+        }
         for(const o of hidden)o.visible=true
       }
     }

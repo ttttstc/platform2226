@@ -1315,27 +1315,49 @@ for kitname in ['HZ_Mechanic','HZ_Upper','HZ_Bridge','HZ_Skiff','HZ_Rotor','Pier
    pipe('coal',(a*.394,-.182,.05),(a*.401,-.182,.05),.092,20)
    for i in range(6):pipe('amber',(a*.403,-.182+.072*cos(i*pi/3),.05+.072*sin(i*pi/3)),(a*.419,-.182+.072*cos(i*pi/3),.05+.072*sin(i*pi/3)),.013,6)
  if orbital and kit=='DisplayArmor':
-  # Return-channel letters mounted on both sides of the instrument panel.
-  material('opal','e7e6d8',.36,.09)
+  # A station name as sign fitters build it: a folded steel name plate bolted over
+  # the left of the screen, two wiring raceways, and four fabricated cans standing
+  # on them. Each can keeps a bare metal rim round a flush opal face. src/hangzhou.ts
+  # paints and lights the plate and the faces by position.
+  material('signplate','3a4146',.62,.25);material('signface','e7e6d8',.36,.02)
+  material('signcan','6f7577',.42,.7)
   font=bpy.data.fonts.load(os.environ.get('HZ_SIGN_FONT','C:/Windows/Fonts/msyhbd.ttc'))
-  for i,ch in enumerate('杭州东站'):
+  def glyphs(body,size,inset,extrude,bevel):
    curve=bpy.data.curves.new('letter','FONT')
-   curve.body=ch;curve.font=font;curve.resolution_u=3
-   curve.extrude=.05;curve.bevel_depth=.006;curve.bevel_resolution=1
+   curve.body=body;curve.font=font;curve.size=size;curve.resolution_u=4
+   curve.offset=-inset;curve.extrude=extrude;curve.bevel_depth=bevel;curve.bevel_resolution=1
+   curve.align_x='CENTER';curve.space_character=1.16 if len(body)>1 else 1
    obj=bpy.data.objects.new('letter',curve);scene.collection.objects.link(obj)
    bpy.context.view_layer.update()
    mesh=bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-   ext=[(min(v.co[k] for v in mesh.vertices),max(v.co[k] for v in mesh.vertices)) for k in range(3)]
+   bpy.data.objects.remove(obj,do_unlink=True);bpy.data.curves.remove(curve)
+   return mesh
+  def mount(name,mesh,side,x,y,z):
+   mat=Matrix.Translation(xyz(side*x,y,side*z))@Matrix.Rotation(pi/2,4,'X')@Matrix.Rotation(0 if side>0 else pi,4,'Y')
+   temp=mesh.copy();temp.transform(mat);be(name,0).from_mesh(temp);bpy.data.meshes.remove(temp)
+  latin=glyphs('HANGZHOU EAST',.118,0,.011,0)
+  for side in [-1,1]:
+   box('signplate',side*-.7,0,side*.093,2.6,1.0,.03)
+   for t in [-1,1]:
+    box('signcan',side*-.7,t*.497,side*.101,2.62,.016,.05,.003)
+    box('signcan',side*(-.7+t*1.303),0,side*.101,.016,1.0,.05,.003)
+    # Raceways with their cover screws.
+    box('signcan',side*-.7,.105+t*.125,side*.121,2.34,.05,.028,.004)
+    for k in range(9):pipe('ink',(side*(-.7+(k-4)*.28),.105+t*.125,side*.135),(side*(-.7+(k-4)*.28),.105+t*.125,side*.138),.007,6)
+    for k in range(5):pipe('alloy',(side*(-.7+(k-2)*.6),t*.452,side*.108),(side*(-.7+(k-2)*.6),t*.452,side*.116),.012,6)
+   mount('signface',latin,side,-.7,-.4,.112)
+   # Supply box with one gland and lead per letter.
+   box('signcan',side*-1.86,-.3,side*.125,.15,.17,.05,.006)
+   for k in range(4):pipe('gasket',(side*-1.785,-.25-.028*k,side*(.119+.004*k)),(side*(-1.612+k*.614),-.25-.028*k,side*(.119+.004*k)),.0062,8);pipe('gasket',(side*(-1.612+k*.614),-.25-.028*k,side*(.119+.004*k)),(side*(-1.612+k*.614),-.05,side*.14),.0062,8)
+  for i,ch in enumerate('杭州东站'):
+   can=glyphs(ch,.6,0,.034,.004);inner=glyphs(ch,.6,.0085,.003,.0015)
+   cy=sum(f(v.co.y for v in can.vertices) for f in (min,max))*.5
+   cx=sum(f(v.co.x for v in can.vertices) for f in (min,max))*.5
    for side in [-1,1]:
-    x=side*(-1.612+i*.614)
-    for k,(name,depth,zc) in enumerate([('alloy',.072,.139),('opal',.016,.183)]):
-     mat=Matrix.Translation(xyz(x,.108,side*zc))@Matrix.Rotation(pi/2,4,'X')@Matrix.Rotation(0 if side>0 else pi,4,'Y')
-     mat=mat@Matrix.Diagonal((.466/(ext[0][1]-ext[0][0]),.461/(ext[1][1]-ext[1][0]),depth/(ext[2][1]-ext[2][0]),1))@Matrix.Translation(Vector([-sum(r)*.5 for r in ext]))
-     temp=mesh.copy();temp.transform(mat);be(name,0).from_mesh(temp);bpy.data.meshes.remove(temp)
-    box('coal',x,.108,side*.096,.608,.636,.023,.008)
-    for dx in [-.279,.279]:
-     for y in [-.177,.393]:pipe('alloy',(x+dx,y,side*.106),(x+dx,y,side*.115),.009,8)
-   bpy.data.objects.remove(obj,do_unlink=True);bpy.data.curves.remove(curve);bpy.data.meshes.remove(mesh)
+    x=-1.612+i*.614-cx;y=.105-cy
+    mount('signcan',can,side,x,y,.176);mount('signface',inner,side,x,y,.2135)
+   for m in (can,inner):bpy.data.meshes.remove(m)
+  bpy.data.meshes.remove(latin)
   bpy.data.fonts.remove(font)
   for a in [-1,1]:
    for t in [-1,1]:

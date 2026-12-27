@@ -350,6 +350,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(e.code==='KeyF'){ui.toggleReflections();return}
     if(e.code==='KeyH'){document.body.classList.toggle('help'); return}
     if(e.code==='KeyM'){const muted=audio.toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
+    if(e.code==='KeyG'){ui.toggleAuto();return}
     if(e.code==='KeyP'){ui.togglePerf();return}
     if(e.code==='KeyT'){e.preventDefault();cross();return}
     if(e.code==='Escape'){clear();help(true);return}

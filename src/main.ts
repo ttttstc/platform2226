@@ -114,6 +114,7 @@ async function boot() {
     await stage()
     probes.userData.orbital=orbital
     probes.userData.legacy=era===3
+    probes.userData.ruin=future
     lightMaterials(model,probes,false,future?weather:undefined)
     scene.add(model)
     const view=await sectionStation(model)

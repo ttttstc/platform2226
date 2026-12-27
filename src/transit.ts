@@ -33,7 +33,8 @@ export const transit={
   ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:false,steps:0,platformTime:0,rest:0,
   get next(){return (this.mode+1)%years.length},
   level:0,mode:0,times:years.map(()=>0),running:true,railSeconds:0,seconds:-1,impactZ:0,
-  future:false,manual:false,occupied:false,age:uniform(0),blend:uniform(0),
+  // With auto off the eras change only when the visitor asks (T, 1-4 or the button).
+  auto:true,future:false,manual:false,occupied:false,age:uniform(0),blend:uniform(0),
   field:uniform(new Vector4(-1,0,0,0)).setGroup(renderGroup),
   velocity:uniform(trainSpeed),position:0,open:0,clock:0,
   select(index:number,manual=false){
@@ -59,7 +60,18 @@ export const transit={
     if(this.occupied||this.seconds>=0||this.pending>=0)return
     this.steps=Math.min(stepGoal,this.steps+1)
   },
-  get strolled(){return this.steps>=stepGoal&&this.platformTime>=minimumStay&&this.rest<=0},
+  setAuto(on:boolean){
+    if(this.auto===on)return
+    this.auto=on
+    // Start a fresh stroll, so switching back on never jumps at once.
+    this.steps=this.platformTime=0
+    // Call off a crossing that has begun by itself, unless the next era already shows.
+    if(!on&&!this.manual&&this.seconds>=0&&this.blend.value===0){
+      this.seconds=-1
+      this.field.value.set(-1,0,0,0)
+    }
+  },
+  get strolled(){return this.auto&&this.steps>=stepGoal&&this.platformTime>=minimumStay&&this.rest<=0},
   travel(){
     if(this.occupied||this.seconds>=0||this.blend.value>0)return
     this.pending=this.next

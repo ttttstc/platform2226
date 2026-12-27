@@ -14,6 +14,9 @@ export const origin = new T.Vector3(-7.75,-.75,-55.75)
 export const pitch = .5
 export const trainLength = 254.5
 export const trainSpeed = 14.85
+// Centres of the patrol craft of 2126 and how far each moved since the last frame.
+export const craftAt=Array.from({length:3},()=>uniform(new T.Vector3(0,-999,0)).setGroup(renderGroup))
+export const craftStep=Array.from({length:3},()=>uniform(new T.Vector3()).setGroup(renderGroup))
 export const nose = uniform(-180).setGroup(renderGroup)
 
 // Align the solar disc with the key light, preserving the panorama's horizon.

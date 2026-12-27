@@ -2,8 +2,9 @@ import * as T from 'three'
 import { CubeRenderTarget, NodeMaterial, PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
 import {
   Fn, cameraProjectionMatrix, cameraViewMatrix, distance, exp, float, mat3, max,
-  min, mix, normalize, positionGeometry, shadow as createShadowNode, smoothstep, uniform, varying, vec3, vec4
+  min, mix, normalize, positionGeometry, shadow as createShadowNode, smoothstep, texture, uniform, varying, vec2, vec3, vec4
 } from 'three/tsl'
+import { grunge } from './weathering'
 import { overcastSun, solarPower, skyRadianceTSL, sunDir, summerSun, summerPower } from './daylight'
 import { createEclipseSky, turbulence } from './singularity'
 import { transit } from './transit'
@@ -61,7 +62,10 @@ function skyDome(panorama:T.Texture,future:boolean,overcast=false) {
       // One closed deck of cloud, about three times brighter overhead, with the
       // sun only guessed at. The exposure for the shade below lets it burn out.
       const deck=mix(float(.56),float(.94),smoothstep(-.02,.7,ray.y))
-      const billow=smoothstep(.1,1.1,hdr.r).mul(.1).add(.95)
+      // Slow rolls in the stratus, stretched along the horizon.
+      const flat=ray.xz.div(max(.12,ray.y.add(.16)))
+      const roll=texture(grunge(),flat.mul(vec2(.031,.052))).level(float(1.5)).r.mul(.65).add(texture(grunge(),flat.mul(vec2(.083,.12)).add(.4)).level(float(1.5)).r.mul(.35))
+      const billow=smoothstep(.1,1.1,hdr.r).mul(.08).add(mix(float(.5),float(.98),smoothstep(.15,.85,roll)))
       const veil=vec3(1,.985,.96).mul(exp(d.mul(-2.1)).mul(.34))
       const cloud=vec3(.985,1,1.03).mul(deck.mul(billow)).add(veil)
       return vec4(eclipseSky!(ray,cloud),1)

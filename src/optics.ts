@@ -6,7 +6,7 @@ import {
   screenCoordinate, select, sin, smoothstep, step, texture, textureLoad, uniform,
   uv, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
-import { sunDir, summerSun, nose, trainLength } from './daylight'
+import { sunDir, summerSun, nose, trainLength, craftAt, craftStep } from './daylight'
 import { transit, reveal, collapse } from './transit'
 import { createTimeFrontTSL, lensCurve } from './chronology'
 import { createShallowsTSL, reflectionView } from './water'
@@ -162,7 +162,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         occ.addAssign(horizon.mul(max(0,float(1).sub(dist2.mul(3)))))
         dir.assign(turn.mul(dir))
       })
-      const ao=clamp(float(1).sub(occ.mul(select(granite.greaterThan(1.5),.216,.128))),select(granite.greaterThan(1.5),.19,.34),1)
+      const ao=clamp(float(1).sub(occ.mul(select(granite.greaterThan(1.5),.216,select(overcast.greaterThan(.5),.2,.155)))),select(granite.greaterThan(1.5),.19,.34),1)
       const world=cameraWorld.mul(vec4(p,1)).xyz
       out.assign(avatar?mix(ao,1,avatar.softenOcclusion(world,.85,.78)):ao)
     })
@@ -288,6 +288,12 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       .and(world.y.greaterThan(-.9))
       .and(world.y.lessThan(5.53))
     If(onCar,()=>{prior.z.subAssign(transit.velocity.mul(deltaU))})
+    If(granite.greaterThan(1.5).and(abs(world.x.sub(6.236)).lessThan(1.9)),()=>{
+      craftAt.forEach((at,i)=>{
+        const d:any=abs(world.sub(at))
+        If(d.x.lessThan(1.8).and(d.y.lessThan(.75)).and(d.z.lessThan(1.9)),()=>{prior.subAssign(craftStep[i])})
+      })
+    })
     return previousView.mul(vec4(prior,1))
   })
 
@@ -499,12 +505,15 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     If(granite.greaterThan(.5),()=>{
       const at=cameraWorld.mul(vec4(p,1)).xyz
       If(abs(at.y).lessThan(.12).and(abs(at.x).lessThan(3.008).or(abs(at.x).greaterThan(12.65))),()=>{
-        const fleck=noise(floor(at.xz.mul(390))).sub(.5)
+        // Crystals smaller than a pixel must average out, not sparkle.
+        const fleck=noise(floor(at.xz.mul(390))).sub(.5).mul(smoothstep(1.4,3.6,p.z.negate()).oneMinus())
         const face=noise(floor(at.xz.div(.8))).sub(.5)
         const steelFloor=granite.greaterThan(1.5)
         const uvG=u.add(vec2(fleck.mul(.001),fleck.mul(.005).add(face.mul(.002))).mul(select(steelFloor,2.7,1)))
-        const mirror=(offset:number)=>reflected.puddleMirror.sample(uvG.add(vec2(0,offset))).level(lod0).rgb
-        const shine=mirror(0).mul(.34).add(mirror(.007).add(mirror(-.007)).mul(.21)).add(mirror(.016).add(mirror(-.016)).mul(.12))
+        // Polished stone is slightly wavy, so a lamp becomes one long soft streak.
+        const lobe=face.mul(.5).add(1).mul(smoothstep(2,14,p.z.negate()).mul(.9).add(.6))
+        const mirror=(offset:number)=>min(reflected.puddleMirror.sample(uvG.add(vec2(0,float(offset).mul(lobe)))).level(lod0).rgb,vec3(2.6))
+        const shine=mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055))
         const f=pow(clamp(float(1).sub(abs(cameraWorld.mul(vec4(normalize(p),0)).y)),0,1),4)
         const amount=f.mul(.139).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus())
         pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.428,.718))))
@@ -530,12 +539,15 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const whiteBalance=mix(mix(vec3(1.034,1.014,.978),vec3(.996,1.004,.992),overcast),vec3(1),abandoned)
     const tone=shoulder(pixel.mul(exposureU).mul(whiteBalance)).toVar()
     const luma=dot(tone,vec3(.23,.69,.08))
-    tone.assign(mix(vec3(luma),tone,mix(mix(.894,.83,overcast),.928,abandoned)))
+    tone.assign(mix(vec3(luma),tone,mix(mix(.894,.83,overcast),.7,abandoned)))
+    // Digital greens run to neon. Film leans them towards olive.
+    const lime=max(0,tone.g.sub(max(tone.r,tone.b))).mul(abandoned)
+    tone.assign(max(vec3(0),tone.add(vec3(.16,-.3,.03).mul(lime))))
     tone.mulAssign(mix(vec3(1),mix(vec3(.89,.995,1.07),vec3(1.014,1.005,.978),smoothstep(.03,.55,luma)),abandoned))
     tone.addAssign(vec3(.0028,.0037,.0049).add(vec3(.002,.004,.006).mul(abandoned)).mul(smoothstep(0,.32,luma).oneMinus()))
     // Lifted, slightly green shadows of an early compact camera.
     // Its highlights clip hard, so the cloud deck is paper white.
-    tone.assign(mix(tone,tone.mul(1.17).add(vec3(.0031,.0038,.0033)),overcast))
+    tone.assign(mix(tone,tone.mul(1.085).add(vec3(.0031,.0038,.0033)),overcast))
     const linearOut=max(tone,vec3(0))
     const depth=select(abandoned.greaterThan(.5),floodedTex.sample(uvRT).level(lod0).a,max(1,p.z.negate()))
     const srgbOut:any=sRGBTransferOETF(linearOut)
@@ -576,7 +588,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     // The 2006 camera meters for the dim coach, so the windows burn out behind it.
     const indoors=world.era===3&&transit.occupied&&transit.mode===3?1:0
     adapted=resetTAA?indoors:adapted+(indoors-adapted)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
-    exposureU.value=after?1.16:world.era===1?2.05:world.era===3?2.75+6.9*adapted:2.17
+    exposureU.value=after?1.16:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55
     toSRGB.value=output===null?1:0
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])
@@ -596,7 +608,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     currentVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     let moved=false
     for(let i=0;i<16;i++)if(currentVP.elements[i]!==previous.elements[i]){moved=true;break}
-    hasMotionU.value=moved||(!after&&transit.running&&transit.velocity.value!==0)?1:0
+    hasMotionU.value=moved||world.era===1||(!after&&transit.running&&transit.velocity.value!==0)?1:0
 
     let jx=0, jy=0
     if(singleEra){

@@ -6,6 +6,7 @@ import {bays,displays,face,place,screen} from './hangzhou'
 import {box,paint,rod,label as stencil} from './parts'
 import {batchScene} from './batch'
 import {lightMaterials} from './materials'
+import {craftAt,craftStep} from './daylight'
 import {oldDoors,doorOffsets,doorPositions,stopZ,transit} from './transit'
 
 // Bound train-local eyes including the mirrored eye. The sign of n.(eye-p)
@@ -591,7 +592,11 @@ export async function operations(tech:T.Scene,techField:T.Data3DTexture,era:numb
     train(transit.position,eye)
     patrol.forEach((unit,i)=>{
       const p=flightPose(t,i)
-      unit.position.set(p.x,p.y,p.z)
+      const at=craftAt[i].value,step=craftStep[i].value
+      step.set(p.x,p.y,p.z).sub(at)
+      // The first frame, or a jump of the clock, is not a movement.
+      if(step.lengthSq()>4)step.set(0,0,0)
+      unit.position.copy(at.set(p.x,p.y,p.z))
       unit.rotation.set(p.pitch,p.yaw,p.bank,'YXZ')
     })
     fans.forEach((wheel,i)=>wheel.rotation.y=t*(i%2?-48:48))

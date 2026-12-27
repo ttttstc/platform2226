@@ -13,7 +13,7 @@ import { undulateTSL } from './fish'
 import { currentTSL } from './rivergrass'
 import { leafDirectScatterTSL, leafOpticalTSL, leafThicknessTSL } from './foliage'
 import { scuffMap, surface } from './surface'
-import { legacyFinishes, weatherLegacy } from './weathering'
+import { grunge, legacyFinishes, weatherLegacy } from './weathering'
 import { transit, reveal, collapse } from './transit'
 import { avatarVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
@@ -50,8 +50,16 @@ const lod0=float(0)
 const matRef=(name:string,type:string):any=>materialReference(name,type)
 
 function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boolean){
-  const outdoors=smoothstep(6.4,8,abs(p.x)).add(smoothstep(51,56,abs(p.z)))
-    .add(field.userData.legacy?smoothstep(4.72,5.1,p.y):smoothstep(3.9,5,p.y)).add(smoothstep(.3,1.8,p.y.negate())).toVar()
+  // Every platform repeats the same section, 17.04 m apart, under the same kind of
+  // roof. Read the baked field at the matching place instead of falling back to
+  // open sky, which left the neighbours and everything above 4 m far too bright.
+  const {legacy,orbital,ruin}=field.userData
+  // The slab over the exit bay fills the cells above 5.7 m with black.
+  const clear=ruin||legacy||orbital?p.y:min(p.y,mix(float(9),float(5.2),smoothstep(5,9,p.z)))
+  const at=ruin?p:vec3(p.x.sub(floor(p.x.div(17.04).add(.5)).mul(17.04)),clear,p.z).toVar()
+  const outdoors=(ruin?smoothstep(6.4,8,abs(p.x)):legacy?smoothstep(24.6,25.4,abs(p.x)):orbital?smoothstep(23,27,abs(p.x)):smoothstep(42,60,abs(p.x)))
+    .add(smoothstep(51,56,abs(p.z)).mul(legacy||ruin?1:.7))
+    .add(ruin?smoothstep(3.9,5,p.y):legacy?smoothstep(4.72,5.1,p.y):smoothstep(7.6,8.6,p.y)).add(smoothstep(.3,1.8,p.y.negate()).mul(legacy||ruin?1:.25)).toVar()
   const ny=n.y.mul(.5).add(.5)
   const extFront=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny).toVar()
   // The 2006 sky is an even winter overcast.
@@ -72,13 +80,21 @@ function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boole
     const fx=select(n.x.greaterThanEqual(0),float(0),float(1))
     const fy=select(n.y.greaterThanEqual(0),float(2),float(3))
     const fz=select(n.z.greaterThanEqual(0),float(4),float(5))
-    const qF=p.add(n.mul(.185)).sub(gridMin).div(pitch)
+    const qF=at.add(n.mul(.185)).sub(gridMin).div(pitch)
     const uvF=clamp(qF,vec3(0),gridSize.sub(1)).add(.5).div(gridSize)
     const sampleF=(face:any)=>texture3D(field,vec3(face.add(uvF.x).div(6),uvF.y,uvF.z)).level(lod0).rgb
-    const radF=sampleF(fx).mul(n2.x).add(sampleF(fy).mul(n2.y)).add(sampleF(fz).mul(n2.z))
-    front.assign(mix(radF,extFront,outdoors))
+    const radF=sampleF(fx).mul(n2.x).add(sampleF(fy).mul(n2.y)).add(sampleF(fz).mul(n2.z)).toVar()
+    if(legacy){
+      // Half-metre cells flatten small things. Restore the difference between the
+      // side of an object that looks out at the sky and the one that looks in.
+      const lum=(c:any)=>dot(c,vec3(.3,.6,.1))
+      const radO=sampleF(float(1).sub(fx)).mul(n2.x).add(sampleF(float(5).sub(fy)).mul(n2.y)).add(sampleF(float(9).sub(fz)).mul(n2.z))
+      const ratio=lum(radF).div(lum(radO).max(.004))
+      radF.mulAssign(clamp(ratio.sqrt(),.55,1.22))
+    }
+    front.assign(mix(radF,extFront,min(outdoors,1)))
     if(needBack){
-      const qB=p.sub(n.mul(.185)).sub(gridMin).div(pitch)
+      const qB=at.sub(n.mul(.185)).sub(gridMin).div(pitch)
       const uvB=clamp(qB,vec3(0),gridSize.sub(1)).add(.5).div(gridSize)
       const sampleB=(face:any)=>texture3D(field,vec3(face.add(uvB.x).div(6),uvB.y,uvB.z)).level(lod0).rgb
       const radB=sampleB(float(1).sub(fx)).mul(n2.x).add(sampleB(float(5).sub(fy)).mul(n2.y)).add(sampleB(float(9).sub(fz)).mul(n2.z))
@@ -224,19 +240,21 @@ class StationLightingModel extends PhysicalLightingModel {
       if(this.opts.finish==='pier'){
         const lateral=max(0,dot(normalWorld,normalize(vec3(-.62,.05,-.82))))
         const surround=abs(normalWorld.x).mul(.225)
-        light.mulAssign(float(.55).add(lateral.mul(.68)).add(surround))
+        light.assign(mix(light,vec3(.43,.45,.475),.42).mul(float(.9).add(lateral.mul(.34)).add(surround.mul(.5))))
+        // Bounce off the paving dies away in the gap at the foot.
+        light.mulAssign(mix(float(.5),float(1),smoothstep(-1.15,.75,p.y)))
       }
       builder.context.iblIrradiance.assign(light)
     }
     if(field.userData.orbital){
       const p=positionWorld
-      const recess=smoothstep(8,16,abs(p.x)).mul(.29).add(smoothstep(4.5,7.3,p.y).mul(.16))
+      const recess=smoothstep(8,16,abs(p.x)).mul(.06).add(smoothstep(4.5,7.3,p.y).mul(.16))
       const light=ibl.mul(vec3(1.032,1.082,1.113)).mul(recess.oneMinus()).add(vec3(.058,.062,.071)).toVar()
       // Warm spill from the guide strips and the long cool work lights above the path.
       const dz=p.z.sub(floor(p.z.div(16).add(.5)).mul(16))
       const d=vec3(sign(p.x).mul(1.64).sub(p.x),clamp(p.y,.56,3.92).sub(p.y),dz.negate().add(.98))
       const beam=max(0,dot(normalWorld,normalize(d.add(.001))))
-      light.addAssign(vec3(1.93,.99,.39).mul(beam).div(float(1).add(dot(d,d).mul(2.36))))
+      light.addAssign(vec3(.46,.315,.19).mul(beam).div(float(1).add(dot(d,d).mul(5.2))))
       const lamp=vec3(sign(p.x).mul(3.695).sub(p.x),float(5.55).sub(p.y),floor(p.z.div(4).add(.5)).mul(4).sub(p.z))
       light.addAssign(vec3(1.52,1.79,2.06).mul(max(0,dot(normalWorld,normalize(lamp.add(.001))))).div(float(1).add(dot(lamp,lamp).mul(.57))))
       // Diffuse spill from the carriage light strips inside the recessed glazing.
@@ -387,7 +405,8 @@ class StationLightingModel extends PhysicalLightingModel {
           .mul(smoothstep(float(1.7).sub(blur),float(1.7).add(blur),hitY)).mul(smoothstep(float(2.68).add(blur),float(2.68).sub(blur),hitY))
           .mul(step(abs(local),10.4))
         const grazing=pow4(clamp(float(1).sub(max(0,dot(view,normalWorld))),0,1))
-        const lustre=grazing.mul(.85).add(.045).mul(float(1).sub(roughness.mul(1.12)).max(.05))
+        // The ceiling is flat distemper: no mirror image of the sashes.
+        const lustre=smoothstep(.15,.6,normalWorld.y.negate()).oneMinus().mul(grazing.mul(.85).add(.045)).mul(float(1).sub(roughness.mul(1.12)).max(.05))
         const sky=select(reflected.x.lessThan(0),vec3(1.05,1.1,1.16),vec3(.48,.48,.47))
         builder.context.reflectedLight.indirectSpecular.mulAssign(float(1).sub(room.mul(.86)))
         // Bulkheads and seat backs face along the coach and only catch a trace of it.
@@ -564,8 +583,8 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const foot=smoothstep(-.11,.64,y).oneMinus()
       const band=smoothstep(.04,1.18,y).oneMinus()
       const a=uv().x.add(positionWorld.z.mul(.0167))
-      const streak=texture(aggregate,vec2(a.mul(1.71),y.mul(.097))).r
-      const mottling=texture(aggregate,vec2(a.mul(.29),y.mul(.25))).r
+      const streak=pow4(texture(grunge(),vec2(a.mul(1.13),y.mul(.041))).g).mul(.36)
+      const mottling=texture(grunge(),vec2(a.mul(.23),y.mul(.19))).r.mul(.2)
       const stain=clamp(streak.sub(.06).mul(3.1),0,1).mul(foot.add(lip.mul(.43)).add(.085))
       const shade=float(.906).sub(lip.mul(.363)).sub(foot.mul(.194)).sub(stain.mul(.102))
       diffuseColor.rgb.mulAssign(vec3(1,.991,.973).mul(shade.add(mottling.sub(.1).mul(.21))))
@@ -625,12 +644,13 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const sideUV=select(absN.x.greaterThan(.7),vec2(az,pt.y),vec2(pt.x,pt.y))
       const uvPaint=select(absN.y.greaterThan(.62),vec2(pt.x,az),sideUV).toVar()
       const fine=texture(aggregate,uvPaint.mul(.78)).g
-      const stains=texture(aggregate,uvPaint.mul(vec2(.21,.094))).g
+      const stains=orbital?texture(grunge(),uvPaint.mul(vec2(.17,.11))).r.mul(.3):texture(aggregate,uvPaint.mul(vec2(.21,.094))).g
       const cracks=texture(abrasions,uvPaint.mul(.4)).r
       const baseGrime=smoothstep(.018,.51,abs(positionWorld.y)).oneMinus()
       const patina=clamp(float(.86).add(min(.31,fine).mul(.84)).add(stains.sub(.11).mul(.66)),.54,1.23)
       const pitting=smoothstep(.19,.475,fine.mul(1.29).add(stains.mul(.41)))
-      const runOff=texture(aggregate,uvPaint.mul(vec2(1.39,.064))).g
+      // Stretched gravel leaves a rash of short dashes; long soft runs need plain noise.
+      const runOff=orbital?pow4(texture(grunge(),uvPaint.mul(vec2(.61,.043))).g).mul(.34).mul(smoothstep(.62,.93,texture(grunge(),uvPaint.mul(vec2(.137,.091)).add(.31)).g)):texture(aggregate,uvPaint.mul(vec2(1.39,.064))).g
       const drip=smoothstep(.129,.342,runOff).mul(smoothstep(.11,.23,stains))
       diffuseColor.rgb.mulAssign(float(1).sub(drip.mul(.19)))
       roughVar.addAssign(drip.mul(.21))
@@ -642,12 +662,12 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         const leak=smoothstep(.04,.24,runOff).mul(smoothstep(.06,.2,stains))
         diffuseColor.rgb.mulAssign(mix(vec3(.61,.55,.48),vec3(1.24,1.22,1.19),wear.mul(.8)))
         diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.53,.42,.34),leak))
-        diffuseColor.rgb.assign(mix(diffuseColor.rgb,oxide.rgb,clamp(cracks.oneMinus().mul(.41).add(leak.mul(.112)).add(baseGrime.mul(.15)),0,.72)))
+        diffuseColor.rgb.assign(mix(diffuseColor.rgb,oxide.rgb,clamp(cracks.oneMinus().mul(.2).mul(smoothstep(.09,.2,stains)).add(leak.mul(.112)).add(baseGrime.mul(.15)),0,.72)))
         roughVar.assign(clamp(roughVar.mul(.77).add(scale.a.mul(.23)).add(leak.mul(.15)),.18,.89))
         metalVar.mulAssign(float(.75).sub(leak.mul(.34)))
         this.agedRelief=scale.g.mul(.0019).add(dirt.g.mul(.0012))
       }
-      diffuseColor.rgb.mulAssign(patina.mul(float(.74).add(cracks.mul(.26))))
+      diffuseColor.rgb.mulAssign((orbital?mix(float(1),patina,.55):patina).mul(orbital?float(.93).add(cracks.mul(.07)):float(.74).add(cracks.mul(.26))))
       diffuseColor.rgb.mulAssign(float(1).sub(baseGrime.mul(float(.14).add(stains.mul(.46)))))
       diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.106,.056,.027),pitting.mul(.26).mul(float(1).sub(metalVar.mul(.6)))))
       roughVar.assign(clamp(roughVar.add(pitting.mul(.25)).add(cracks.oneMinus().mul(.22)),.08,.98))
@@ -664,10 +684,20 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         metalVar.assign(mix(metalVar,cleanMetal,cabin))
       }
     }
+    if(this.opts.organic&&this.opts.field.userData.legacy){
+      // Camphor trees in January, seen through town haze: dull olive, never lime.
+      const grey=dot(diffuseColor.rgb,vec3(.213,.715,.072))
+      diffuseColor.rgb.assign(mix(vec3(grey),diffuseColor.rgb,.46).mul(vec3(.79,.75,.68)))
+    }
     if(this.opts.field.userData.orbital){
       const neutral=dot(diffuseColor.rgb,vec3(.213,.715,.072))
       const safety=smoothstep(.17,.49,diffuseColor.r.sub(diffuseColor.b))
       diffuseColor.rgb.assign(mix(vec3(neutral),diffuseColor.rgb,safety.mul(.56).add(.12)))
+      // Used white paint returns about 60% of the light, never all of it.
+      if(!moving&&!this.opts.hasEmissive){
+        const over=max(vec3(0),diffuseColor.rgb.sub(.36))
+        diffuseColor.rgb.assign(min(diffuseColor.rgb,vec3(.36)).add(over.div(over.mul(3.6).add(1))))
+      }
     }
     if(moving){
       // Soft occlusion at the seat bases, rack undersides and floor returns.

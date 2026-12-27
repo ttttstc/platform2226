@@ -159,8 +159,9 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
     c.fillStyle='#4584ac';c.fillRect(1064,64,64,150);c.fillStyle='#a33226';c.fillRect(1078,42,36,24)
     age(c,1280,420,17,1.4)
   })
-  const iron=paint(0x3b352e,.8,.12),tan=paint(0x70543c,.72,.02),grey=paint(0x7e7c74,.85,.02)
+  const iron=paint(0x3b352e,.8,.12),tan=new T.MeshStandardMaterial({color:0x70543c,roughness:.72}),grey=paint(0x7e7c74,.85,.02)
   const render=(hex:number)=>{const m=new T.MeshStandardMaterial({color:hex,roughness:.95});m.userData.finish='render';return m}
+  tan.userData.finish='slat'
   const plaster=render(0x8f8b82),footing=render(0x5d574d)
   const capstone=paint(0x5e5f59,.9,.02),fire=paint(0x9c2a1f,.5,.04),pale=paint(0xc3c1b7,.6,.03)
   const r=random(657)
@@ -261,6 +262,22 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
   for(const [x,z] of oldCarts)face(g,pool,x,.0125,z,1.25,1.9,0,-Math.PI/2)
   for(const [x,z] of oldBins)face(g,pool,x,.0125,z,1.05,1.05,0,-Math.PI/2)
   for(const [x,z] of oldBags)face(g,pool,x,.0125,z,1.15,.95,0,-Math.PI/2)
+  for(const [j,z] of oldPillars.entries())if(Math.abs(z)<60){
+    face(g,pool,0,.0118,z,1.5,1.5,0,-Math.PI/2)
+    if(j%oldBenchEvery===0)for(const a of [-1,1])face(g,pool,a*.27,.0122,z+2.077,1.05,3.5,0,-Math.PI/2)
+  }
+  // Under the soft pool, an almost black line where each foot meets the ground.
+  const touch=label(64,64,c=>{
+    const d=c.createRadialGradient(32,32,3,32,32,31)
+    d.addColorStop(0,'rgba(9,8,7,.93)');d.addColorStop(.42,'rgba(9,8,7,.66)');d.addColorStop(1,'rgba(9,8,7,0)')
+    c.fillStyle=d;c.fillRect(0,0,64,64)
+  })
+  touch.transparent=true;touch.depthWrite=false
+  for(const [x,z] of oldBins)face(g,touch,x,.0132,z,.8,.8,0,-Math.PI/2)
+  for(const [x,z] of oldBags)face(g,touch,x,.0132,z,.8,.62,0,-Math.PI/2)
+  for(const [x,z] of oldCarts)for(const i of [-1,1])for(const k of [-1,1])face(g,touch,x+i*.285,.0134,z+k*.47,.16,.3,0,-Math.PI/2)
+  for(const [j,z] of oldPillars.entries())if(Math.abs(z)<60&&j%oldBenchEvery===0)
+    for(const i of [-1,1])for(const k of [-.934,.934])for(const d of [.033,.42])face(g,touch,i*d,.0134,z+2.077+k,.15,.15,0,-Math.PI/2)
   const extinguisher=label(256,320,c=>{
     c.fillStyle='#9e2b20';c.fillRect(0,0,256,320)
     text(c,'消火栓',128,110,72,'#e6dcc6',700,hei);text(c,'火警 119',128,218,50,'#e6dcc6',700,hei)

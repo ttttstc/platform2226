@@ -20,6 +20,7 @@ import { dust } from './dust'
 import { windfall } from './windfall'
 import { pondPlants } from './pond'
 import { riverGrass } from './rivergrass'
+import { preloadPlants } from './leafAtlas'
 import { shoals } from './fish'
 import { transit,years } from './transit'
 
@@ -78,7 +79,7 @@ async function boot() {
   async function construct(era:number){
     const future=era===2,orbital=era===1
     const [sky,probes,weather]=await Promise.all([
-      texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,preloadKit(era),
+      texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,Promise.all([preloadKit(era),future?preloadPlants('leaves','undergrowth'):era===3?preloadPlants('leaves'):undefined]),
       loadSurfaces(texture,era),
       loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?[]:['porcelain','upholstery','veneer','granite']),adapterReady
     ])

@@ -542,7 +542,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     tone.assign(mix(vec3(luma),tone,mix(mix(.894,.83,overcast),.7,abandoned)))
     // Digital greens run to neon. Film leans them towards olive.
     const lime=max(0,tone.g.sub(max(tone.r,tone.b))).mul(abandoned)
-    tone.assign(max(vec3(0),tone.add(vec3(.16,-.3,.03).mul(lime))))
+    const azure=max(0,tone.b.sub(max(tone.r,tone.g))).mul(abandoned)
+    tone.assign(max(vec3(0),tone.add(vec3(.16,-.3,.03).mul(lime)).add(vec3(.2,.06,-.5).mul(azure))))
     tone.mulAssign(mix(vec3(1),mix(vec3(.89,.995,1.07),vec3(1.014,1.005,.978),smoothstep(.03,.55,luma)),abandoned))
     tone.addAssign(vec3(.0028,.0037,.0049).add(vec3(.002,.004,.006).mul(abandoned)).mul(smoothstep(0,.32,luma).oneMinus()))
     // Lifted, slightly green shadows of an early compact camera.

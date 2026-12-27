@@ -17,7 +17,7 @@ export function leafThicknessTSL(finish:string, sampledDiffuseColor:any){
     }
     case 'crown':{
       // Stems painted into the branch textures absorb the transmitted light.
-      const twig=smoothstep(-.005,.04,sampledDiffuseColor.g.sub(sampledDiffuseColor.r)).oneMinus()
+      const twig=smoothstep(.02,.16,sampledDiffuseColor.g.sub(sampledDiffuseColor.r).div(sampledDiffuseColor.g.add(.001))).oneMinus()
       return float(1.04).sub(smoothstep(.04,.45,sampledDiffuseColor.g).mul(.51)).add(twig.mul(4))
     }
     case 'riverGrass':return mix(float(1.48),float(.49),uv().y)

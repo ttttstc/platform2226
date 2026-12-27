@@ -114,8 +114,8 @@ export function agedSurfaceTSL(
   const detail=texture(weather.erosion,q.mul(.851)).rgb.toVar()
   const runs=texture(weather.erosion,q.mul(vec2(2.64,.149))).r.toVar()
   const grainWear=texture(aggregate,q.mul(.7)).r.toVar()
-  const mossBase=texture(weather.moss,q.mul(.39)).rgb.mul(vec3(1.2,1.46,.86))
-  const velvet=mix(vec3(.13,.115,.047),vec3(.1,.17,.028),detail.g).mul(float(.26).add(detail.r.mul(.85)).add(grainWear.mul(2.24)))
+  const mossBase=texture(weather.moss,q.mul(.39)).rgb.mul(vec3(1.08,1.14,.84))
+  const velvet=mix(vec3(.115,.105,.058),vec3(.08,.118,.036),detail.g).mul(float(.26).add(detail.r.mul(.85)).add(grainWear.mul(2.24)))
   const mossColor=mix(mossBase,velvet,.43).toVar()
   const shadeMap=stain.mul(.58).add(detail.r.mul(.35)).add(runs.mul(.26)).add(detail.b.mul(.076)).add(.052).add(grainWear.mul(.63)).toVar()
   const seam=texture(weather.erosion,q.mul(.151)).g.toVar()
@@ -129,13 +129,15 @@ export function agedSurfaceTSL(
     const banks=smoothstep(.21,1.23,min(edge,abs(edge.sub(3.86)))).oneMinus()
     const margin=waterMarginTSL(weather.bank,q).toVar()
     const rim=smoothstep(.015,.35,abs(margin)).oneMinus()
-    const soil=stain.mul(.57).add(detail.r.mul(.46)).add(grainWear.mul(.69)).add(banks.mul(.29)).add(rim.mul(.31))
-    const growth=smoothstep(.623,.851,soil)
+    // Moss creeps in as crumbs and cushions, so its edge follows the finest grain.
+    const crumbs=texture(weather.erosion,q.mul(5.3)).rb.toVar()
+    const soil=stain.mul(.57).add(crumbs.x.sub(.5).mul(.34)).add(crumbs.y.sub(.5).mul(.1)).add(detail.r.mul(.46)).add(grainWear.mul(.69)).add(banks.mul(.29)).add(rim.mul(.31))
+    const growth=smoothstep(.7,.83,soil)
     const duff=texture(weather.litter,q.mul(.364)).rgb
     const ground=mix(mossColor,duff,smoothstep(.7,.95,stain).mul(.47))
     const pool=smoothstep(-.022,.091,margin)
-    const patina=mix(original.mul(1.27).mul(float(.57).add(detail.r)),ground,growth.mul(float(1).sub(pool.mul(.81))))
-      .mul(float(1).sub(seam.mul(.81))).toVar()
+    const patina=mix(mix(original,vec3(dot(original,vec3(.3,.6,.1))),.6).mul(vec3(1.2,1.08,.88)).mul(float(.42).add(detail.r.mul(.75)).add(crumbs.x.mul(.45))),ground.mul(float(.62).add(crumbs.x.mul(.76))),growth.mul(float(1).sub(pool.mul(.81))))
+      .mul(float(1).sub(smoothstep(.3,.95,seam).mul(.62).mul(crumbs.x.add(.25)))).toVar()
     const baseRelief=grainWear.mul(.002).add(detail.r.mul(.0014)).add(paintLoss.mul(.00085)).sub(seam.mul(.002))
     const relief=baseRelief.add(growth.mul(.006)).add(dot(patina,vec3(.3,.62,.08)).mul(.006)).sub(seam.mul(.009))
       .mul(float(1).sub(pool.mul(.7)))
@@ -170,14 +172,15 @@ export function agedSurfaceTSL(
   const trackWeight=smoothstep(.002,.03,bankDistance)
   If(trackWeight.greaterThan(0).and(atStation.y.lessThan(-1.07)),()=>{
     const gauge=abs(xTrack.sub(5.99))
-    const isRail=abs(gauge.sub(.5675)).lessThan(.083).and(atStation.y.greaterThan(-1.27))
+    // Standard gauge, measured between the middles of the rail heads.
+    const isRail=abs(gauge.sub(.7515)).lessThan(.083).and(atStation.y.greaterThan(-1.27))
     const track=vec3(0).toVar()
     If(isRail,()=>{
       const steel=mix(vec3(.17,.062,.019),vec3(.51,.24,.078),detail.r.mul(.66).add(detail.b.mul(.24)))
       track.assign(mix(steel,rust,.48).mul(float(.74).add(grainWear).add(stain.mul(.24))))
     }).Else(()=>{
       const algae=smoothstep(.54,.87,detail.r.mul(.66).add(stain.mul(.41)).add(grainWear.mul(.22)))
-      const tie=step(abs(fract(atStation.z.div(.625)).sub(.5)),.199).mul(step(gauge,1.045))
+      const tie=step(abs(fract(atStation.z.div(.625)).sub(.5)),.199).mul(step(gauge,1.28))
       const stone=original.mul(vec3(1.47,1.34,1.14))
       const timber=mix(original.mul(vec3(1.37,1.01,.76)),rust,.18).mul(float(.58).add(runs.mul(.66)).add(detail.b.mul(.16)))
       track.assign(mix(mix(stone,timber,tie),mossColor.mul(vec3(.84,1.17,.71)),algae.mul(.72)))

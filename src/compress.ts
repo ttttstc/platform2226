@@ -440,7 +440,7 @@ export async function compressCanvases(roots: T.Object3D[], extras: ExtraCanvasT
     // Skip tiny or non-block-aligned canvases so UVs are never skewed by padding.
     if (width < 16 || height < 16 || width % 4 !== 0 || height % 4 !== 0) continue
 
-    const hint: TextureHint = entry.explicitHint ?? (entry.needsAlpha ? 'colorWithAlpha' : 'color')
+    const hint: TextureHint = entry.explicitHint ?? entry.texture.userData.hint ?? (entry.needsAlpha ? 'colorWithAlpha' : 'color')
     const colorSpace: 'srgb' | 'linear' =
       entry.explicitColorSpace ?? (src.colorSpace === T.SRGBColorSpace ? 'srgb' : 'linear')
 

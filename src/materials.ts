@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { EnvironmentNode, MeshStandardNodeMaterial, PhysicalLightingModel } from 'three/webgpu'
 import {
-  Discard, Fn, If, abs, attribute, cameraViewMatrix, cameraWorldMatrix, clamp, diffuseColor, dot,
+  Discard, Fn, If, abs, attribute, cameraViewMatrix, cameraWorldMatrix, clamp, cross, dFdx, dFdy, diffuseColor, dot,
   exp, float, floor, fract, fwidth, mat3, materialEmissive, materialEnvIntensity,
-  materialMetalness, materialReference, materialRoughness, max, min, mix, mod, normalView, normalWorld,
-  normalWorldGeometry, normalize, pmremTexture, positionLocal, positionViewDirection, positionWorld,
+  materialMetalness, materialReference, materialRoughness, normalMap, max, min, mix, mod, normalView, normalWorld,
+  normalWorldGeometry, normalize, pmremTexture, positionLocal, positionView, positionViewDirection, positionWorld,
   pow4, roughness, cos, select, sign, sin, smoothstep, step, texture, texture3D, uv, vec2, vec3, vec4
 } from 'three/tsl'
 import { cells, origin, pitch, trainLength, nose, sunDir, summerSun } from './daylight'
@@ -466,7 +466,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.source=source
     this.opts=opts
     this.cacheKey=[
-      opts.moving,!!opts.weather,opts.organic,!!source.userData.sway,!!source.userData.swim,
+      opts.moving,!!opts.weather,opts.organic,!!source.userData.sway,!!source.userData.swim,!!source.userData.blades,
       !!opts.field.userData.orbital,!!opts.field.userData.legacy,opts.aged,opts.finish,opts.packedRoughness,opts.packedAO,opts.hasEmissive,!!source.userData.atlasEmissive,!!source.userData.paintEmissive,!!opts.clipFloor,!!opts.reflection
     ].join('-')
     this.color.copy(source.color)
@@ -482,6 +482,16 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.emissiveMap=source.userData.atlasEmissive?null:source.emissiveMap
     this.emissiveIntensity=source.emissiveIntensity
     this.alphaTest=source.alphaTest
+    this.alphaMap=source.alphaMap
+    if(source.userData.blades&&source.alphaMap){
+      const form=texture(source.alphaMap,uv())
+      const nx=form.g.mul(2).sub(1),ny=form.b.mul(2).sub(1)
+      const nz=max(.12,float(1).sub(nx.mul(nx)).sub(ny.mul(ny))).sqrt()
+      this.normalNode=normalMap(vec3(nx,ny,nz).mul(.5).add(.5),vec2(.85,.85))
+      // A spray seen along its own plane would smear into streaks. Thin it out.
+      if(source.userData.finish==='crown')
+        this.opacityNode=form.r.mul(smoothstep(.06,.3,abs(dot(normalize(cross(dFdx(positionView),dFdy(positionView))),normalize(positionView)))))
+    }
     this.alphaToCoverage=source.alphaToCoverage
     this.transparent=source.transparent
     this.opacity=source.opacity

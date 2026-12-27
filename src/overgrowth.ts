@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { random, rod } from './parts'
-import { foliageMaterial } from './leafAtlas'
+import { plantMaterial } from './leafAtlas'
 import { detritus } from './rubble'
 import { trackLevel, waterMargin } from './waterline'
 import { yieldPage } from './startup'
@@ -13,8 +13,9 @@ const {sin,cos}=Math
 // colour, rake, curvature and roll on each leaf, including the trailing tips.
 function leaves(root:T.Group,rng:()=>number){
   const p:number[]=[], colours:number[]=[],uv:number[]=[],ix:number[]=[]
-  const palette=[0x89ad2b,0x3b701d,0x86ae26,0xa6c639,0x548e14,0x639d2a,0x287133,0xc4c946,0x4c8f23]
-    .map(c=>new T.Color(c))
+  // Tints over the baked leaf colour: shade, sun and drought.
+  const palette=[[.86,.9,.8],[.58,.7,.62],[.9,.88,.66],[1,.96,.72],[.7,.82,.66],[.74,.8,.8],[.5,.64,.66],[1,.86,.62],[.68,.76,.6]]
+    .map(([r,g,b])=>new T.Color(r,g,b))
   const side=new V(),dir=new V()
   const colour=new T.Color()
   function blade(at:T.Vector3,type:number,angle:number,length:number,width:number,
@@ -22,10 +23,10 @@ function leaves(root:T.Group,rng:()=>number){
     const base=p.length/3
     dir.set(cos(angle)*cos(elevation),sin(elevation),sin(angle)*cos(elevation))
     side.set(-sin(angle),0,cos(angle)).applyAxisAngle(dir,roll)
-    if(straw)colour.setHex(0xe8c784)
+    if(straw)colour.setRGB(1,.74,.6)
     else colour.copy(palette[Math.floor(tint*palette.length)%palette.length])
     colour.multiplyScalar(.59+rng()*.72)
-    const segments=type===3?1:2
+    const segments=type===3?2:3
     for(let i=0;i<=segments;i++){
       const t=i/segments
       const arc=length*bend*t*t
@@ -50,7 +51,7 @@ function leaves(root:T.Group,rng:()=>number){
     geometry.setAttribute('color',new T.Float32BufferAttribute(colours,3))
     geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
     geometry.computeVertexNormals()
-    root.add(new T.Mesh(geometry,foliageMaterial()))
+    root.add(new T.Mesh(geometry,plantMaterial('undergrowth','groundcover')))
   }}
 }
 
@@ -93,7 +94,7 @@ export async function reclaim(root:T.Group){
     for(let k=0;k<n;k++){
       const angle=k*2.399+z
       const l=h*range(.77,1.45)
-      blade(c,fern?2:1,angle,l,l*(fern?.47:.34),.59+.94*k/n,range(.18,.38),tint+rng()*.19,range(-.65,.65))
+      blade(c,fern?2:1,angle,l,l*.5,.59+.94*k/n,range(.18,.38),tint+rng()*.19,range(-.65,.65))
     }
   }
   function spray(x:number,y:number,z:number,h:number){

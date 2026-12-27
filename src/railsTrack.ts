@@ -63,7 +63,7 @@ function rails(group: Group, x: number) {
 }
 
 function sleepers(group: Group, x: number) {
-  const ties = [aged, paint(0x5f5b53, .93, .02), paint(0x504d47, .95, .02)]
+  const ties = [paint(0x57534c, .94, 0), paint(0x5f5b53, .93, .02), paint(0x504d47, .95, .02)]
   const rand = random(43299)
   for (let i = -288; i < 288; i++) {
     const z = (i + .5) * .625

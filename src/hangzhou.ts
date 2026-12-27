@@ -56,7 +56,7 @@ const skins:Record<string,[string,string,number,number]>={
  DoorLiner:['porcelain','linen',1.48,.045], CoachLiner:['porcelain','ceiling',2.74,.036],
  Veneer:['veneer','walnut',1.6,.012], Coach:['porcelain','chalk',3.51,.089], HZ_Coach:['traction','ivory',3.29,.38],
  Nose:['porcelain','chalk',3.51,.089], PlugDoor:['porcelain','chalk',3.51,.089],
- HZ_PlugDoor:['traction','ivory',3.29,.38], CoachRow:['upholstery','fabric',.614,.03],
+ HZ_PlugDoor:['traction','ivory',3.29,.38], CoachRow:['upholstery','fabric',.38,.03],
  HZ_CoachRow:['upholstery','seatweave',.59,.04],
  HZ_Lift:['pressure','ivory',1.94,.31], HZ_Railcar:['traction','chalk',3.29,.37],
  HZ_Nose:['fairing','chalk',3.09,.38], HZ_Terminal:['console','shell',1.22,.37],
@@ -65,7 +65,7 @@ const skins:Record<string,[string,string,number,number]>={
  HZ_Impeller:['intake','coal',1.52,.61], HZ_Cargo:['vessel','ivory',2.25,.44],
   HZ_Skiff:['vessel','ivory',.933,.51], HZ_Bridge:['fairing','ivory',2.37,.45],
  HZ_Textile:['upholstery','twilled',.419,.013], HZ_Mechanic:['armature','ivory',.69,.27],
- HZ_Upper:['traction','ivory',1.418,.38], HZ_Panel:['console','porcelaincoat',.86,.22],
+ HZ_Upper:['traction','ivory',1.418,.38], HZ_Panel:['console','porcelaincoat',.86,.22], HZ_Joint:['armature','shade',.69,.3], HZ_Cover:['armature','alloy',.69,.2],
  HZ_Structure:['traction','shade',1.64,.23], HZ_Frame:['armature','coal',1.02,.34],
  HZ_SeatShell:['fairing','graphite',1.36,.16],
  HZ_Dock:['dock','shade',1.58,.27]
@@ -97,12 +97,17 @@ function skinPart(o:T.Mesh,key:string,source:T.MeshStandardMaterial){
    skin.normalScale.setScalar(.31)
   }
   if(key==='HZ_Mechanic'||key==='HZ_ControlRoom'||key==='HZ_Dock'){
-   skin.color.multiplyScalar(key==='HZ_Mechanic'?1.18:1.78)
+   skin.color.multiplyScalar(key==='HZ_Mechanic'?1.1:1.78)
   }
   if(key==='Coach'||key==='Nose'||key==='PlugDoor'){
    // Clear-coated white: the ceiling lamps and the platform edge slide along it.
    skin.roughness=.42;skin.normalScale.setScalar(.12)
   }
+  if(key==='HZ_Joint'){
+   // Graphite castings between the white arm covers.
+   skin.color.multiplyScalar(.42);skin.normalScale.setScalar(.3)
+  }
+  if(key==='HZ_Cover')skin.color.multiplyScalar(.5)
   if(key==='CoachRow')skin.color.setHex(0xb4bbcc)
   if(key.startsWith('HZ_')&&finish==='ivory')skin.color.multiplyScalar(1.39)
   skin.metalness=metalness
@@ -142,7 +147,9 @@ async function loadKit(era:number){
  if(era===0){mineral.normalScale.setScalar(.02);mineral.roughness=.74;mineral.color.multiplyScalar(1.22)}
  mineral.metalness=.024
  const metal=concrete('metal032',0xe1e4e7,.82,.32)
- metal.metalness=.71
+ metal.metalness=era===1?.9:.71
+ // Bare machined steel is darker than white paint, and must not clip in the sun.
+ if(era===1){metal.color.multiplyScalar(.62);metal.roughness=.7}
  const linen=era!==0?white:label(736,592,c=>{
   c.drawImage(clothPhoto,0,0)
   // Neutral fabric under the scene lights, with a plain reverse hem.
@@ -165,7 +172,7 @@ async function loadKit(era:number){
    const kit=o.parent.name
    // Keep black seals and recessed controls distinct from painted structural panels.
    if(mat.name==='porcelaincoat')skinPart(o,'HZ_Panel',mat)
-   if(mat.name==='shade'&&skins[kit]?.[1]!=='shade')skinPart(o,'HZ_Structure',mat)
+   if(mat.name==='shade'&&skins[kit]?.[1]!=='shade')skinPart(o,kit==='HZ_Mechanic'?'HZ_Joint':'HZ_Structure',mat)
    if(mat.name==='coal'&&skins[kit]?.[1]!=='coal')skinPart(o,'HZ_Frame',mat)
    // Upper seat backs share a mesh with the lower rows. Desk keys sit entirely above the upper floor.
    const seatBank=kit==='HZ_CoachRow'||(kit==='HZ_Upper'&&(o.geometry.boundingBox?.min.y??Infinity)<1)
@@ -201,7 +208,7 @@ async function loadKit(era:number){
   if(mat.name==='warmsoft')o.material=paint(0xffd9a6,.4,.02,.95)
   if(mat.name==='coldled')o.material=paint(0xbedde7,.29,.09,1.94)
   if(mat.name==='carpane'){
-   mat.transparent=true;mat.opacity=era===1?.07:.42;mat.depthWrite=false;mat.roughness=.094;mat.metalness=.29;mat.color.setHex(0x2e4149);mat.side=T.DoubleSide
+   mat.transparent=true;mat.opacity=era===1?.07:.24;mat.depthWrite=false;mat.roughness=.094;mat.metalness=.29;mat.color.setHex(0x2e4149);mat.side=T.DoubleSide
   }
   if(mat.name==='laminate'){
    mat.transparent=true;mat.opacity=.26;mat.depthWrite=false
@@ -211,7 +218,8 @@ async function loadKit(era:number){
    const group=o.parent?.name
    o.material=group==='HZ_Coach'||group==='Coach'||group==='HZ_Railcar'||group==='HZ_Lift'||group==='HZ_ControlRoom'?lamp:signal
   }
-  if(mat.name==='alloy'){
+  if(mat.name==='alloy'&&o.parent?.name==='HZ_Mechanic')skinPart(o,'HZ_Cover',mat)
+  else if(mat.name==='alloy'){
    const geom=o.geometry,p=geom.attributes.position,n=geom.attributes.normal
    const uv=new Float32Array(p.count*2)
    for(let i=0;i<p.count;i++){
@@ -345,7 +353,7 @@ function board(g:T.Group,mat:T.Material,x:number,y:number,z:number,w:number,h:nu
  return part
 }
 // Ballastless track: precast slabs with open joints, a rolled rail on clips.
-const cast=paint(0x9a978e,.9,0),joint=paint(0x3b3935,.95,0),web=paint(0x5b4436,.85,.15),running=paint(0xa3a29c,.36,.8),clip=paint(0x3c3a37,.7,.3)
+const cast=paint(0x9a978e,.9,0),joint=paint(0x3b3935,.95,0),web=paint(0x5b4436,.85,.15),running=paint(0xd6d4cd,.24,.9),clip=paint(0x3c3a37,.7,.3)
 function slabTrack(g:T.Group,x:number,top:number,length:number,near:boolean){
  box(g,cast,x,top-.12,0,4.46,.24,length)
  box(g,cast,x,top+.02,0,2.5,.04,length)
@@ -354,7 +362,7 @@ function slabTrack(g:T.Group,x:number,top:number,length:number,near:boolean){
   box(g,web,c,top+.05,0,.14,.022,length)
   box(g,web,c,top+.085,0,.02,.07,length)
   box(g,web,c,top+.129,0,.07,.03,length)
-  box(g,running,c,top+.146,0,.052,.005,length)
+  box(g,running,c,top+.146,0,.062,.005,length)
  }
  const reach=near?62:36
  for(let z=-reach;z<=reach;z+=6.4)box(g,joint,x,top+.0405,z,2.5,.003,.06)

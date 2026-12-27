@@ -107,7 +107,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
                            select:(camera:T.Camera,target:T.RenderTarget|null)=>void,
                            filter:PMREMGenerator,progress:(step:number)=>void,future=false,orbital=false,legacy=false) {
   const dusk=new T.Color(.359,.423,.507), night=new T.Color(.037,.082,.106)
-  if(future)dusk.setRGB(.255,.529,.83)
+  if(future)dusk.setRGB(.4,.51,.57)
   if(legacy)dusk.setRGB(.8,.825,.845)
   const fog=scene.fog=new T.FogExp2(dusk,.0076)
   let captured=false
@@ -115,7 +115,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
     if(captured)select(camera,renderer.getRenderTarget())
     const fade=future?0:transit.field.value.y
     fog.color.lerpColors(dusk,night,fade)
-    fog.density=future?.0079:(orbital?.0063:legacy?.0041:.0079)+.002*fade
+    fog.density=future?.0079:(orbital?.0063:legacy?.0041:.0046)+.002*fade
   }
   const sun=new T.DirectionalLight(future?summerPower:solarPower,legacy?overcastSun:1)
   sun.position.copy(future?summerSun:sunDir).multiplyScalar(128)

@@ -191,7 +191,7 @@ class StationLightingModel extends PhysicalLightingModel {
     }
     if(!this.opts.weather&&!this.opts.moving&&!this.opts.field.userData.legacy){
       // Sun that reaches the trough grazes ballast and rail feet between the trains.
-      const sunk=smoothstep(-.3,-.55,positionWorld.y).mul(step(4.2,abs(positionWorld.x))).mul(.72).oneMinus().mul(this.opts.field.userData.orbital?.84:1)
+      const sunk=smoothstep(-.3,-.55,positionWorld.y).mul(step(4.2,abs(positionWorld.x))).mul(.72).oneMinus().mul(this.opts.field.userData.orbital?.62:1)
       reflectedLight.directDiffuse.mulAssign(sunk)
       reflectedLight.directSpecular.mulAssign(sunk)
     }
@@ -263,6 +263,8 @@ class StationLightingModel extends PhysicalLightingModel {
       light.addAssign(vec3(.46,.315,.19).mul(beam).div(float(1).add(dot(d,d).mul(5.2))))
       const lamp=vec3(sign(p.x).mul(3.695).sub(p.x),float(5.55).sub(p.y),floor(p.z.div(4).add(.5)).mul(4).sub(p.z))
       light.addAssign(vec3(1.52,1.79,2.06).mul(max(0,dot(normalWorld,normalize(lamp.add(.001))))).div(float(1).add(dot(lamp,lamp).mul(.57))))
+      // Sun on the paving throws warm light back up at whatever stands on it.
+      if(!this.opts.moving)light.addAssign(vec3(.115,.09,.062).mul(smoothstep(2.6,0,p.y)).mul(normalWorld.y.mul(-.45).add(.55)))
       // Diffuse spill from the carriage light strips inside the recessed glazing.
       if(this.opts.moving){
         const inside=smoothstep(1.39,1.64,abs(p.x.add(5.99))).oneMinus()
@@ -601,6 +603,8 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       // The recess under the soffit, wash marks near the plinth and the
       // reflected strip of sky each have a different spatial scale.
       const y=positionWorld.y
+      // New fair-faced concrete: nearly even, with only a trace of the scanned blemishes.
+      if(!this.opts.field.userData.orbital)diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.56,.55,.525),.72))
       const lip=smoothstep(4.56,6.59,y)
       const foot=smoothstep(-.11,.64,y).oneMinus()
       const band=smoothstep(.04,1.18,y).oneMinus()
@@ -608,7 +612,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const streak=pow4(texture(grunge(),vec2(a.mul(1.13),y.mul(.041))).g).mul(.36)
       const mottling=texture(grunge(),vec2(a.mul(.23),y.mul(.19))).r.mul(.2)
       const stain=clamp(streak.sub(.06).mul(3.1),0,1).mul(foot.add(lip.mul(.43)).add(.085))
-      const shade=float(.906).sub(lip.mul(.363)).sub(foot.mul(.194)).sub(stain.mul(.102))
+      const shade=float(.906).sub(lip.mul(.363)).sub(foot.mul(.08)).sub(stain.mul(.102))
       diffuseColor.rgb.mulAssign(vec3(1,.991,.973).mul(shade.add(mottling.sub(.1).mul(.21))))
       diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.986,.978,.952),band))
       roughVar.assign(clamp(roughVar.add(stain.mul(.22)).add(foot.mul(.1)),.48,.94))
@@ -735,7 +739,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         const dust=bed.mul(lying.mul(.6).add(.25)).mul(railside.mul(.6).add(.35)).mul(broad.r.mul(.8).add(.75))
         const tie=fract(sin(floor(positionWorld.z.div(.625)).mul(12.9898)).mul(43758.5453))
         diffuseColor.rgb.mulAssign(mix(float(1),tie.mul(.42).add(.55).mul(texture(grunge(),positionWorld.xz.mul(vec2(1.7,2.3))).g.mul(.5).add(.75)),bed.mul(lying).mul(age)))
-        diffuseColor.rgb.assign(mix(diffuseColor.rgb,mix(vec3(.062,.056,.05),vec3(.17,.108,.068),smoothstep(.2,.62,min(abs(abs(px).sub(5.99)),abs(abs(px).sub(10.99))))).mul(broad.g.mul(.6).add(.7)),clamp(dust.mul(age),0,.85)))
+        diffuseColor.rgb.assign(mix(diffuseColor.rgb,mix(vec3(.105,.092,.077),vec3(.128,.092,.066),smoothstep(.2,.62,min(abs(abs(px).sub(5.99)),abs(abs(px).sub(10.99))))).mul(broad.g.mul(.6).add(.7)),clamp(dust.mul(age),0,.85)))
         roughVar.assign(mix(roughVar,float(.94),dust.mul(age)))
       }
       if(moving){

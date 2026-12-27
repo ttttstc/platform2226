@@ -48,16 +48,6 @@ export function belongings(root:T.Group,seats:T.Vector3[]){
     }
     rod(g,steel,-.19,.226,0,.19,.226,0,.0035,5)
   }
-  const pack=(x:number,y:number,z:number,mat:T.Material,ry:number,rx=0)=>{
-    const g=new T.Group();g.position.set(x,y,z);g.rotation.set(rx,ry,0);root.add(g)
-    g.add(new T.Mesh(stuffed(.29,.43,.17,Math.floor(r()*1e6),.05),mat))
-    const pocket=new T.Mesh(stuffed(.23,.2,.08,Math.floor(r()*1e6),.08,.005),mat);pocket.position.set(0,.045,.085);g.add(pocket)
-    for(const a of [-.08,.08])for(let i=0;i<6;i++){
-      const p=(t:number)=>[a,.07+t*.31,-.085-Math.sin(t*Math.PI)*.035] as const
-      const [x0,y0,z0]=p(i/6),[x1,y1,z1]=p((i+1)/6);rod(g,dark,x0,y0,z0,x1,y1,z1,.012,5)
-    }
-    rod(g,dark,-.04,.425,-.05,.04,.425,-.05,.008,5)
-  }
   const flask=(x:number,y:number,z:number,mat:T.Material)=>{
     put(new T.CylinderGeometry(.034,.034,.19,18),mat,x,y+.095,z);put(new T.CylinderGeometry(.026,.03,.035,16),dark,x,y+.207,z)
   }
@@ -65,9 +55,8 @@ export function belongings(root:T.Group,seats:T.Vector3[]){
   const mats=[olive,rust,navy,sand,slate]
   for(let i=0,k=1;k<free.length;i++,k+=3+Math.floor(r()*3)){
     const p=free[k],mat=mats[i%mats.length]
-    if(i%3===0)pack(p.x,p.y+.5,p.z+.1,mat,(r()-.5)*.4,-.2)
-    else if(i%3===1)continue
-    else duffel(p.x+(r()-.5)*.04,p.y+.5,p.z+.16,mat,(r()-.5)*.3,.8)
+    if(i%3!==2)continue
+    duffel(p.x+(r()-.5)*.04,p.y+.5,p.z+.16,mat,(r()-.5)*.3,.8)
   }
   for(const [k,mat] of [[4,steel],[11,rust],[19,steel]] as const){
     const p=free[k];if(p)flask(p.x-.02,p.y+.5,p.z+.12,mat)

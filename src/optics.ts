@@ -105,6 +105,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const timeU=uniform(0)
   const motionU=uniform(0)
   const exposureU=uniform(1.08)
+  // 1 under the open canopy, 0 once the eye is inside the green coach.
+  const openU=uniform(1)
   const sunUV=uniform(screenSun)
   const previousView=uniform(previous)
   const deltaU=uniform(0)
@@ -198,7 +200,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     If(luma.lessThan(1).and(pz.lessThanEqual(40)),()=>{
       const ao=sampleBilateralAO(u,pz)
       // Overcast light leaves its only shadows where things touch.
-      out.assign(pixel.mul(mix(pow(max(ao,.001),overcast.mul(.9).add(1.15)),1,smoothstep(.35,1,luma))))
+      out.assign(pixel.mul(mix(pow(max(ao,.001),overcast.mul(openU.mul(.85).sub(.25)).add(1.05)),1,smoothstep(.35,1,luma))))
     })
     return out
   })
@@ -510,13 +512,13 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         const fleck=noise(floor(at.xz.mul(390))).sub(.5).mul(smoothstep(1.4,3.6,p.z.negate()).oneMinus())
         const face=noise(floor(at.xz.div(.8))).sub(.5)
         const steelFloor=granite.greaterThan(1.5)
-        const uvG=u.add(vec2(fleck.mul(.001),fleck.mul(.005).add(face.mul(.002))).mul(select(steelFloor,2.7,1)))
+        const uvG=u.add(vec2(fleck.mul(.001),fleck.mul(.005).add(face.mul(.0045))).mul(select(steelFloor,2.7,1)))
         // Polished stone is slightly wavy, so a lamp becomes one long soft streak.
         const lobe=face.mul(.5).add(1).mul(smoothstep(2,14,p.z.negate()).mul(.7).add(.5))
         const mirror=(offset:number)=>min(reflected.puddleMirror.sample(uvG.add(vec2(0,float(offset).mul(lobe)))).level(lod0).rgb,vec3(2.6))
         const shine=mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055))
         const f=pow(clamp(float(1).sub(abs(cameraWorld.mul(vec4(normalize(p),0)).y)),0,1),4)
-        const amount=f.mul(.139).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus())
+        const amount=f.mul(.175).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus())
         pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.428,.96))))
       })
     })
@@ -535,7 +537,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const bloomGain=float(.066).add(night.mul(.041)).sub(abandoned.mul(.015))
     const beamTint=mix(vec3(float(1).sub(abandoned.mul(.18))),vec3(.42,.17,.074).mul(transitU.z),night)
     pixel.addAssign(float(1).sub(voidMask.mul(.94)).mul(flare.mul(mix(vec3(1),vec3(1.62,1.31,1.16),overcast)).mul(bloomGain).add(beam.mul(beamTint))))
-    pixel.addAssign(night.oneMinus().mul(overcast.oneMinus()).mul(sunlight(u)).mul(mix(vec3(1),vec3(.71,1.26,2.1),abandoned)).add(vec3(.19,.154,.102).mul(pulse)))
+    pixel.addAssign(night.oneMinus().mul(overcast.oneMinus()).mul(sunlight(u)).mul(mix(vec3(1),vec3(1,1.12,1.3),abandoned)).add(vec3(.19,.154,.102).mul(pulse)))
     pixel.mulAssign(float(1).sub(float(.143).sub(abandoned.mul(.033)).mul(r2)))
     const whiteBalance=mix(mix(vec3(1.034,1.014,.978),vec3(.996,1.004,.992),overcast),vec3(1),abandoned)
     const tone=shoulder(pixel.mul(exposureU).mul(whiteBalance)).toVar()
@@ -545,7 +547,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const lime=max(0,tone.g.sub(max(tone.r,tone.b))).mul(abandoned)
     const azure=max(0,tone.b.sub(max(tone.r,tone.g))).mul(abandoned)
     tone.assign(max(vec3(0),tone.add(vec3(.16,-.3,.03).mul(lime)).add(vec3(.2,-.02,-.36).mul(azure))))
-    tone.mulAssign(mix(vec3(1),mix(vec3(.89,.995,1.07),vec3(1.014,1.005,.978),smoothstep(.03,.55,luma)),abandoned))
+    tone.mulAssign(mix(vec3(1),mix(vec3(.97,.995,1),vec3(1.03,1.005,.955),smoothstep(.03,.55,luma)),abandoned))
     tone.addAssign(vec3(.0028,.0037,.0049).add(vec3(.002,.004,.006).mul(abandoned)).mul(smoothstep(0,.32,luma).oneMinus()))
     // Lifted, slightly green shadows of an early compact camera.
     // Its highlights clip hard, so the cloud deck is paper white.
@@ -590,6 +592,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     // The 2006 camera meters for the dim coach, so the windows burn out behind it.
     const indoors=world.era===3&&transit.occupied&&transit.mode===3?1:0
     adapted=resetTAA?indoors:adapted+(indoors-adapted)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
+    openU.value=1-adapted
     exposureU.value=after?1.3:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55
     toSRGB.value=output===null?1:0
     const pe=camera.projectionMatrix.elements

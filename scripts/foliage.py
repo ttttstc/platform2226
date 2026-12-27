@@ -41,7 +41,7 @@ def leaf_mesh(rng, length, width, fold, curl, wave):
     return v, f, uv
 
 def spray(index, rng):
-    fine = index < 2; unit = .36 if fine else .56
+    fine = index < 2; unit = .42 if fine else .62
     verts, faces, tint, coords = [], [], [], []
     wv, wf = [], []
     def twig(points, r0, r1):
@@ -79,7 +79,7 @@ def spray(index, rng):
         tint.extend([(*c, 1)]*len(v)); coords.extend(uv)
         twig([p, base], .0011*unit, .0008*unit)
     def grow(p, d, length, rank, r):
-        n = (11 if rank else 15)+(5 if fine and rank < 2 else 0)
+        n = (13 if rank else 18)+(6 if fine and rank < 2 else 0)
         path = [p.copy()]
         for k in range(n):
             d = (d+Vector((rng.gauss(0, .11), .05-.05*rank+rng.gauss(0, .06), rng.gauss(0, .13)))).normalized()

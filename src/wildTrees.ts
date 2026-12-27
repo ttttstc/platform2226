@@ -257,8 +257,8 @@ export function woodland(group: Group, tint = 0xffffff) {
       const kink = bend.clone().lerp(end, .5)
       kink.x += r * range(-.17, .17); kink.z += r * range(-.17, .17)
       limb(sparse ? [start, bend, end] : [start, bend, kink, end], radius * (.42 - t * .2), radius * .03, sparse ? 4 : 5)
-      cluster(end, height * range(.19, .29) * (openBank && t < .5 ? .46 : 1), false, sparse ? 5 : 7)
-      if (!sparse) cluster(bend, height * (openBank ? .085 : .17), false, i % 2 ? 3 : 4)
+      cluster(end, height * range(.19, .29) * (openBank && t < .5 ? .46 : 1), false, sparse ? 6 : 7)
+      cluster(bend, height * (openBank ? .085 : .17), false, sparse ? 3 : i % 2 ? 3 : 4)
     }
     cluster(stem[6], height * .257, false, 7)
   }

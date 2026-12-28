@@ -743,8 +743,11 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       renderer.setRenderTarget(null)
       await gpuReady(renderer)
       progress(3)
-      if(world!==first)return
-      // Prime the fade target and both output formats during loading.
+      previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    },
+    // The passes between two eras and the walker's fade. Drawn once behind the ticket,
+    // right before a normal picture covers them.
+    prime(){
       if(fade){
         renderer.setRenderTarget(fade.background)
         film.render(renderer)
@@ -755,8 +758,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       crossing.render(renderer)
       flight.prime()
       fade?.composite(1)
-      previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
-      await gpuReady(renderer)
+      renderer.setRenderTarget(null)
     },
     draw(t:number,motion:number,world:World,next?:World){
       deltaU.value=t-timeU.value

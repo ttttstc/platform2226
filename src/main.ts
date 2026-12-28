@@ -48,7 +48,12 @@ async function boot() {
   } catch(error) {
     throw new StartupError('webgpu', '', error)
   }
-  const adapterReady=renderer.init().then(()=>{
+  // The page has asked for the device already, before any of the scripts had arrived.
+  const early=(globalThis as {earlyDevice?:Promise<object|null>}).earlyDevice
+  const adapterReady=Promise.resolve(early).then(device=>{
+    if(device)Object.assign((renderer.backend as unknown as {parameters:object}).parameters,{device})
+    return renderer.init()
+  }).then(()=>{
     if(!(renderer.backend as {isWebGPUBackend?:boolean}).isWebGPUBackend)throw new StartupError('webgpu')
     checkTextureSupport(renderer)
   },error=>{throw new StartupError('webgpu','',error)})
@@ -242,7 +247,7 @@ async function boot() {
   if(width!==innerWidth||height!==innerHeight||dpr!==devicePixelRatio)layout()
   window.addEventListener('resize',layout)
   window.visualViewport?.addEventListener('resize',layout)
-  let prev=performance.now(),elapsed=0,dustTime=0,primed=0
+  let prev=performance.now(),elapsed=0,dustTime=0,primed=0,rehearsed=false
   function frame(now:number) {
     const dt=Math.max(0,Math.min((now-prev)*.001,.072))
     prev=now
@@ -278,6 +283,10 @@ async function boot() {
     nose.value=transit.position
     world.traffic?.(transit.railSeconds,camera.position)
     perf.setFuture(transit.age.value>=.5)
+    if(!rehearsed&&(primed>2||!gate.waiting)){
+      rehearsed=true
+      film.prime()
+    }
     perf.begin(now)
     chooseLevels(world.scene,camera,canvas.height,quality.detail)
     if(transit.blend.value>0&&next)chooseLevels(next.scene,camera,canvas.height,quality.detail)

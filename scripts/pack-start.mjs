@@ -24,7 +24,8 @@ for(const file of readdirSync('dist'))if(/\.(glb|bin|vrm)$/.test(file))rmSync('d
 // Ask for the files of the first era while the scripts are still on their way.
 const small=[2026,2126,2226,2006].map((year,era)=>year+':'+JSON.stringify([
   ...packedOf(era),'textures/'+skyOf(era)+'.webp','textures/'+skyOf(era)+'.sky',...texturesOf(era).map(n=>'textures/start/'+n+'.webp')]))
-const early=`<script>{const f={${small.join()}},y=new URLSearchParams(location.search).get('year');self.early=new Map((f[y]??f[2006]).map(u=>['./'+u,fetch('./'+u)]));for(const r of early.values())r.catch(()=>{})}</script>`
+const early=`<script>{const f={${small.join()}},y=new URLSearchParams(location.search).get('year');self.early=new Map((f[y]??f[2006]).map(u=>['./'+u,fetch('./'+u)]));for(const r of early.values())r.catch(()=>{})}
+self.earlyDevice=(async()=>{const a=await navigator.gpu.requestAdapter({powerPreference:'high-performance',featureLevel:'compatibility'});return a.requestDevice({requiredFeatures:[...a.features]})})().catch(()=>null)</script>`
 const page=readFileSync('dist/index.html','utf8')
 assert(page.includes('<head>'))
 writeFileSync('dist/index.html',page.replace(/<meta charset[^>]*>/i,tag=>tag+early))

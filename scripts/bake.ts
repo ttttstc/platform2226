@@ -4,9 +4,12 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { buildModel, futureModel } from '../src/hangzhou'
 import { trackLevel, waterExtinction } from '../src/waterline'
 import { batchScene } from '../src/batch'
-import { overcastSun, sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
+import { sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { loadCoatings, loadSurfaces } from '../src/surface'
+
+// The light of 2006 was baked under cloud: what the sky gives, without the sun.
+const overcastSun=.035
 
 // Offline diffuse transport for the fixed time of day. Retain the actual
 // architecture, omitting sub-centimetre fittings, foliage cutouts and glass.

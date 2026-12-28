@@ -100,8 +100,8 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       const shift=Math.sin(cycle),bob=-Math.cos(cycle*2),beat=Math.sin(cycle*4)
       const breath=.0039*Math.sin(t*1.74)
       const boarding=transit.mode===0&&transit.occupied?smoothstep(-root.position.x,3.44,4.98):0
-      height=damp(height,1.563-.096*boarding-.603*crouch+walk*(bob*.026+beat*.004)+breath,39,dt)
-      roll=damp(roll,clamp(turn*.087,-.048,.048)-.013*strafe-.014*walk*shift,12,dt)
+      height=damp(height,1.563-.096*boarding-.603*crouch+walk*(bob*.011+beat*.001)+breath,39,dt)
+      roll=damp(roll,clamp(turn*.087,-.048,.048)-.013*strafe-.005*walk*shift,12,dt)
       zoom=damp(zoom,target,16,dt)
       const focusLift=.28*clamp((2.5-zoom)/1.35,0,1)
       const span=2*Math.tan(T.MathUtils.degToRad(camera.fov*.5))
@@ -137,8 +137,8 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       pivot.y=root.position.y+lerp(pivotHeight,height,fps)
       const eyePitch=pitch+.134+walk*(bob*.005+.0037*beat)+breath*.41
       camera.rotation.set(lerp(lerp(pitch,portraitPitch,blend),eyePitch,fps),
-        viewYaw+fps*(.007*shift*walk+.0014*Math.sin(t*1.22)),fps*(roll+.0018*Math.cos(t*.84)),'YXZ')
-      const sway=fps*(walk*.04*shift+.002*Math.sin(t*1.4))
+        viewYaw+fps*(.0025*shift*walk+.0014*Math.sin(t*1.22)),fps*(roll+.0018*Math.cos(t*.84)),'YXZ')
+      const sway=fps*(walk*.016*shift+.002*Math.sin(t*1.4))
       pivot.x+=Math.cos(yaw)*sway
       pivot.z-=Math.sin(yaw)*sway
       const radius=lerp(zoom,portraitRadius,blend)*(1-fps)

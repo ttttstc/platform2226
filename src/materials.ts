@@ -40,6 +40,8 @@ function roomRay(at:any,ray:any,eye:any,lo:any,hi:any){
   const far:any=max(lo.sub(at).div(d),hi.sub(at).div(d))
   return at.add(d.mul(max(0,min(far.x,min(far.y,far.z))))).sub(eye)
 }
+// Behind the locomotive of 2006, and ahead of the end wall of its last coach.
+const greenCoaches=()=>step(positionWorld.z.sub(nose),-19.95).mul(step(-274.75,positionWorld.z.sub(nose)))
 // Coordinates within the coach a point belongs to: across, above its floor, along.
 const eyes={saloon:1.5,bench:1.45}
 function coachPlace(field:T.Data3DTexture){
@@ -268,7 +270,7 @@ class StationLightingModel extends PhysicalLightingModel {
       const top=legacy?float(3.19):orbital?select(positionWorld.y.greaterThan(2.596),4.81,2.342):float(2.25)
       const rayX=positionWorld.x.add(5.99).add(top.sub(positionWorld.y).mul(sun.x/sun.y))
       const roof=smoothstep(1.46,1.61,abs(rayX)).oneMinus().mul(smoothstep(-.04,.04,top.sub(positionWorld.y)))
-      const cabin=smoothstep(1.43,1.57,abs(positionWorld.x.add(5.99))).oneMinus().mul(legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
+      const cabin=smoothstep(1.43,1.57,abs(positionWorld.x.add(5.99))).oneMinus().mul(legacy?greenCoaches():float(1))
       const cover=roof.mul(.18).add(.82).mul(cabin).mul(smoothstep(-.01,.051,top.sub(positionWorld.y))).oneMinus()
       reflectedLight.directDiffuse.mulAssign(cover)
       reflectedLight.directSpecular.mulAssign(cover)
@@ -354,7 +356,7 @@ class StationLightingModel extends PhysicalLightingModel {
       if(!this.opts.moving)light.addAssign(vec3(.115,.09,.062).mul(smoothstep(2.6,0,p.y)).mul(normalWorld.y.mul(-.45).add(.55)))
       // Diffuse spill from the carriage light strips inside the recessed glazing.
       if(this.opts.moving){
-        const inside=smoothstep(1.39,1.64,abs(p.x.add(5.99))).oneMinus()
+        const inside=smoothstep(1.39,1.64,abs(p.x.add(5.99))).oneMinus().mul(greenCoaches())
         const belt=smoothstep(-.18,.39,p.y).mul(smoothstep(1.95,2.22,p.y).oneMinus())
         const bay=sin(p.z.sub(nose).mul(5.24)).mul(.18).add(.92)
         const pool=normalWorld.y.mul(.4).add(.84).mul(bay)
@@ -374,7 +376,7 @@ class StationLightingModel extends PhysicalLightingModel {
       const h=positionWorld.y.sub(deck)
       const cover=smoothstep(1.513,1.615,abs(positionWorld.x.add(5.99))).oneMinus().mul(smoothstep(field.userData.orbital||field.userData.legacy?2.34:2.25,field.userData.orbital||field.userData.legacy?2.47:2.31,h).oneMinus())
         // The locomotive ahead of the coaches is solid; its nose stands in the open.
-        .mul(field.userData.legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
+        .mul(field.userData.legacy?greenCoaches():float(1))
       // Local metres relative to a moving 20 m coach. Both vestibules have
       // a ceiling strip, recessed seals and a bright threshold when opened.
       const sx=positionWorld.x.add(5.99)
@@ -523,10 +525,30 @@ class StationLightingModel extends PhysicalLightingModel {
       const view=positionViewDirection.transformDirection(cameraWorldMatrix)
       const reflected=view.negate().reflect(normalWorld)
       const sx=positionWorld.x.add(5.99)
+      if(this.opts.finish==='carbody'&&!field.userData.orbital&&!field.userData.legacy){
+        // Clear lacquer over the paint. The picture of the station taken from its middle is
+        // too vague for it: follow the ray to what hangs over the platform,
+        // the glazed slots between the ceilings and the rows of lamps.
+        const wave=sin(positionWorld.z.sub(nose).mul(2.9)).mul(.5).add(sin(positionWorld.z.sub(nose).mul(1.13).add(positionWorld.y.mul(2)))).mul(.0035)
+        const ray=normalize(reflected.add(vec3(0,wave,wave.mul(.6)))).toVar()
+        const far=float(7.35).sub(positionWorld.y).div(max(.04,ray.y)).toVar()
+        const hit=positionWorld.add(ray.mul(far)).toVar(),soft=far.mul(.028).add(.05)
+        const band=(x:number,half:number)=>smoothstep(float(half).sub(soft),float(half).add(soft),abs(hit.x.sub(x))).oneMinus()
+        const open=smoothstep(6,9,hit.z).oneMinus().toVar()
+        const slots=band(-3.13,.62).add(band(3.13,.62)).add(band(-13.8,.62)).min(1).mul(open)
+        const lamps=band(-4.36,.05).add(band(-.92,.05)).add(band(.92,.05)).add(band(-6.68,.05)).add(band(-9.25,.05)).min(1)
+          .mul(float(.1).div(soft.add(.05))).mul(open.mul(.6).add(.4))
+        const above=vec3(1.75,1.95,2.15).mul(slots).add(vec3(1.9,1.8,1.6).mul(lamps)).mul(smoothstep(-.01,.06,ray.y))
+        const glance=float(1).sub(clamp(dot(view,normalWorld),0,1))
+        const lustre=pow4(glance).mul(glance).mul(.9).add(.05)
+        const outside=smoothstep(1.6,1.68,abs(positionWorld.x.add(5.99))).max(smoothstep(3.1,3.3,positionWorld.y))
+        const specular=builder.context.reflectedLight.indirectSpecular
+        specular.addAssign(above.mul(lustre).mul(outside))
+      }
       const upper=field.userData.orbital?smoothstep(2.59,2.63,positionWorld.y):float(0)
       const ceiling=field.userData.legacy?float(3.17):field.userData.orbital?mix(2.307,4.776,upper):float(2.2)
       const room=smoothstep(1.534,1.608,abs(sx)).oneMinus().mul(smoothstep(.012,.132,ceiling.sub(positionWorld.y)))
-        .mul(field.userData.legacy?step(positionWorld.z.sub(nose),-19.95):float(1))
+        .mul(field.userData.legacy?greenCoaches():float(1))
       const toLamp=ceiling.sub(positionWorld.y).div(max(.05,reflected.y))
       const strip=abs(abs(sx.add(toLamp.mul(reflected.x))).sub(mix(1.08,.827,upper)))
       const near=smoothstep(.02,roughness.mul(1.1).add(.12),strip).oneMinus()
@@ -942,9 +964,9 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       }
     }
     if(this.opts.organic&&this.opts.field.userData.legacy){
-      // Camphor trees in January, seen through town haze: dull olive, never lime.
+      // Camphor trees in January: dull olive, never lime, even with the sun behind them.
       const grey=dot(diffuseColor.rgb,vec3(.213,.715,.072))
-      diffuseColor.rgb.assign(mix(vec3(grey),diffuseColor.rgb,.46).mul(vec3(.79,.75,.68)))
+      diffuseColor.rgb.assign(mix(vec3(grey),diffuseColor.rgb,.36).mul(vec3(.56,.54,.5)))
     }
     if(this.opts.field.userData.orbital){
       const neutral=dot(diffuseColor.rgb,vec3(.213,.715,.072))
@@ -965,7 +987,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const y=legacy?positionWorld.y.sub(.817):positionWorld.y
       const foot=smoothstep(.16,.39,abs(sx.sub(.23))).mul(smoothstep(.01,.65,y).oneMinus())
       const rack=smoothstep(.86,1.4,abs(sx)).mul(smoothstep(.03,.4,abs(y.sub(legacy||this.opts.field.userData.orbital?1.97:1.704))).oneMinus())
-      const coach=legacy?step(positionWorld.z.sub(nose),-19.95):float(1)
+      const coach=legacy?greenCoaches():float(1)
       diffuseColor.rgb.mulAssign(float(1).sub(foot.mul(.51).add(rack.mul(.36)).mul(coach)))
       if(legacy){
         const z=positionWorld.z.sub(nose).add(32.75)
@@ -998,6 +1020,9 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         weather,aggregate,isFloor,finish==='enamel'
       ).toVar()
     }
+
+    // Years of brake dust and soot drawn along behind the last coach.
+    if(this.opts.moving&&this.opts.field.userData.legacy)diffuseColor.rgb.mulAssign(step(positionWorld.z.sub(nose),-274.75).mul(.66).oneMinus())
 
     this.roughnessNode=roughVar
     this.metalnessNode=metalVar

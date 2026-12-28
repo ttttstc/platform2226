@@ -39,6 +39,15 @@ const HALTON:readonly [number,number][]=[
   [.5-1/16, .5-8/9],
 ]
 
+// 2026 and 2126 have clean halls with the sky or a city beyond, and 2006 a grey winter
+// sky without any sun to throw a shaft. 2226 has its own haze in the water pass.
+export const moods:{air:[number,number,number,number],color:[number,number,number],shafts:[number,number,number]}[]=[
+  {air:[45,.007,.55,.45],color:[.38,.46,.58],shafts:[2.3,1.95,1.5]},
+  {air:[40,.014,.8,.75],color:[.2,.29,.45],shafts:[2,1.2,.48]},
+  {air:[0,0,0,0],color:[0,0,0],shafts:[.94,.98,.89]},
+  {air:[28,.007,.5,.5],color:[.51,.57,.64],shafts:[1,.557,.187]}
+]
+
 export type World={era:number,scene:T.Scene,sun:T.DirectionalLight}
 export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, first:World, weather:AgeMaps,avatar?:ReturnType<typeof createAvatar>) {
   const useRG11B10=renderer.hasFeature('rg11b10ufloat-renderable')
@@ -92,6 +101,16 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const overcast=uniform(0)
   let adapted=0,glare=0
   const toSRGB=uniform(1)
+
+  // The air of each era: where it starts to show, how fast it closes in, how much of a
+  // distant wall it can hide and how much colour it takes; then its own colour.
+  const air=uniform(new T.Vector4()),airColor=uniform(new T.Vector3())
+  const shafts=uniform(new T.Vector3())
+  // Reciprocal of the distance in focus, held in a single pixel and followed over time.
+  const focus=[0,1].map(()=>new T.RenderTarget(1,1,{depthBuffer:false,samples:0,format:T.RedFormat,type:T.FloatType,
+    minFilter:T.NearestFilter,magFilter:T.NearestFilter}))
+  let focusAt=0
+  const heldFocus=texture(focus[0].texture),priorFocus=texture(focus[0].texture),pull=uniform(1),lensU=uniform(0)
 
   const downTexel=uniform(new T.Vector2())
   const downFrame=texture(frame.texture)
@@ -231,12 +250,35 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     return vec4(ao,p.z.negate(),0,1)
   })())
 
+  // Distance takes contrast and colour out of things and lays the blue of the air over
+  // them, warmer towards the sun. It thins out with height. The sky has it already.
+  const aerial=Fn(([color,p]:[any,any])=>{
+    const dist=length(p),ray=p.div(max(dist,.0001))
+    const height=(cameraWorld.mul(vec4(p.mul(.5),1)) as any).y
+    const veil=exp(max(0,dist.sub(air.x)).mul(air.y).mul(exp(max(0,height).mul(-.021))).negate()).oneMinus().mul(step(dist,400))
+    const grey=dot(color,vec3(.24,.68,.08))
+    const glow=pow(max(0,dot(ray,sunDirViewU)),5).mul(.2).mul(overcast.oneMinus())
+    const tint=mix(airColor,vec3(1.3,1.17,.98).mul(airColor.y),glow)
+    return mix(mix(color,vec3(grey),veil.mul(air.w)),tint,veil.mul(air.z))
+  })
+
+  // The lens settles on whatever lies in the middle of the picture.
+  const focusPass=quad(Fn(()=>{
+    const near=float(0).toVar()
+    for(let i=0;i<9;i++){
+      const r=i?.028:0,a=i*.7854
+      near.addAssign(float(1).div(max(readLinearZ(vec2(.5+Math.cos(a)*r*.6,.5+Math.sin(a)*r)),.3)).div(9))
+    }
+    return vec4(mix(priorFocus.sample(vec2(.5)).level(lod0).r,near,pull),0,0,1)
+  })())
+
   // Contact shade goes in ahead of the temporal resolve. Laid over the resolved
   // picture, its moving depth and dither would leave every edge trembling.
   const shade=quad(Fn(()=>{
     const u=stNode()
     const c=clamp(floor(vec2(u.x,u.y.oneMinus()).mul(res)),vec2(0),maxCoord)
-    return vec4(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,point(u)),1)
+    const p=point(u).toVar()
+    return vec4(aerial(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,p),p),1)
   })())
 
   // Volumetric shafts pass
@@ -248,14 +290,17 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const stepSun:any=vec3(viewToSunU.mul(viewLocal)).mul(d.div(32))
     const u=sunStartU.add(stepSun.mul(noise(fragCoord()))).toVar()
     const lit=float(0).toVar()
-    Loop(32,()=>{
-      const cmp:any=shadowTex.sample(u.xy).compare(u.z)
-      lit.addAssign(cmp)
-      u.addAssign(stepSun)
+    // Nothing throws a shaft under an unbroken cloud.
+    If(overcast.lessThan(.5),()=>{
+      Loop(32,()=>{
+        const cmp:any=shadowTex.sample(u.xy).compare(u.z)
+        lit.addAssign(cmp)
+        u.addAssign(stepSun)
+      })
     })
     const phase=float(1).div(float(.056).add(max(0,float(1).sub(dot(viewLocal,sunDirViewU)))))
     const fog=lit.div(32).mul(d).mul(float(.00052).add(phase.mul(.0004)))
-    return vec4(mix(vec3(1,.557,.187),vec3(.94,.98,.89),abandoned).mul(fog),p.z.negate())
+    return vec4(shafts.mul(fog),p.z.negate())
   })())
 
   // Bloom downsample passes (separate first-stage threshold to avoid per-tap branch on levels 1..4)
@@ -452,6 +497,38 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     return out
   })
 
+  // A lens focused on something within arm's reach lets the background go soft. It is
+  // stopped down again as soon as one looks further away, so the station stays sharp.
+  const defocus=Fn(([u,z,center]:[any,any,any])=>{
+    const out=center.toVar()
+    If(lensU.greaterThan(0),()=>{
+      const f=heldFocus.sample(vec2(.5)).level(lod0).r.toVar()
+      const open=smoothstep(.28,.62,f).mul(lensU).toVar()
+      If(open.greaterThan(0),()=>{
+        const spread=(d:any)=>{
+          const off=f.sub(float(1).div(max(d,.05)))
+          return min(select(off.greaterThan(0),max(0,off.sub(.07)),max(0,off.negate().sub(.25)).mul(.25)).mul(open).mul(.0105),.0095)
+        }
+        const radius=spread(z).toVar()
+        If(radius.greaterThan(px.y),()=>{
+          const turn=noise(fragCoord()).mul(6.283)
+          const sum=center.toVar(),n=float(1).toVar()
+          const aspect=px.x.div(px.y)
+          Loop(12,({i})=>{
+            const t=float(i).add(.75).div(12).sqrt()
+            const a=float(i).mul(2.39996).add(turn)
+            const q=u.add(vec2(cos(a).mul(aspect),sin(a)).mul(t).mul(radius))
+            const w=smoothstep(t.mul(.5),t.mul(.95).add(.01),spread(readLinearZ(q)).div(radius))
+            sum.addAssign(sceneHDR.sample(rtUV(q)).level(lod0).rgb.mul(w))
+            n.addAssign(w)
+          })
+          out.assign(mix(center,sum.div(n),smoothstep(1,2.2,radius.div(px.y))))
+        })
+      })
+    })
+    return out
+  })
+
   const sunlight=Fn(([u]:[any])=>{
     const out=vec3(0).toVar()
     If(sunUV.z.greaterThanEqual(.01).and(max(abs(sunUV.x.sub(.5)),abs(sunUV.y.sub(.5))).lessThanEqual(.49)),()=>{
@@ -513,6 +590,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     ).toVar()
     const p=point(u).toVar()
     If(hasMotionU.greaterThan(.5),()=>{pixel.assign(expose(u,p,pixel))})
+    pixel.assign(defocus(u,p.z.negate(),pixel))
     // Polished stone shares the puddle camera, with a broader reflection lobe.
     If(granite.greaterThan(.5),()=>{
       const at=cameraWorld.mul(vec4(p,1)).xyz
@@ -531,7 +609,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         // The planar mirror contains only station geometry. Occlude part of
         // its bright sky strip where the walker's body blocks that light.
         const cover=mix(float(.57),float(1),avatarVisibility(at))
-        pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.428,.96)).mul(cover)))
+        pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.58,.96)).mul(cover)))
       })
     })
     const flare=blurTex[0].sample(uvRT).level(lod0).rgb.mul(.25)
@@ -593,6 +671,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     sunDirU.value.copy(after?summerSun:sunDir)
     shadowTex.value=world.sun.shadow.map!.depthTexture!
     worldToSun.value.copy(world.sun.shadow.matrix)
+    const mood=moods[world.era]
+    air.value.set(...mood.air)
+    airColor.value.set(...mood.color)
+    shafts.value.set(...mood.shafts)
     abandoned.value=after?1:0
     granite.value=world.era===0?1:world.era===1?2:0
     overcast.value=world.era===3?1:0
@@ -664,6 +746,15 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   function finish(after:boolean,output:T.RenderTarget|null,resetTAA=false){
     renderer.setRenderTarget(linearZ)
     resolveZ.render(renderer)
+    lensU.value=output===null&&!after?1:0
+    if(lensU.value){
+      pull.value=resetTAA?1:1-Math.exp(-5*Math.max(0,deltaU.value))
+      priorFocus.value=focus[focusAt].texture
+      focusAt=1-focusAt
+      renderer.setRenderTarget(focus[focusAt])
+      focusPass.render(renderer)
+      heldFocus.value=focus[focusAt].texture
+    }
     renderer.setRenderTarget(aoRT)
     aoPass.render(renderer)
     renderer.setRenderTarget(flooded)

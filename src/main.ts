@@ -16,7 +16,7 @@ import { perfMonitor } from './perf'
 import { chooseLevels, simplify } from './lod'
 import { adaptiveQuality } from './quality'
 import { lightMaterials, loadProbes } from './materials'
-import { optics } from './optics'
+import { moods,optics } from './optics'
 import { walker } from './walk'
 import { operations } from './operations'
 import { dust } from './dust'
@@ -159,7 +159,7 @@ async function boot() {
     if(!transit.future)transit.times[first]=8.4
     walk.listen()
   })
-  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera,quality}})
+  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera,quality,moods}})
   let prevMode=transit.mode
   boundaries(prevMode)
   let platformLens=61

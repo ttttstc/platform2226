@@ -27,7 +27,7 @@ import { pondPlants } from './pond'
 import { riverGrass } from './rivergrass'
 import { preloadPlants } from './plantAtlas'
 import { shoals } from './fish'
-import { coachCenters,oldCenters,stopZ,transit,years } from './transit'
+import { arrival,coachCenters,oldCenters,schedule,stopZ,transit,years } from './transit'
 
 import { nextFrame, paceBackground, prefetchStation, yieldPage } from './startup'
 
@@ -284,7 +284,14 @@ async function boot() {
     const world=worlds[transit.mode],next=worlds[transit.next]
     world.particles?.(transit.future?elapsed:dustTime)
     world.nature(elapsed)
-    if(transit.blend.value>0)next?.nature(elapsed)
+    if(transit.blend.value>0&&next){
+      next.nature(elapsed)
+      // The era behind the front keeps its own timetable, not that of the train on screen.
+      const {open,position}=transit
+      transit.open=0;transit.position=schedule(arrival).z
+      next.traffic?.(arrival,camera.position)
+      transit.open=open;transit.position=position
+    }
     const lens=transit.occupied?Math.max(70,platformLens):platformLens
     if(camera.fov!==lens){
       camera.fov=T.MathUtils.damp(camera.fov,lens,7.5,dt)

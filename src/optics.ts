@@ -7,7 +7,7 @@ import {
   uv, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
 import { sunDir, summerSun, nose, trainLength, craftAt, craftStep } from './daylight'
-import { transit, reveal, collapse } from './transit'
+import { arrival, transit, reveal, collapse, schedule } from './transit'
 import { createTimeFrontTSL, lensCurve } from './chronology'
 import { createShallowsTSL, reflectionView } from './water'
 import { ripples } from './waterline'
@@ -941,7 +941,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
           presentClip.value.copy(currentVP)
         }
         if(opening||turn===1||arrived){
+          const front=nose.value
+          nose.value=next.era===2?-180:schedule(arrival).z
           renderWorld(next,ruins)
+          nose.value=front
           ruinsClip.value.copy(currentVP)
         }
         renderer.setRenderTarget(null)

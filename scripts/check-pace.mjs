@@ -31,7 +31,8 @@ try{
   transit.setAuto(true);transit.select(0);transit.occupied=true;stroll();run(300)
   expect('no steps aboard',transit.steps===0&&transit.mode===0);transit.occupied=false
   // Choosing manual during the approach of an automatic change calls it off.
-  transit.select(0);stroll();run(400,()=>transit.seconds>3)
+  // The train has just left, so the long change with the black hole is under way.
+  transit.times[0]=40;transit.select(0);stroll();run(400,()=>transit.seconds>3)
   transit.setAuto(false);run(60)
   expect('manual cancels a change',transit.mode===0&&transit.seconds<0)
   transit.setAuto(true)

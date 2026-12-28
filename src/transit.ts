@@ -9,11 +9,15 @@ export const coachCenters=Array.from({length:5},(_,i)=>stopZ-17.25-20*(i+2))
 export const doorPositions=coachCenters.flatMap(z=>doorOffsets.map(t=>z+t))
 export const doorHalf=.42
 const {smoothstep}=MathUtils
-const hold=14,close=36,exit=38,period=68
+const hold=14,close=36,exit=38,period=84
+// Half way between two calls the consist is out of sight at one end and joins the other.
+const turn=(exit+period+hold)/2
+// Every era is entered with an empty platform, its train still far down the line.
+export const arrival=period-12
 // Position and opening are functions of one clock, including the bridge.
 export function schedule(t:number){
   const brake=9
-  const before=Math.max(0,hold-t),after=Math.max(0,t-exit)
+  const before=t>turn?hold+period-t:Math.max(0,hold-t),after=t>turn?0:Math.max(0,t-exit)
   const dt=Math.max(before,after)
   const distance=trainSpeed*(dt>brake?dt-brake/2:dt*dt/(2*brake))
   return {z:stopZ+(before?-distance:distance),speed:trainSpeed*Math.min(1,dt/brake),
@@ -22,7 +26,7 @@ export function schedule(t:number){
 export const years=[2026,2126,2226,2006]
 // Walking is the clock of the journey: footfalls on the platform add up, and the
 // next era arrives with the last of them, wherever the train is.
-export const stepGoal=80
+export const stepGoal=60
 // The black hole needs an empty track for its fifteen seconds. While a train
 // calls, the eras change with the shorter time front instead.
 const clearFrom=exit+1
@@ -31,7 +35,7 @@ export const oldDoors=oldCenters.flatMap(z=>[z-11.407,z+11.407]).filter(z=>Math.
 export const transit={
   ready:(_era:number)=>true,failed:new Set<number>(),pending:-1,pendingManual:false,steps:0,
   get next(){return (this.mode+1)%years.length},
-  level:0,mode:0,times:years.map(()=>0),running:true,railSeconds:0,seconds:-1,impactZ:0,
+  level:0,mode:0,times:years.map(()=>arrival),running:true,railSeconds:0,seconds:-1,impactZ:0,
   // With auto off the eras change only when the visitor asks (T, 1-4 or the button).
   auto:true,future:false,manual:false,occupied:false,age:uniform(0),blend:uniform(0),
   field:uniform(new Vector4(-1,0,0,0)).setGroup(renderGroup),
@@ -78,8 +82,14 @@ export const transit={
   },
   restart(){
     this.occupied=false
-    this.times.fill(0)
+    this.times.fill(arrival)
     this.select(this.mode===3?3:0,false)
+  },
+  // The far side of a crossing.
+  arrive(){
+    const next=this.next
+    this.times[next]=arrival
+    this.select(next)
   },
   sync(){
     const train=schedule(this.clock)
@@ -110,7 +120,7 @@ export const transit={
       // Leaving 2006, the tickets take to the air before the front moves.
       const from=years[this.mode]===2006?1.7:0
       this.blend.value=smoothstep(this.seconds,from,from+4.8)
-      if(this.seconds>=from+4.8)this.select(this.next)
+      if(this.seconds>=from+4.8)this.arrive()
       return
     }
     this.times[this.mode]+=dt
@@ -127,7 +137,7 @@ export const transit={
     this.sync()
     if(this.pending>=0||!this.ready(this.next))return
     if(this.seconds<0&&this.strolled){
-      if(this.clock<clearFrom||this.clock>period-9){
+      if(this.clock<clearFrom||this.clock>period-26){
         this.pending=this.next
         this.pendingManual=true
         return
@@ -143,11 +153,7 @@ export const transit={
     this.field.value.set(t,night,size,this.impactZ)
     this.blend.value=smoothstep(t,collapse-1.7,duration)
     if(this.mode===1)this.age.value=this.blend.value
-    if(t>=duration){
-      const next=this.next
-      this.times[next]=0
-      this.select(next,false)
-    }
+    if(t>=duration)this.arrive()
   }
 }
 export function tremor(t:number,hit:number){

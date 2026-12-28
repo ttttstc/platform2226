@@ -873,6 +873,9 @@ async function cabinDetail(scene:T.Scene,train:T.Group,nearRaw:T.Group,farRaw:T.
     for(const cabin of cabins)cabin.visible=false
     for(const car of shells){
       const dz=Math.abs(local.z-car.z)
+      // Along the train the posts between its windows close up: these seats are out of sight.
+      const lost=dz>42&&Math.abs(local.x)>1.6
+      for(const m of car.seats)m.hidden=lost
       car.b.visible=dz>=13
       for(const m of car.walls)m.hidden=!car.b.visible
       if(!car.b.visible){

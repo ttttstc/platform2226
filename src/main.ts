@@ -13,7 +13,7 @@ import { coatingsOf, skyOf, texturesOf } from './assets'
 import { loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
 import { compressCanvases, prewarmCompression, releaseCompression, releaseUploadedCpuMemory } from './compress'
 import { perfMonitor } from './perf'
-import { chooseLevels, simplify } from './lod'
+import { chooseLevels, plainMirrors, simplify } from './lod'
 import { adaptiveQuality } from './quality'
 import { nearestFirst } from './order'
 import { showWhole } from './fleet'
@@ -156,7 +156,11 @@ async function boot() {
   ui.syncPerf(perf.visible)
   const quality=adaptiveQuality(renderer,()=>layout())
   // F or the buttons still choose the drawn reflection.
-  if(quality.shared)ui.setReflections(true)
+  if(quality.shared){
+    ui.setReflections(true)
+    plainMirrors()
+    film.mirror=.42
+  }
   const walk=walker(canvas,camera,ui)
   const {gate}=ui
   gate.onEnter(()=>{

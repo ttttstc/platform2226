@@ -5,9 +5,11 @@ import type { LodJob } from './lod.worker'
 import { arrange } from './fleet'
 import { puddleLevel } from './waterline'
 
-// Largest departure from the full shape, in metres. The mirror in the floor is
-// drawn at half resolution and then blurred, so it always takes the last one.
-const errors=[.01,.035]
+// Largest departure from the full shape, in metres. The mirror in the floor is drawn at
+// half resolution and then blurred, so it never needs the finest ones.
+const errors=[.01,.035,.1]
+let mirrored=2
+export const plainMirrors=()=>{mirrored=3}
 type Item={mesh:T.Mesh,full:T.BufferGeometry,levels:T.BufferGeometry[],sphere:T.Sphere}
 const items=new WeakMap<T.Scene,Item[]>()
 const v=new T.Vector3()
@@ -113,4 +115,4 @@ export function chooseLevels(scene:T.Scene,camera:T.PerspectiveCamera,height:num
     mesh.geometry=level?levels[level-1]:full
   }
 }
-export const mirrorLevel=(mesh:T.Mesh)=>(mesh.userData.lod as Item|undefined)?.levels[errors.length-1]
+export const mirrorLevel=(mesh:T.Mesh)=>(mesh.userData.lod as Item|undefined)?.levels[mirrored-1]

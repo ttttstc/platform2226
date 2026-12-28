@@ -22,7 +22,7 @@ export function schedule(t:number){
 export const years=[2026,2126,2226,2006]
 // Walking is the clock of the journey: footfalls on the platform add up, and the
 // next era arrives with the last of them, wherever the train is.
-export const stepGoal=120
+export const stepGoal=80
 // The black hole needs an empty track for its fifteen seconds. While a train
 // calls, the eras change with the shorter time front instead.
 const clearFrom=exit+1

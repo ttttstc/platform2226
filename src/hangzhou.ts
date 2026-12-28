@@ -595,7 +595,14 @@ function exitBay(g:T.Group,sign:ReturnType<typeof signMaterials>){
   }
   box(g,tile,0,6.796,z,56,.082,7.36)
   for(const x of [-17.04,0,17.04]){
-   for(let k=0;k<42;k++)box(g,fin,x,6.627,z-3.534+k*.172,6.5,.224,.053)
+   for(let k=0;k<42;k++){
+     // Far off a blade is thinner than a pixel. Its flanks take nearly the light of its
+     // lower edge, or the two would flicker against each other. Its size scales them back.
+     const blade=box(g,fin,x,6.627,z-3.534+k*.172,6.5,.224,.053)
+     blade.geometry=blade.geometry.clone()
+     const n=blade.geometry.attributes.normal
+     for(let v=0;v<n.count;v++)if(Math.abs(n.getZ(v))>.5)n.setXYZ(v,0,-.9*.224,Math.sign(n.getZ(v))*.436*.053)
+    }
    for(const a of [-1,1]){
     box(g,wall,x+a*3.35,6.608,z,.2,.259,7.4)
     for(const b of [-1,1]){

@@ -15,6 +15,7 @@ import { compressCanvases, prewarmCompression, releaseCompression, releaseUpload
 import { perfMonitor } from './perf'
 import { chooseLevels, simplify } from './lod'
 import { adaptiveQuality } from './quality'
+import { nearestFirst } from './order'
 import { lightMaterials, loadProbes } from './materials'
 import { moods,optics } from './optics'
 import { walker } from './walk'
@@ -72,6 +73,7 @@ async function boot() {
   // Post-processing film/crossing passes perform display sRGB encoding and
   // sRGB-space grain themselves, so write directly to the swapchain.
   renderer.outputColorSpace=T.LinearSRGBColorSpace
+  nearestFirst(renderer)
   // A lost WebGPU device can leave pending startup work unanswered.
   let lost=false
   const onLost=()=>{
@@ -150,8 +152,8 @@ async function boot() {
   const perf=perfMonitor(renderer,showPerf,layout)
   ui.bindPerf(()=>perf.toggle())
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
-  ui.syncPerf(showPerf)
-  const quality=adaptiveQuality(()=>layout())
+  ui.syncPerf(perf.visible)
+  const quality=adaptiveQuality(renderer,()=>layout())
   const walk=walker(canvas,camera,ui)
   const {gate}=ui
   gate.onEnter(()=>{
@@ -173,10 +175,12 @@ async function boot() {
     platformLens=camera.fov
     camera.updateProjectionMatrix()
     const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
-    const scale=(!isMobile && perf.pixelRatio) || auto*Math.sqrt(quality.pixels)
-    film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)))
+    const scale=(!isMobile && perf.pixelRatio) || auto
+    perf.drawn=!isMobile&&perf.pixelRatio?1:quality.inner
+    film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)),!isMobile&&perf.pixelRatio?1:quality.inner)
   }
   const width=innerWidth,height=innerHeight,dpr=devicePixelRatio
+  quality.guess(Math.min(3500000,width*height*Math.min(1.6,dpr)**2))
   layout()
   // The visitor can walk as soon as the selected year has final-quality light,
   // shadows, interior, mirrors and post-processing. Keep other kits off its path.
@@ -290,7 +294,9 @@ async function boot() {
     perf.begin(now)
     chooseLevels(world.scene,camera,canvas.height,quality.detail)
     if(transit.blend.value>0&&next)chooseLevels(next.scene,camera,canvas.height,quality.detail)
+    quality.begin()
     film.draw(elapsed,speed,world,next)
+    quality.end()
     perf.end(now)
     quality.frame(now,!queue.length&&!warming&&transit.blend.value===0)
     // Compile one world at a time, prioritising a requested destination.

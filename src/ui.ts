@@ -5,7 +5,7 @@ import { ticketGate } from './intro'
 
 const messages={
   controls:{reflectionTitle:'水面反射',planar:'平面',ratioAuto:'自动'},
-  touch:{crouch:'下蹲',mute:'静音',restart:'重置',perf:'画质'},
+  touch:{crouch:'下蹲',mute:'静音',restart:'重置',perf:'帧率'},
   touchCanvas:'杭州东站站台。左侧摇杆移动，拖动画面环顾。',
   canvas:'杭州东站站台。点击开始，WASD 移动，鼠标环顾，T 切换年代，G 选择自动或手动切换，数字键 1、2、3、4 直达 2026、2126、2226、2006。',
   webgpu:'请使用支持 WebGPU 的浏览器并开启硬件加速。',

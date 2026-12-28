@@ -50,11 +50,11 @@ const HALTON:readonly [number,number][]=[
 
 // 2026 and 2126 have clean halls with the sky or a city beyond, and 2006 a grey winter
 // sky without any sun to throw a shaft. 2226 has its own haze in the water pass.
-export const moods:{air:[number,number,number,number],color:[number,number,number],shafts:[number,number,number]}[]=[
-  {air:[45,.007,.55,.45],color:[.38,.46,.58],shafts:[2.3,1.95,1.5]},
-  {air:[40,.014,.8,.75],color:[.2,.29,.45],shafts:[2,1.2,.48]},
-  {air:[0,0,0,0],color:[0,0,0],shafts:[.94,.98,.89]},
-  {air:[28,.007,.5,.5],color:[.51,.57,.64],shafts:[1,.557,.187]}
+export const moods:{air:[number,number,number,number],sky:[number,number,number],color:[number,number,number],shafts:[number,number,number]}[]=[
+  {air:[45,.006,.42,.45],sky:[.6,.62,1.5],color:[.27,.33,.42],shafts:[2.3,1.95,1.5]},
+  {air:[40,.012,.7,.75],sky:[.5,.75,1.3],color:[.2,.29,.45],shafts:[2,1.2,.48]},
+  {air:[0,0,0,0],sky:[0,1,1],color:[0,0,0],shafts:[.94,.98,.89]},
+  {air:[28,.0055,.42,.5],sky:[.72,.5,1.25],color:[.29,.32,.35],shafts:[1,.557,.187]}
 ]
 
 export type World={era:number,scene:T.Scene,sun:T.DirectionalLight}
@@ -115,7 +115,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
 
   // The air of each era: where it starts to show, how fast it closes in, how much of a
   // distant wall it can hide and how much colour it takes; then its own colour.
-  const air=uniform(new T.Vector4()),airColor=uniform(new T.Vector3())
+  const air=uniform(new T.Vector4()),airColor=uniform(new T.Vector3()),skyTone=uniform(new T.Vector3())
   const shafts=uniform(new T.Vector3())
   // Reciprocal of the distance in focus, held in a single pixel and followed over time.
   const focus=[0,1].map(()=>new T.RenderTarget(1,1,{depthBuffer:false,samples:0,format:T.RedFormat,type:T.FloatType,
@@ -263,8 +263,17 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
 
   // Distance takes contrast and colour out of things and lays the blue of the air over
   // them, warmer towards the sun. It thins out with height. The sky has it already.
-  const aerial=Fn(([color,p]:[any,any])=>{
+  const aerial=Fn(([given,p]:[any,any])=>{
+    const color=vec3(given).toVar()
     const dist=length(p),ray=p.div(max(dist,.0001))
+    // Exposed for the shade of the roofs, a bright sky would lose every cloud. Hold it back as
+    // a photographer's graduated filter does; only the sun itself stays white.
+    If(dist.greaterThan(400).and(skyTone.x.greaterThan(0)),()=>{
+      const l=max(dot(color,vec3(.24,.68,.08)),.0001)
+      const vivid=max(mix(vec3(l),color,overcast.oneMinus().mul(.55).add(1)),vec3(0))
+      const held=vivid.mul(skyTone.x.mul(pow(l.div(skyTone.y),skyTone.z)).div(l))
+      color.assign(mix(held,color,max(smoothstep(4,14,l),transitU.y)))
+    })
     const height=(cameraWorld.mul(vec4(p.mul(.5),1)) as any).y
     const veil=exp(max(0,dist.sub(air.x)).mul(air.y).mul(exp(max(0,height).mul(-.021))).negate()).oneMinus().mul(step(dist,400))
     const grey=dot(color,vec3(.24,.68,.08))
@@ -283,13 +292,63 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     return vec4(mix(priorFocus.sample(vec2(.5)).level(lod0).r,near,pull),0,0,1)
   })())
 
+  const sampleBilateralVolume=Fn(([u,pz]:[any,any])=>{
+    const f=vec2(u.x,u.y.oneMinus()).mul(raysRes).sub(.5)
+    const base=floor(f)
+    const frac=clamp(f.sub(base),vec2(0),vec2(1))
+    const invDepth=float(1).div(max(pz,.5))
+    const sumRGB=vec3(0).toVar()
+    const sumW=float(0).toVar()
+    const accum=(ox:number,oy:number,sw:any)=>{
+      const ic=ivec2(clamp(base.add(vec2(ox,oy)),vec2(0),raysMaxCoord))
+      const s=textureLoad(rays.texture,ic)
+      const dz=abs(s.a.sub(pz)).mul(invDepth)
+      const w=sw.div(float(.004).add(dz.mul(dz).mul(120)))
+      sumRGB.addAssign(s.rgb.mul(w))
+      sumW.addAssign(w)
+    }
+    const fx=frac.x, fy=frac.y, ifx=fx.oneMinus(), ify=fy.oneMinus()
+    accum(0,0,ifx.mul(ify))
+    accum(1,0,fx.mul(ify))
+    accum(0,1,ifx.mul(fy))
+    accum(1,1,fx.mul(fy))
+    return sumRGB.div(sumW)
+  })
+
   // Contact shade goes in ahead of the temporal resolve. Laid over the resolved
   // picture, its moving depth and dither would leave every edge trembling.
   const shade=quad(Fn(()=>{
     const u=stNode()
     const c=clamp(floor(vec2(u.x,u.y.oneMinus()).mul(res)),vec2(0),maxCoord)
     const p=point(u).toVar()
-    return vec4(aerial(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,p),p),1)
+    const pixel=vec3(aerial(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,p),p)).toVar()
+    // Polished stone shares the puddle camera, with a broader reflection lobe. It is laid on
+    // before the frames are put together: afterwards the depth of each frame, a fraction of a
+    // pixel off, would make the floor sparkle.
+    If(granite.greaterThan(.5),()=>{
+      const at=cameraWorld.mul(vec4(p,1)).xyz
+      If(abs(at.y).lessThan(.12).and(abs(at.x).lessThan(3.008).or(abs(at.x).greaterThan(12.65))),()=>{
+        // Crystals smaller than a pixel must average out, not sparkle.
+        const fleck=noise(floor(at.xz.mul(390))).sub(.5).mul(smoothstep(1.4,3.6,p.z.negate()).oneMinus())
+        const face=noise(floor(at.xz.div(.8))).sub(.5)
+        const steelFloor=granite.greaterThan(1.5)
+        const uvG=u.add(vec2(fleck.mul(.001),fleck.mul(.005).add(face.mul(.0045))).mul(select(steelFloor,2.7,1)))
+        // Polished stone is slightly wavy, so a lamp becomes one long soft streak.
+        const lobe=face.mul(.5).add(1).mul(smoothstep(2,14,p.z.negate()).mul(.7).add(.5))
+        const mirror=(offset:number)=>min(reflected.puddleMirror.sample(uvG.add(vec2(0,float(offset).mul(lobe)))).level(lod0).rgb,vec3(2.6))
+        const shine=mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055))
+        const f=pow(clamp(float(1).sub(abs(cameraWorld.mul(vec4(normalize(p),0)).y)),0,1),4)
+        const amount=f.mul(.175).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus())
+        // The planar mirror contains only station geometry. Occlude part of
+        // its bright sky strip where the walker's body blocks that light.
+        const cover=mix(float(.57),float(1),avatarVisibility(at))
+        pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.58,.96)).mul(cover)))
+      })
+    })
+    // The shafts are sampled with noise that only settles when frames are put together.
+    // Seen against the open sky they all but disappear.
+    const beam=sampleBilateralVolume(u,p.z.negate()).mul(overcast.mul(.93).oneMinus()).mul(select(p.z.lessThan(-400),.25,1))
+    return vec4(pixel.add(beam.mul(mix(vec3(1),vec3(.42,.17,.074).mul(transitU.z),transitU.y))),1)
   })())
 
   // Volumetric shafts pass
@@ -299,7 +358,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const d=min(39,len)
     const viewLocal=p.div(max(len,.0001))
     const stepSun:any=vec3(viewToSunU.mul(viewLocal)).mul(d.div(32))
-    const u=sunStartU.add(stepSun.mul(noise(fragCoord()))).toVar()
+    const u=sunStartU.add(stepSun.mul(noise(fragCoord().add(ditherU.mul(5.588238))))).toVar()
     const lit=float(0).toVar()
     // Nothing throws a shaft under an unbroken cloud.
     If(overcast.lessThan(.5),()=>{
@@ -402,13 +461,15 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const tc0=tc1.sub(1).mul(outPx)
     const tc3=tc1.add(2).mul(outPx)
     const tc12=tc1.add(w2.div(w12)).mul(outPx)
-    const s0=taaHistTex.sample(vec2(tc12.x,tc0.y)).level(lod0).rgb.mul(w12.x.mul(w0.y))
-    const s1=taaHistTex.sample(vec2(tc0.x,tc12.y)).level(lod0).rgb.mul(w0.x.mul(w12.y))
-    const s2=taaHistTex.sample(vec2(tc12.x,tc12.y)).level(lod0).rgb.mul(w12.x.mul(w12.y))
-    const s3=taaHistTex.sample(vec2(tc3.x,tc12.y)).level(lod0).rgb.mul(w3.x.mul(w12.y))
-    const s4=taaHistTex.sample(vec2(tc12.x,tc3.y)).level(lod0).rgb.mul(w12.x.mul(w3.y))
+    const s0=taaHistTex.sample(vec2(tc12.x,tc0.y)).level(lod0).rgb.toVar()
+    const s1=taaHistTex.sample(vec2(tc0.x,tc12.y)).level(lod0).rgb.toVar()
+    const s2=taaHistTex.sample(vec2(tc12.x,tc12.y)).level(lod0).rgb.toVar()
+    const s3=taaHistTex.sample(vec2(tc3.x,tc12.y)).level(lod0).rgb.toVar()
+    const s4=taaHistTex.sample(vec2(tc12.x,tc3.y)).level(lod0).rgb.toVar()
     const norm=w12.x.mul(w0.y).add(w0.x.mul(w12.y)).add(w12.x.mul(w12.y)).add(w3.x.mul(w12.y)).add(w12.x.mul(w3.y))
-    return max(s0.add(s1).add(s2).add(s3).add(s4).div(norm),vec3(0))
+    // Sharpened again every frame, an overshoot would grow into ripples: stay within what was read.
+    const low=min(min(min(s0,s1),min(s3,s4)),s2),high=max(max(max(s0,s1),max(s3,s4)),s2)
+    return clamp(s0.mul(w12.x.mul(w0.y)).add(s1.mul(w0.x.mul(w12.y))).add(s2.mul(w12.x.mul(w12.y))).add(s3.mul(w3.x.mul(w12.y))).add(s4.mul(w12.x.mul(w3.y))).div(norm),low,high)
   }
   const taaPass=quad(Fn(()=>{
     const u=stNode()
@@ -465,7 +526,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       const motionPx=length(vel.div(outPx)).toVar()
       // A thin wire covers a pixel in only some of the eight samples. Hold the
       // history of a still picture loosely, or the wire would blink.
-      const hold=sigma.mul(mix(2.6,1.25,clamp(motionPx.mul(2),0,1)))
+      // Distant sleepers and louvres are finer than a pixel: whole patches would turn light and
+      // dark from frame to frame. What is far and hardly moves may keep more of its past.
+      const slack=smoothstep(9,28,bestD).mul(smoothstep(400,300,bestD)).mul(smoothstep(.5,2,motionPx).oneMinus()).mul(.16)
+      const hold=sigma.mul(mix(2.6,1.25,clamp(motionPx.mul(2),0,1))).add(vec3(slack,slack.mul(.4),slack.mul(.4)))
       const cMin=mean.sub(hold),cMax=mean.add(hold)
       const inBounds=histUV.x.greaterThan(0).and(histUV.y.greaterThan(0)).and(histUV.x.lessThan(1)).and(histUV.y.lessThan(1)).and(before.w.greaterThan(.01))
       If(inBounds,()=>{
@@ -479,29 +543,6 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     })
     return vec4(out,1)
   })())
-
-  const sampleBilateralVolume=Fn(([u,pz]:[any,any])=>{
-    const f=vec2(u.x,u.y.oneMinus()).mul(raysRes).sub(.5)
-    const base=floor(f)
-    const frac=clamp(f.sub(base),vec2(0),vec2(1))
-    const invDepth=float(1).div(max(pz,.5))
-    const sumRGB=vec3(0).toVar()
-    const sumW=float(0).toVar()
-    const accum=(ox:number,oy:number,sw:any)=>{
-      const ic=ivec2(clamp(base.add(vec2(ox,oy)),vec2(0),raysMaxCoord))
-      const s=textureLoad(rays.texture,ic)
-      const dz=abs(s.a.sub(pz)).mul(invDepth)
-      const w=sw.div(float(.004).add(dz.mul(dz).mul(120)))
-      sumRGB.addAssign(s.rgb.mul(w))
-      sumW.addAssign(w)
-    }
-    const fx=frac.x, fy=frac.y, ifx=fx.oneMinus(), ify=fy.oneMinus()
-    accum(0,0,ifx.mul(ify))
-    accum(1,0,fx.mul(ify))
-    accum(0,1,ifx.mul(fy))
-    accum(1,1,fx.mul(fy))
-    return sumRGB.div(sumW)
-  })
 
   // Camera film pass
   const expose=Fn(([u,pos,center]:[any,any,any])=>{
@@ -620,33 +661,13 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const p=point(u).toVar()
     If(hasMotionU.greaterThan(.5),()=>{pixel.assign(expose(u,p,pixel))})
     pixel.assign(defocus(u,p.z.negate(),pixel))
-    // Polished stone shares the puddle camera, with a broader reflection lobe.
-    If(granite.greaterThan(.5),()=>{
-      const at=cameraWorld.mul(vec4(p,1)).xyz
-      If(abs(at.y).lessThan(.12).and(abs(at.x).lessThan(3.008).or(abs(at.x).greaterThan(12.65))),()=>{
-        // Crystals smaller than a pixel must average out, not sparkle.
-        const fleck=noise(floor(at.xz.mul(390))).sub(.5).mul(smoothstep(1.4,3.6,p.z.negate()).oneMinus())
-        const face=noise(floor(at.xz.div(.8))).sub(.5)
-        const steelFloor=granite.greaterThan(1.5)
-        const uvG=u.add(vec2(fleck.mul(.001),fleck.mul(.005).add(face.mul(.0045))).mul(select(steelFloor,2.7,1)))
-        // Polished stone is slightly wavy, so a lamp becomes one long soft streak.
-        const lobe=face.mul(.5).add(1).mul(smoothstep(2,14,p.z.negate()).mul(.7).add(.5))
-        const mirror=(offset:number)=>min(reflected.puddleMirror.sample(uvG.add(vec2(0,float(offset).mul(lobe)))).level(lod0).rgb,vec3(2.6))
-        const shine=mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055))
-        const f=pow(clamp(float(1).sub(abs(cameraWorld.mul(vec4(normalize(p),0)).y)),0,1),4)
-        const amount=f.mul(.175).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus())
-        // The planar mirror contains only station geometry. Occlude part of
-        // its bright sky strip where the walker's body blocks that light.
-        const cover=mix(float(.57),float(1),avatarVisibility(at))
-        pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.58,.96)).mul(cover)))
-      })
-    })
     const flare=blurTex[0].sample(uvRT).level(lod0).rgb.mul(.25)
       .add(blurTex[1].sample(uvRT).level(lod0).rgb.mul(.23))
       .add(blurTex[2].sample(uvRT).level(lod0).rgb.mul(.22))
       .add(blurTex[3].sample(uvRT).level(lod0).rgb.mul(.3))
       .add(blurTex[4].sample(uvRT).level(lod0).rgb.mul(.35))
-    const beam=sampleBilateralVolume(u,p.z.negate()).mul(overcast.mul(.93).oneMinus())
+    // 2226 has its shafts laid on here, the others in `shade`.
+    const beam=sampleBilateralVolume(u,p.z.negate()).mul(abandoned)
     const voidMask=float(0).toVar()
     If(night.greaterThan(0),()=>{
       const view=normalize(vec3(mat3(cameraWorld).mul(p)))
@@ -654,8 +675,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       voidMask.assign(night.mul(smoothstep(.099,.143,length(view.sub(center)).div(max(.001,transitU.z))).oneMinus()))
     })
     const bloomGain=float(.066).add(night.mul(.041)).sub(abandoned.mul(.015))
-    const beamTint=mix(vec3(float(1).sub(abandoned.mul(.18))),vec3(.42,.17,.074).mul(transitU.z),night)
-    pixel.addAssign(float(1).sub(voidMask.mul(.94)).mul(flare.mul(mix(vec3(1),vec3(1.62,1.31,1.16),overcast)).mul(bloomGain).add(beam.mul(beamTint))))
+    pixel.addAssign(float(1).sub(voidMask.mul(.94)).mul(flare.mul(mix(vec3(1),vec3(1.62,1.31,1.16),overcast)).mul(bloomGain).add(beam.mul(.82))))
     pixel.addAssign(night.oneMinus().mul(overcast.oneMinus()).mul(sunlight(u)).mul(mix(vec3(1),vec3(.71,1.26,2.1),abandoned)).add(vec3(.19,.154,.102).mul(pulse)))
     pixel.mulAssign(float(1).sub(float(.143).sub(abandoned.mul(.033)).mul(r2)))
     const whiteBalance=mix(mix(vec3(1.034,1.014,.978),vec3(.996,1.004,.992),overcast),vec3(1),abandoned)
@@ -723,6 +743,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       ?Math.max(T.MathUtils.smoothstep(-eyeZ,24,46),T.MathUtils.smoothstep(eyeZ,40,50)):0
     glare=resetTAA?bright:glare+(bright-glare)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
     exposureU.value=after?1.16:world.era===1?2.24:world.era===3?2.75+6.9*adapted:2.55-1.42*glare
+    // First number: how bright the middle of the sky appears, whatever the exposure. From the dim coach it burns out.
+    const [tone,middle,contrast]=moods[world.era].sky
+    skyTone.value.set(tone/(world.era===3?2.75:exposureU.value),middle,contrast)
     toSRGB.value=output===null?1:0
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])
@@ -787,10 +810,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     }
     renderer.setRenderTarget(aoRT)
     aoPass.render(renderer)
-    renderer.setRenderTarget(flooded)
-    ;(after?water!:shade).render(renderer)
     renderer.setRenderTarget(rays)
     volume.render(renderer)
+    renderer.setRenderTarget(flooded)
+    ;(after?water!:shade).render(renderer)
     let radiance=flooded
     if(output===null){
       const histSrc=taaHistory[taaIndex]

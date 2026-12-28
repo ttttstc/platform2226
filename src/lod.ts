@@ -10,7 +10,7 @@ type Item={mesh:T.Mesh,full:T.BufferGeometry,levels:T.BufferGeometry[],sphere:T.
 const items=new WeakMap<T.Scene,Item[]>()
 const v=new T.Vector3()
 
-function suitable(o:T.Object3D):o is T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
+export function suitable(o:T.Object3D):o is T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
   if(!(o instanceof T.Mesh)||!o.geometry.index||o instanceof T.SkinnedMesh||o.userData.near)return false
   const m=o.material as T.MeshStandardMaterial&{positionNode?:unknown}
   const {organic,sway,swim,finish,core}=m.userData

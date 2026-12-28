@@ -8,18 +8,18 @@ try {
   p.on('pageerror',e=>errors.push(String(e)))
   p.on('request',r=>{
     const path=new URL(r.url()).pathname
-    if(path.endsWith('.glb'))models.push(path.split('/').pop())
+    if(path.endsWith('.kit'))models.push(path.split('/').pop())
     if(path.endsWith('.vrm')||path.includes('three-vrm'))avatars.push(path)
   })
   let release
   const held=new Promise(resolve=>{release=resolve})
-  await p.route('**/orbital.glb',async r=>{await held;await r.abort()})
+  await p.route('**/orbital.kit',async r=>{await held;await r.abort()})
   const url=new URL(process.env.STATION_URL||'http://127.0.0.1:5376/')
   url.searchParams.set('year','2026')
   await p.goto(url.href)
   await p.waitForSelector('body.ready',{state:'attached',timeout:45000})
-  assert.equal(models[0],'hangzhou.glb')
-  const expected=['hangzhou.glb','legacy.glb','orbital.glb','summer.glb']
+  assert.equal(models[0],'hangzhou.kit')
+  const expected=['hangzhou.kit','legacy.kit','orbital.kit','summer.kit']
   assert.deepEqual([...models].sort(),expected)
   release()
   await p.keyboard.press('2')
@@ -38,7 +38,7 @@ try {
   // punch through to an empty canvas. Exercise the real gate (no bypass).
   const gate=await browser.newPage({viewport:{width:1280,height:720}})
   gate.on('pageerror',e=>errors.push(String(e)))
-  await gate.route('**/legacy.glb',r=>r.abort())
+  await gate.route('**/legacy.kit',r=>r.abort())
   url.searchParams.delete('ticket')
   url.searchParams.set('year','2006')
   await gate.goto(url.href)

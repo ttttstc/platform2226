@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { random } from './random'
+export { random }
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const cube = new T.BoxGeometry()
@@ -112,6 +114,3 @@ export function block(x: number, z: number, width: number, depth: number,height=
   obstacles.push({x,z,w:width/2,d:depth/2,height})
 }
 
-export function random(seed: number) {
-  return () => ((seed = (Math.imul(seed,1664525)+1013904223) >>> 0) / 4294967296)
-}

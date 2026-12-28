@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { kitsByEra, stationBytes } from './startup'
+import { stationBytes } from './startup'
+import { kitsByEra } from './assets'
 import {doorOffsets,doorPositions} from './transit'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {box,rod,paint,label,glazing,block,random,slab,obstacles} from './parts'

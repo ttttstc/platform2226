@@ -3,13 +3,6 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <script>
-    const year = new URLSearchParams(location.search).get('year')
-    const kit = ({2026:'hangzhou',2126:'orbital',2226:'summer'})[year] || 'legacy'
-    const preload = document.createElement('link')
-    Object.assign(preload, {rel:'preload',as:'fetch',href:('%MODE%'==='production'&&window.DecompressionStream?'./textures/start/':'./')+kit+'.glb',crossOrigin:'anonymous'})
-    document.head.appendChild(preload)
-  </script>
   <title>站台</title>
   <link rel="icon" href="data:,">
   <style>
@@ -152,6 +145,9 @@
     .ready.travel #date{opacity:.94;transform:translate(-50%,0)}
     #perf{position:fixed;top:max(28px,calc(12px + env(safe-area-inset-top)));left:max(28px,calc(12px + env(safe-area-inset-left)));min-width:196px;padding:9px 12px 10px;background:#101713d6;border:1px solid #ffffff30;border-radius:7px;box-shadow:0 2px 20px #0003;backdrop-filter:blur(12px);font:500 11px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;color:#e9ebe6;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
     .ready.perf #perf{opacity:1;visibility:visible}
+    .perfBrief #perf{min-width:0;padding:5px 10px}
+    .perfBrief #perf>:not(.perf-head),.perfBrief #perfMode{display:none}
+    .perfBrief .perf-head{margin:0}
     .perf-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
     #perfFps{font-size:15px;font-weight:700;color:#ffce91;letter-spacing:.02em}
     #perfMode{font-size:10px;color:#b8c2bb;letter-spacing:.04em}
@@ -312,7 +308,7 @@
     <span><kbd>G</kbd>自动 / 手动</span>
     <span class="walkOnly"><kbd>R</kbd><span lang="zh-CN">重置</span></span>
     <span><kbd>M</kbd><span lang="zh-CN">静音</span></span>
-    <button id="toggleStats" aria-controls="perf" aria-keyshortcuts="P"><kbd>P</kbd><span lang="zh-CN">画质</span></button>
+    <button id="toggleStats" aria-controls="perf" aria-keyshortcuts="P"><kbd>P</kbd><span lang="zh-CN">帧率</span></button>
     <span><kbd>H</kbd><span lang="zh-CN">按键</span></span>
   </div>
   <section id="howto" aria-label="操作">

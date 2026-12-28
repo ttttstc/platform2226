@@ -20,7 +20,7 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
   let bounds:ReturnType<typeof reflectionBounds>|undefined
   type ReflItem={mesh:T.Mesh,full?:T.BufferGeometry,base:StationNodeMaterial,refl:StationNodeMaterial,clipped:StationNodeMaterial|null,minY:number}
   const caches=new WeakMap<T.Scene,{items:ReflItem[],underwater:T.Object3D[]}>()
-  const mirror=new T.PerspectiveCamera()
+  const mirror=new T.PerspectiveCamera(),ball=new T.Sphere()
   const opts={format:T.RGBAFormat,type:T.HalfFloatType}
   const track=new T.RenderTarget(1,1,opts)
   const puddle=track.clone()
@@ -41,7 +41,7 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
           else if(o instanceof T.Mesh && o.material instanceof StationNodeMaterial){
             const box=o.geometry.boundingBox
             const swayPad=o.material.userData.organic?.07:0
-            const minY=(o instanceof T.InstancedMesh || !box)?-Infinity:box.min.y-swayPad
+            const minY=o.userData.minY!==undefined?o.userData.minY:(o instanceof T.InstancedMesh || !box)?-Infinity:box.min.y-swayPad
             const refl=o.material.getReflection(false)
             // Only meshes that can dip below puddleLevel ever need floor clipping.
             const clipped=minY<puddleLevel?o.material.getReflection(true):null
@@ -57,6 +57,17 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
       }
       // Seen from its own seats, a train never appears in the floor beyond its windows.
       if(polished&&!compile&&transit.occupied)for(const o of scene.children)if(o.userData.consist&&o.visible){o.visible=false;hidden.push(o)}
+      // A polished floor blurs what it shows: leave out the seats behind the windows of a
+      // train and whatever would cover only a few pixels.
+      if(polished&&!compile)for(const {mesh} of clipCache.items){
+        if(!mesh.visible)continue
+        let small=!!mesh.userData.inside
+        if(!small&&!mesh.userData.fleet&&!(mesh instanceof T.InstancedMesh)&&mesh.geometry.boundingSphere){
+          ball.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld)
+          small=ball.radius*puddle.height<4*Math.max(.1,ball.center.distanceTo(camera.position)-ball.radius)
+        }
+        if(small){mesh.visible=false;hidden.push(mesh)}
+      }
       mirror.copy(camera,false)
       mirror.coordinateSystem=camera.coordinateSystem
       ;(mirror as unknown as {_reversedDepth:boolean})._reversedDepth=(camera as unknown as {_reversedDepth:boolean})._reversedDepth

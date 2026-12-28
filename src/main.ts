@@ -8,14 +8,17 @@ import { ageMaps, breeze } from './patina'
 import { stationUI, StartupError } from './ui'
 import { coachPicture, illuminate, lightCoach } from './illumination'
 import { nose,trainSpeed } from './daylight'
-import { checkTextureSupport, readTexture, refineTextures } from './ktx'
-import { coatings,loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
+import { checkTextureSupport, readTexture, refineTextures } from './pictures'
+import { coatingsOf, skyOf, texturesOf } from './assets'
+import { loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
 import { compressCanvases, prewarmCompression, releaseCompression, releaseUploadedCpuMemory } from './compress'
 import { perfMonitor } from './perf'
 import { chooseLevels, simplify } from './lod'
 import { adaptiveQuality } from './quality'
+import { nearestFirst } from './order'
+import { showWhole } from './fleet'
 import { lightMaterials, loadProbes } from './materials'
-import { optics } from './optics'
+import { moods,optics } from './optics'
 import { walker } from './walk'
 import { operations } from './operations'
 import { dust } from './dust'
@@ -47,7 +50,12 @@ async function boot() {
   } catch(error) {
     throw new StartupError('webgpu', '', error)
   }
-  const adapterReady=renderer.init().then(()=>{
+  // The page has asked for the device already, before any of the scripts had arrived.
+  const early=(globalThis as {earlyDevice?:Promise<object|null>}).earlyDevice
+  const adapterReady=Promise.resolve(early).then(device=>{
+    if(device)Object.assign((renderer.backend as unknown as {parameters:object}).parameters,{device})
+    return renderer.init()
+  }).then(()=>{
     if(!(renderer.backend as {isWebGPUBackend?:boolean}).isWebGPUBackend)throw new StartupError('webgpu')
     checkTextureSupport(renderer)
   },error=>{throw new StartupError('webgpu','',error)})
@@ -55,7 +63,7 @@ async function boot() {
   const textures=new Map<string,Promise<T.Texture>>()
   let loaded=0,initial=true
   function texture(name:string){
-    if(!textures.has(name))textures.set(name,readTexture(name,adapterReady,true).then(map=>{
+    if(!textures.has(name))textures.set(name,readTexture(name).then(map=>{
       if(initial)ui.progress(2+Math.min(32,++loaded*1.4))
       return map
     }))
@@ -66,6 +74,7 @@ async function boot() {
   // Post-processing film/crossing passes perform display sRGB encoding and
   // sRGB-space grain themselves, so write directly to the swapchain.
   renderer.outputColorSpace=T.LinearSRGBColorSpace
+  nearestFirst(renderer)
   // A lost WebGPU device can leave pending startup work unanswered.
   let lost=false
   const onLost=()=>{
@@ -81,9 +90,9 @@ async function boot() {
   async function construct(era:number){
     const future=era===2,orbital=era===1
     const [sky,probes,weather]=await Promise.all([
-      texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,Promise.all([preloadKit(era),era===3?preloadPlants('leaves'):undefined]),
+      texture(skyOf(era)),loadProbes(future,orbital,era===3),shared,Promise.all([preloadKit(era),era===3?preloadPlants(texture,'leaves'):undefined]),
       loadSurfaces(texture,era),
-      loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?[]:['veneer','granite']),adapterReady
+      loadCoatings(texture,coatingsOf(era)),adapterReady
     ])
     if(initial){
       // First-year transfers have completed. Overlap the other kits with shader compilation.
@@ -144,8 +153,10 @@ async function boot() {
   const perf=perfMonitor(renderer,showPerf,layout)
   ui.bindPerf(()=>perf.toggle())
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
-  ui.syncPerf(showPerf)
-  const quality=adaptiveQuality(()=>layout())
+  ui.syncPerf(perf.visible)
+  const quality=adaptiveQuality(renderer,()=>layout())
+  // F or the buttons still choose the drawn reflection.
+  if(quality.shared)ui.setReflections(true)
   const walk=walker(canvas,camera,ui)
   const {gate}=ui
   gate.onEnter(()=>{
@@ -153,7 +164,7 @@ async function boot() {
     if(!transit.future)transit.times[first]=8.4
     walk.listen()
   })
-  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera,quality}})
+  if(import.meta.env.DEV)Object.assign(window,{station:{walk,transit,worlds,renderer,camera,quality,moods}})
   let prevMode=transit.mode
   boundaries(prevMode)
   let platformLens=61
@@ -167,10 +178,12 @@ async function boot() {
     platformLens=camera.fov
     camera.updateProjectionMatrix()
     const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
-    const scale=(!isMobile && perf.pixelRatio) || auto*Math.sqrt(quality.pixels)
-    film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)))
+    const scale=(!isMobile && perf.pixelRatio) || auto
+    perf.drawn=!isMobile&&perf.pixelRatio?1:quality.inner
+    film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)),!isMobile&&perf.pixelRatio?1:quality.inner)
   }
   const width=innerWidth,height=innerHeight,dpr=devicePixelRatio
+  quality.guess(Math.min(3500000,width*height*Math.min(1.6,dpr)**2))
   layout()
   // The visitor can walk as soon as the selected year has final-quality light,
   // shadows, interior, mirrors and post-processing. Keep other kits off its path.
@@ -196,11 +209,18 @@ async function boot() {
       const front=nose.value
       nose.value=stopZ
       world.traffic?.(transit.railSeconds,eye,stopZ)
+      showWhole(world.scene)
       return ()=>{
         nose.value=front
         world.traffic?.(transit.railSeconds,camera.position)
       }
     })
+  }
+  // Full pictures: of the era on screen, then of the one coming, then the rest. The GPU
+  // encoders go when every era has all of its own.
+  async function refine(){
+    await refineTextures(()=>[...texturesOf(transit.mode),...texturesOf(transit.pending>=0?transit.pending:transit.next)])
+    if(!queue.length&&!warming)await releaseCompression()
   }
   async function warm(){
     if(warming||lost)return
@@ -219,11 +239,8 @@ async function boot() {
       const world=await construct(era)
       await lightInterior(world)
       await prepare(world)
-      void refineTextures(renderer)
-      if(!queue.length){
-        filter.dispose()
-        await releaseCompression()
-      }
+      if(!queue.length)filter.dispose()
+      else void refine()
     }catch(error){
       console.error(error)
       // A failed optional world must not hide an already usable station or
@@ -231,13 +248,14 @@ async function boot() {
       transit.failed.add(era)
     }finally{
       warming=false
+      if(!queue.length)void refine()
     }
   }
   if(lost)return
   if(width!==innerWidth||height!==innerHeight||dpr!==devicePixelRatio)layout()
   window.addEventListener('resize',layout)
   window.visualViewport?.addEventListener('resize',layout)
-  let prev=performance.now(),elapsed=0,dustTime=0,primed=0
+  let prev=performance.now(),elapsed=0,dustTime=0,primed=0,rehearsed=false
   function frame(now:number) {
     const dt=Math.max(0,Math.min((now-prev)*.001,.072))
     prev=now
@@ -273,10 +291,16 @@ async function boot() {
     nose.value=transit.position
     world.traffic?.(transit.railSeconds,camera.position)
     perf.setFuture(transit.age.value>=.5)
+    if(!rehearsed&&(primed>2||!gate.waiting)){
+      rehearsed=true
+      film.prime()
+    }
     perf.begin(now)
     chooseLevels(world.scene,camera,canvas.height,quality.detail)
     if(transit.blend.value>0&&next)chooseLevels(next.scene,camera,canvas.height,quality.detail)
+    quality.begin()
     film.draw(elapsed,speed,world,next)
+    quality.end()
     perf.end(now)
     quality.frame(now,!queue.length&&!warming&&transit.blend.value===0)
     // Compile one world at a time, prioritising a requested destination.
@@ -287,7 +311,7 @@ async function boot() {
   ui.progress(100)
   ui.ready()
   void film.loadShadow?.()
-  void refineTextures(renderer)
+  void refine()
 }
 boot().catch(error=>{
   void releaseCompression()

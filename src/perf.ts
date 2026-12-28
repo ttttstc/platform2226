@@ -40,7 +40,12 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
     heapEl.hidden = true
   }
 
-  let visible = initialVisible
+  // Hidden, the frame rate alone, or everything. The first two leave the graphics unit untimed.
+  const levelKey = 'platform.perf'
+  let shown = initialVisible ? 2 : 0
+  if (!initialVisible) try { if (localStorage.getItem(levelKey) === '1') shown = 1 } catch { /* Storage may be blocked. */ }
+  let visible = shown > 0
+  let drawn = 1
   let inFuture = false
   let prevAutoReset = true
   let frameStart = 0
@@ -61,10 +66,12 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
   let filled = 0
 
   function syncVisibility() {
+    visible = shown > 0
     document.body.classList.toggle('perf', visible)
+    document.body.classList.toggle('perfBrief', shown === 1)
     root.setAttribute('aria-hidden', String(!visible))
     toggle.setAttribute('aria-expanded', String(visible))
-    if (hasTimestamp) backend.trackTimestamp = visible
+    if (hasTimestamp) backend.trackTimestamp = shown === 2
     if (!visible) {
       frames = 0
       sumFrameMs = 0
@@ -124,7 +131,7 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
     const cw = renderer.domElement.width
     const ch = renderer.domElement.height
     const scale = cw / (window.visualViewport?.width ?? innerWidth)
-    resEl.textContent = `${cw}×${ch} · ${scale.toFixed(2)}×`
+    resEl.textContent = `${cw}×${ch} · ${scale.toFixed(2)}×${drawn < 1 ? ` · ${Math.round(drawn * 100)}%` : ''}`
 
     let peak = 33.4
     for (let i = 0; i < filled; i++) {
@@ -141,13 +148,13 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
 
   return {
     get pixelRatio() { return Number(ratio.value) },
-    setVisible(show: boolean) {
-      visible = show
-      syncVisibility()
-    },
+    get visible() { return visible },
+    // Share of each side at which the scene itself is drawn.
+    set drawn(inner: number) { drawn = inner },
     toggle() {
-      visible = !visible
+      shown = (shown + 1) % 3
       syncVisibility()
+      try { localStorage.setItem(levelKey, shown === 1 ? '1' : '0') } catch { /* Use this page only. */ }
       return visible
     },
     setFuture(future: boolean) {
@@ -178,7 +185,7 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
       lastTris = renderer.info.render.triangles
       renderer.info.autoReset = prevAutoReset
 
-      if (hasTimestamp && !gpuResolving) {
+      if (hasTimestamp && shown === 2 && !gpuResolving) {
         gpuResolving = true
         renderer.resolveTimestampsAsync('render').then(dur => {
           if (typeof dur === 'number' && Number.isFinite(dur) && dur >= 0) {

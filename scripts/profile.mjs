@@ -74,7 +74,7 @@ try{
       backend:'WebGPU',gpu,timer:backend.device.features.has('timestamp-query'),
       resolution:[renderer.domElement.width,renderer.domElement.height],
       memory:{geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
-      tex:performance.getEntriesByType('resource').filter(r=>/\.(hdr|jpg|webp|ktx2|bin)$/.test(r.name)).reduce((a,b)=>a+b.decodedBodySize,0)}
+      tex:performance.getEntriesByType('resource').filter(r=>/\.(hdr|jpg|webp|sky|light|kit)$/.test(r.name)).reduce((a,b)=>a+b.decodedBodySize,0)}
     const maps=new Set(),geometry=new Set()
     for(const world of [scene,later]){
       const meshes=[]

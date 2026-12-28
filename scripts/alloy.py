@@ -7,7 +7,7 @@ with zipfile.ZipFile(sys.argv[1]) as bundle:
   return np.asarray(Image.open(io.BytesIO(bundle.read('Metal032_1K-JPG_'+n+'.jpg'))).convert('RGB'))
  for normal in [False,True]:
   suffix='-normal' if normal else ''
-  template=Path('public/textures/asphalt_02'+suffix+'.ktx2').read_bytes()
+  template=Path('sources/textures/asphalt_02'+suffix+'.ktx2').read_bytes()
   assert struct.unpack_from('<II',template,20)==(1024,1024) and struct.unpack_from('<II',template,40)==(11,2)
   hdr=bytearray(template[:min(struct.unpack_from('<Q',template,80+24*i)[0] for i in range(11))])
   pixels=(read('NormalGL')[:,:,:2] if normal else np.dstack([read('Color'),read('Roughness')[:,:,1]]))[::-1]
@@ -20,5 +20,5 @@ with zipfile.ZipFile(sys.argv[1]) as bundle:
    b,n=chunks[i]
    struct.pack_into('<QQQ',hdr,80+24*i,len(hdr),len(b),n)
    hdr.extend(b)
-  Path('public/textures/metal032'+suffix+'.ktx2').write_bytes(hdr)
+  Path('sources/textures/metal032'+suffix+'.ktx2').write_bytes(hdr)
   Path('texture-sources/surfaces/metal032_'+('nor_gl' if normal else 'diff')+'_1k.jpg').write_bytes(bundle.read('Metal032_1K-JPG_'+('NormalGL' if normal else 'Color')+'.jpg'))

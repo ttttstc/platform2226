@@ -27,7 +27,8 @@ function makeTarget(useRG11B10:boolean, depthBuffer=false, alpha=false) {
   })
 }
 
-// 8-sample Halton (2, 3) sub-pixel jitter sequence centered in [-0.5, +0.5] px.
+// 16-sample Halton (2, 3), of which a picture drawn in full takes the first half:
+//  sub-pixel jitter sequence centered in [-0.5, +0.5] px.
 const HALTON:readonly [number,number][]=[
   [.5-1/2, .5-1/3],
   [.5-1/4, .5-2/3],
@@ -37,6 +38,23 @@ const HALTON:readonly [number,number][]=[
   [.5-3/8, .5-2/9],
   [.5-7/8, .5-5/9],
   [.5-1/16, .5-8/9],
+  [.5-9/16, .5-1/27],
+  [.5-5/16, .5-10/27],
+  [.5-13/16, .5-19/27],
+  [.5-3/16, .5-4/27],
+  [.5-11/16, .5-13/27],
+  [.5-7/16, .5-22/27],
+  [.5-15/16, .5-7/27],
+  [.5-1/32, .5-16/27],
+]
+
+// 2026 and 2126 have clean halls with the sky or a city beyond, and 2006 a grey winter
+// sky without any sun to throw a shaft. 2226 has its own haze in the water pass.
+export const moods:{air:[number,number,number,number],color:[number,number,number],shafts:[number,number,number]}[]=[
+  {air:[45,.007,.55,.45],color:[.38,.46,.58],shafts:[2.3,1.95,1.5]},
+  {air:[40,.014,.8,.75],color:[.2,.29,.45],shafts:[2,1.2,.48]},
+  {air:[0,0,0,0],color:[0,0,0],shafts:[.94,.98,.89]},
+  {air:[28,.007,.5,.5],color:[.51,.57,.64],shafts:[1,.557,.187]}
 ]
 
 export type World={era:number,scene:T.Scene,sun:T.DirectionalLight}
@@ -66,7 +84,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const present=makeTarget(useRG11B10,false,true)
   const ruins=makeTarget(useRG11B10,false,true)
 
+  // px and res: the scene as drawn. outPx: the finished picture, `grown` times as fine.
   const px=uniform(new T.Vector2())
+  const outPx=uniform(new T.Vector2()),outRes=uniform(new T.Vector2(1,1)),grown=uniform(1)
   const res=uniform(new T.Vector2(1,1))
   const maxCoord=uniform(new T.Vector2(0,0))
   const aoRes=uniform(new T.Vector2(1,1))
@@ -92,6 +112,16 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const overcast=uniform(0)
   let adapted=0,glare=0
   const toSRGB=uniform(1)
+
+  // The air of each era: where it starts to show, how fast it closes in, how much of a
+  // distant wall it can hide and how much colour it takes; then its own colour.
+  const air=uniform(new T.Vector4()),airColor=uniform(new T.Vector3())
+  const shafts=uniform(new T.Vector3())
+  // Reciprocal of the distance in focus, held in a single pixel and followed over time.
+  const focus=[0,1].map(()=>new T.RenderTarget(1,1,{depthBuffer:false,samples:0,format:T.RedFormat,type:T.FloatType,
+    minFilter:T.NearestFilter,magFilter:T.NearestFilter}))
+  let focusAt=0
+  const heldFocus=texture(focus[0].texture),priorFocus=texture(focus[0].texture),pull=uniform(1),lensU=uniform(0)
 
   const downTexel=uniform(new T.Vector2())
   const downFrame=texture(frame.texture)
@@ -231,12 +261,35 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     return vec4(ao,p.z.negate(),0,1)
   })())
 
+  // Distance takes contrast and colour out of things and lays the blue of the air over
+  // them, warmer towards the sun. It thins out with height. The sky has it already.
+  const aerial=Fn(([color,p]:[any,any])=>{
+    const dist=length(p),ray=p.div(max(dist,.0001))
+    const height=(cameraWorld.mul(vec4(p.mul(.5),1)) as any).y
+    const veil=exp(max(0,dist.sub(air.x)).mul(air.y).mul(exp(max(0,height).mul(-.021))).negate()).oneMinus().mul(step(dist,400))
+    const grey=dot(color,vec3(.24,.68,.08))
+    const glow=pow(max(0,dot(ray,sunDirViewU)),5).mul(.2).mul(overcast.oneMinus())
+    const tint=mix(airColor,vec3(1.3,1.17,.98).mul(airColor.y),glow)
+    return mix(mix(color,vec3(grey),veil.mul(air.w)),tint,veil.mul(air.z))
+  })
+
+  // The lens settles on whatever lies in the middle of the picture.
+  const focusPass=quad(Fn(()=>{
+    const near=float(0).toVar()
+    for(let i=0;i<9;i++){
+      const r=i?.028:0,a=i*.7854
+      near.addAssign(float(1).div(max(readLinearZ(vec2(.5+Math.cos(a)*r*.6,.5+Math.sin(a)*r)),.3)).div(9))
+    }
+    return vec4(mix(priorFocus.sample(vec2(.5)).level(lod0).r,near,pull),0,0,1)
+  })())
+
   // Contact shade goes in ahead of the temporal resolve. Laid over the resolved
   // picture, its moving depth and dither would leave every edge trembling.
   const shade=quad(Fn(()=>{
     const u=stNode()
     const c=clamp(floor(vec2(u.x,u.y.oneMinus()).mul(res)),vec2(0),maxCoord)
-    return vec4(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,point(u)),1)
+    const p=point(u).toVar()
+    return vec4(aerial(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,p),p),1)
   })())
 
   // Volumetric shafts pass
@@ -248,14 +301,17 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const stepSun:any=vec3(viewToSunU.mul(viewLocal)).mul(d.div(32))
     const u=sunStartU.add(stepSun.mul(noise(fragCoord()))).toVar()
     const lit=float(0).toVar()
-    Loop(32,()=>{
-      const cmp:any=shadowTex.sample(u.xy).compare(u.z)
-      lit.addAssign(cmp)
-      u.addAssign(stepSun)
+    // Nothing throws a shaft under an unbroken cloud.
+    If(overcast.lessThan(.5),()=>{
+      Loop(32,()=>{
+        const cmp:any=shadowTex.sample(u.xy).compare(u.z)
+        lit.addAssign(cmp)
+        u.addAssign(stepSun)
+      })
     })
     const phase=float(1).div(float(.056).add(max(0,float(1).sub(dot(viewLocal,sunDirViewU)))))
     const fog=lit.div(32).mul(d).mul(float(.00052).add(phase.mul(.0004)))
-    return vec4(mix(vec3(1,.557,.187),vec3(.94,.98,.89),abandoned).mul(fog),p.z.negate())
+    return vec4(shafts.mul(fog),p.z.negate())
   })())
 
   // Bloom downsample passes (separate first-stage threshold to avoid per-tap branch on levels 1..4)
@@ -334,7 +390,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     return c.div(max(float(1).sub(l),.001))
   }
   const sampleHistoryCatmullRom=(uvRT:any)=>{
-    const pos=uvRT.mul(res)
+    const pos=uvRT.mul(outRes)
     const tc1=floor(pos.sub(.5)).add(.5)
     const f=pos.sub(tc1)
     const f2=f.mul(f), f3=f2.mul(f)
@@ -343,9 +399,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const w3=f3.mul(.5).sub(f.mul(.5))
     const w2=float(1).sub(w0).sub(w1).sub(w3)
     const w12=w1.add(w2)
-    const tc0=tc1.sub(1).mul(px)
-    const tc3=tc1.add(2).mul(px)
-    const tc12=tc1.add(w2.div(w12)).mul(px)
+    const tc0=tc1.sub(1).mul(outPx)
+    const tc3=tc1.add(2).mul(outPx)
+    const tc12=tc1.add(w2.div(w12)).mul(outPx)
     const s0=taaHistTex.sample(vec2(tc12.x,tc0.y)).level(lod0).rgb.mul(w12.x.mul(w0.y))
     const s1=taaHistTex.sample(vec2(tc0.x,tc12.y)).level(lod0).rgb.mul(w0.x.mul(w12.y))
     const s2=taaHistTex.sample(vec2(tc12.x,tc12.y)).level(lod0).rgb.mul(w12.x.mul(w12.y))
@@ -356,9 +412,24 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   }
   const taaPass=quad(Fn(()=>{
     const u=stNode()
-    const c0=clamp(floor(vec2(u.x,u.y.oneMinus()).mul(res)),vec2(0),maxCoord)
+    const at=vec2(u.x,u.y.oneMinus()).mul(res).toVar()
+    const c0=clamp(floor(at),vec2(0),maxCoord).toVar()
     const loadCur=(ic:any)=>taaCurTex.sample(vec2(ic).add(.5).mul(px)).level(lod0).rgb
-    const centerRaw=loadCur(c0)
+    const centerRaw=loadCur(c0).toVar()
+    // Fewer pixels were drawn than are shown: weigh them by how close they fell to this one.
+    // Over sixteen frames their offsets fill the finer grid.
+    const trust=float(1).toVar()
+    If(grown.greaterThan(1.01),()=>{
+      const offset=vec2(jitterNDC.x,jitterNDC.y.negate()).mul(.5).mul(res).add(.5).sub(at).toVar()
+      const sum=vec3(0).toVar(),weight=float(0).toVar(),best=float(0).toVar()
+      for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+        const c=clamp(c0.add(vec2(x,y)),vec2(0),maxCoord)
+        const d=c.add(offset),w=exp(dot(d,d).mul(-2.6))
+        sum.addAssign(tonemapTAA(loadCur(c)).mul(w));weight.addAssign(w);best.assign(max(best,w))
+      }
+      centerRaw.assign(untonemapTAA(sum.div(max(weight,1e-4))))
+      trust.assign(pow(best,grown.mul(grown).mul(.9)))
+    })
     const out=centerRaw.toVar()
     If(taaResetU.lessThan(.5),()=>{
       const m1=vec3(0).toVar()
@@ -380,7 +451,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       }
       const mean=m1.div(9)
       const sigma=pow(max(m2.div(9).sub(mean.mul(mean)),vec3(0)),vec3(.5))
-      const dilatedU=u.add(bestOff.mul(px))
+      const middle=c0.add(.5).mul(px)
+      const dilatedU=vec2(middle.x,middle.y.oneMinus()).add(bestOff.mul(px))
       const ndcUnj=dilatedU.mul(2).sub(1).sub(jitterNDC)
       const pView=vec3(ndcUnj.mul(projScale).mul(bestD),bestD.negate())
       const before=previousClip(cameraWorld.mul(vec4(pView,1)).xyz)
@@ -388,7 +460,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       const jitterUV=jitterNDC.mul(.5)
       const vel=dilatedU.sub(jitterUV).sub(prevUVHit)
       const histUV=u.sub(vel)
-      const motionPx=length(vel.div(px)).toVar()
+      const motionPx=length(vel.div(outPx)).toVar()
       // A thin wire covers a pixel in only some of the eight samples. Hold the
       // history of a still picture loosely, or the wire would blink.
       const hold=sigma.mul(mix(2.6,1.25,clamp(motionPx.mul(2),0,1)))
@@ -398,7 +470,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         const histRGB=sampleHistoryCatmullRom(rtUV(histUV))
         const histYCC=clamp(toYCoCg(tonemapTAA(histRGB)),cMin,cMax)
         const curYCC=toYCoCg(tonemapTAA(centerRaw))
-        const alpha=mix(.08,.22,clamp(motionPx.mul(.25),0,1))
+        const alpha=mix(.08,.22,clamp(motionPx.mul(.25),0,1)).mul(mix(1,trust.mul(1.25).add(.06),step(1.01,grown)))
         const blended=mix(histYCC,curYCC,alpha)
         out.assign(untonemapTAA(fromYCoCg(blended)))
       })
@@ -434,7 +506,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const before=previousClip(cameraWorld.mul(vec4(pos,1)).xyz)
     const velocity=u.sub(before.xy.div(before.w).mul(.5).add(.5))
     const smear=velocity.mul(min(.72,float(.006).div(max(.001,deltaU)))).toVar()
-    const extent=length(smear.div(px))
+    const extent=length(smear.div(outPx))
     const out=center.toVar()
     If(extent.greaterThanEqual(1).and(before.w.greaterThanEqual(.01)),()=>{
       smear.mulAssign(min(1,float(11).div(extent)))
@@ -448,6 +520,38 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         n.addAssign(w)
       })
       out.assign(mix(center,sum.div(max(n,1)),smoothstep(1,3.5,extent).mul(.76)))
+    })
+    return out
+  })
+
+  // A lens focused on something within arm's reach lets the background go soft. It is
+  // stopped down again as soon as one looks further away, so the station stays sharp.
+  const defocus=Fn(([u,z,center]:[any,any,any])=>{
+    const out=center.toVar()
+    If(lensU.greaterThan(0),()=>{
+      const f=heldFocus.sample(vec2(.5)).level(lod0).r.toVar()
+      const open=smoothstep(.28,.62,f).mul(lensU).toVar()
+      If(open.greaterThan(0),()=>{
+        const spread=(d:any)=>{
+          const off=f.sub(float(1).div(max(d,.05)))
+          return min(select(off.greaterThan(0),max(0,off.sub(.07)),max(0,off.negate().sub(.25)).mul(.25)).mul(open).mul(.0105),.0095)
+        }
+        const radius=spread(z).toVar()
+        If(radius.greaterThan(outPx.y),()=>{
+          const turn=noise(fragCoord()).mul(6.283)
+          const sum=center.toVar(),n=float(1).toVar()
+          const aspect=px.x.div(px.y)
+          Loop(12,({i})=>{
+            const t=float(i).add(.75).div(12).sqrt()
+            const a=float(i).mul(2.39996).add(turn)
+            const q=u.add(vec2(cos(a).mul(aspect),sin(a)).mul(t).mul(radius))
+            const w=smoothstep(t.mul(.5),t.mul(.95).add(.01),spread(readLinearZ(q)).div(radius))
+            sum.addAssign(sceneHDR.sample(rtUV(q)).level(lod0).rgb.mul(w))
+            n.addAssign(w)
+          })
+          out.assign(mix(center,sum.div(n),smoothstep(1,2.2,radius.div(outPx.y))))
+        })
+      })
     })
     return out
   })
@@ -513,6 +617,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     ).toVar()
     const p=point(u).toVar()
     If(hasMotionU.greaterThan(.5),()=>{pixel.assign(expose(u,p,pixel))})
+    pixel.assign(defocus(u,p.z.negate(),pixel))
     // Polished stone shares the puddle camera, with a broader reflection lobe.
     If(granite.greaterThan(.5),()=>{
       const at=cameraWorld.mul(vec4(p,1)).xyz
@@ -531,7 +636,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         // The planar mirror contains only station geometry. Occlude part of
         // its bright sky strip where the walker's body blocks that light.
         const cover=mix(float(.57),float(1),avatarVisibility(at))
-        pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.428,.96)).mul(cover)))
+        pixel.assign(mix(pixel,min(shine,vec3(1.81)),amount.mul(select(steelFloor,.58,.96)).mul(cover)))
       })
     })
     const flare=blurTex[0].sample(uvRT).level(lod0).rgb.mul(.25)
@@ -583,6 +688,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     select(transit.blend.lessThan(.5),texture(present.texture,u).a,texture(ruins.texture,u).a),readLinearZ(rtUV(u))))
   let turn=-1
 
+  let lastSize=[0,0]
   let taaIndex=0, taaFrame=0, taaLastEra=-1
 
   function renderWorld(world:World,output:T.RenderTarget|null) {
@@ -593,6 +699,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     sunDirU.value.copy(after?summerSun:sunDir)
     shadowTex.value=world.sun.shadow.map!.depthTexture!
     worldToSun.value.copy(world.sun.shadow.matrix)
+    const mood=moods[world.era]
+    air.value.set(...mood.air)
+    airColor.value.set(...mood.color)
+    shafts.value.set(...mood.shafts)
     abandoned.value=after?1:0
     granite.value=world.era===0?1:world.era===1?2:0
     overcast.value=world.era===3?1:0
@@ -634,7 +744,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
 
     let jx=0, jy=0
     if(singleEra){
-      const [hx,hy]=HALTON[taaFrame&7]
+      const [hx,hy]=HALTON[taaFrame&(grown.value>1.01?15:7)]
       jx=hx*2*px.value.x
       jy=hy*2*px.value.y
       pe[8]=jx; pe[9]=jy
@@ -664,6 +774,15 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   function finish(after:boolean,output:T.RenderTarget|null,resetTAA=false){
     renderer.setRenderTarget(linearZ)
     resolveZ.render(renderer)
+    lensU.value=output===null&&!after?1:0
+    if(lensU.value){
+      pull.value=resetTAA?1:1-Math.exp(-5*Math.max(0,deltaU.value))
+      priorFocus.value=focus[focusAt].texture
+      focusAt=1-focusAt
+      renderer.setRenderTarget(focus[focusAt])
+      focusPass.render(renderer)
+      heldFocus.value=focus[focusAt].texture
+    }
     renderer.setRenderTarget(aoRT)
     aoPass.render(renderer)
     renderer.setRenderTarget(flooded)
@@ -696,9 +815,13 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   }
 
   return {
-    resize(w:number,h:number,scale:number) {
-      const width=Math.ceil(w*scale), height=Math.ceil(h*scale)
-      renderer.setSize(width,height,false)
+    resize(w:number,h:number,scale:number,inner=1) {
+      const outW=Math.ceil(w*scale), outH=Math.ceil(h*scale)
+      renderer.setSize(outW,outH,false)
+      outPx.value.set(1/outW,1/outH)
+      outRes.value.set(outW,outH)
+      const width=Math.ceil(outW*inner), height=Math.ceil(outH*inner)
+      grown.value=outW/width
       px.value.set(1/width,1/height)
       res.value.set(width,height)
       maxCoord.value.set(width-1,height-1)
@@ -706,16 +829,19 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       aoRes.value.set(aoW,aoH)
       aoMaxCoord.value.set(aoW-1,aoH-1)
       aoRT.setSize(aoW,aoH)
-      for(const rt of [frame,linearZ,present,ruins,flooded,...taaHistory])rt.setSize(width,height)
-      fade?.background.setSize(width,height)
-      taaLastEra=-1
+      for(const rt of [frame,linearZ,flooded])rt.setSize(width,height)
+      for(const rt of [present,ruins,...taaHistory])rt.setSize(outW,outH)
+      fade?.background.setSize(outW,outH)
+      // The history holds the finished size and outlives a change of the scene's.
+      if(outW!==lastSize[0]||outH!==lastSize[1])taaLastEra=-1
+      lastSize=[outW,outH]
       reflected.track.setSize(Math.ceil(width*.75),Math.ceil(height*.75))
       reflected.puddle.setSize(Math.ceil(width*.54),Math.ceil(height*.54))
       const raysW=Math.ceil(width/4), raysH=Math.ceil(height/4)
       raysRes.value.set(raysW,raysH)
       raysMaxCoord.value.set(raysW-1,raysH-1)
       rays.setSize(raysW,raysH)
-      blur.forEach((rt,i)=>rt.setSize(Math.max(1,width>>(i+1)),Math.max(1,height>>(i+1))))
+      blur.forEach((rt,i)=>rt.setSize(Math.max(1,outW>>(i+1)),Math.max(1,outH>>(i+1))))
     },
     loadShadow:proxy?.load,
     pose:proxy?.pose,
@@ -743,8 +869,11 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       renderer.setRenderTarget(null)
       await gpuReady(renderer)
       progress(3)
-      if(world!==first)return
-      // Prime the fade target and both output formats during loading.
+      previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    },
+    // The passes between two eras and the walker's fade. Drawn once behind the ticket,
+    // right before a normal picture covers them.
+    prime(){
       if(fade){
         renderer.setRenderTarget(fade.background)
         film.render(renderer)
@@ -755,8 +884,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       crossing.render(renderer)
       flight.prime()
       fade?.composite(1)
-      previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
-      await gpuReady(renderer)
+      renderer.setRenderTarget(null)
     },
     draw(t:number,motion:number,world:World,next?:World){
       deltaU.value=t-timeU.value

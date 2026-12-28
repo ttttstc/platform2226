@@ -10,6 +10,7 @@ import { createEclipseSky, turbulence } from './singularity'
 import { transit } from './transit'
 import { gpuReady, uploadCanvases, yieldPage } from './startup'
 import { isMobile } from './device'
+import { sortFrom } from './order'
 
 // Directional shadows here are opaque depth-only (PCFShadowMap, no transmitted color),
 // so omit the unused 8192x4096 RGBA8 color attachment (128 MiB per scene).
@@ -155,6 +156,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
   const fog=scene.fog=new T.FogExp2(dusk,.0076)
   let captured=false
   scene.onBeforeRender=(_renderer,_scene,camera)=>{
+    sortFrom(camera)
     if(captured)select(camera,renderer.getRenderTarget())
     const fade=future?0:transit.field.value.y
     fog.color.lerpColors(dusk,night,fade)

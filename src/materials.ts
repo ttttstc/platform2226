@@ -18,7 +18,8 @@ import { transit, reveal, collapse } from './transit'
 import { avatarVisibility, footVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
 
-import { probesByEra, stationBytes } from './startup'
+import { stationBytes } from './startup'
+import { probesByEra } from './assets'
 
 export async function loadProbes(future=false,orbital=false,legacy=false) {
   const data=new Uint16Array(await stationBytes(probesByEra[legacy?3:future?2:orbital?1:0]+'.bin'))
@@ -608,11 +609,12 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
   private source:T.MeshStandardMaterial
   private opts:StationMaterialOptions
   private cacheKey:string
-  private refl:StationNodeMaterial|null=null
-  private reflClipped:StationNodeMaterial|null=null
-  private sampledMap:any=null
-  private pavingSlope:any=null
-  private agedRelief:any=null
+  // Underscores: three makes the other fields part of the cache key.
+  private _refl:StationNodeMaterial|null=null
+  private _reflClipped:StationNodeMaterial|null=null
+  private _sampledMap:any=null
+  private _pavingSlope:any=null
+  private _agedRelief:any=null
 
   constructor(source:T.MeshStandardMaterial, opts:StationMaterialOptions){
     super()
@@ -694,12 +696,20 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
   }
 
   getReflection(clipFloor:boolean){
-    if(clipFloor) return this.reflClipped??=new StationNodeMaterial(this.source,{...this.opts,clipFloor:true,reflection:true})
-    return this.refl??=new StationNodeMaterial(this.source,{...this.opts,clipFloor:false,reflection:true})
+    if(clipFloor) return this._reflClipped??=new StationNodeMaterial(this.source,{...this.opts,clipFloor:true,reflection:true})
+    return this._refl??=new StationNodeMaterial(this.source,{...this.opts,clipFloor:false,reflection:true})
   }
 
   customProgramCacheKey(){
     return super.customProgramCacheKey()+'|'+this.cacheKey
+  }
+
+  // The nodes made for one build must not stay behind: with them the material would get
+  // another cache key, and its second mesh would have the whole shader written again.
+  setup(builder:any){
+    const {roughnessNode,metalnessNode,emissiveNode}=this
+    super.setup(builder)
+    Object.assign(this,{roughnessNode,metalnessNode,emissiveNode})
   }
 
   setupObserver(builder:any){
@@ -716,14 +726,14 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
   }
 
   setupLightingModel(){
-    return new StationLightingModel(this.opts,this.sampledMap)
+    return new StationLightingModel(this.opts,this._sampledMap)
   }
 
   setupDiffuseColor(builder:any){
     if(this.opts.clipFloor){
       If(positionWorld.y.lessThan(reflectionFloor),()=>{Discard()})
     }
-    this.sampledMap=null
+    this._sampledMap=null
     const prevColor=this.colorNode
     const reuseMap=!!this.opts.sourceMap && (
       this.opts.packedAO || this.opts.packedRoughness ||
@@ -731,10 +741,10 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       !!this.userData.atlasEmissive
     )
     if(reuseMap){
-      this.sampledMap=matRef('map','texture').toVar()
-      this.colorNode=vec4(matRef('color','color').mul(this.sampledMap.rgb),this.sampledMap.a)
+      this._sampledMap=matRef('map','texture').toVar()
+      this.colorNode=vec4(matRef('color','color').mul(this._sampledMap.rgb),this._sampledMap.a)
       if(!this.opts.weather && this.userData.atlasEmissive){
-        this.emissiveNode=this.sampledMap.rgb.mul(attribute('emissiveGain','float')).mul(eclipseElectricalTSL(positionWorld))
+        this.emissiveNode=this._sampledMap.rgb.mul(attribute('emissiveGain','float')).mul(eclipseElectricalTSL(positionWorld))
       }
     }
     super.setupDiffuseColor(builder)
@@ -743,10 +753,10 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
 
   setupVariants(builder:any){
     const {finish,floor:isFloor,aged,moving,weather,organic,abrasions,aggregate,packedRoughness}=this.opts
-    const roughVar=(finish==='paint'?uv().x:packedRoughness&&this.sampledMap?matRef('roughness','float').mul(this.sampledMap.a):materialRoughness).toVar()
+    const roughVar=(finish==='paint'?uv().x:packedRoughness&&this._sampledMap?matRef('roughness','float').mul(this._sampledMap.a):materialRoughness).toVar()
     const metalVar=(finish==='paint'?uv().y:materialMetalness).toVar()
-    this.pavingSlope=null
-    this.agedRelief=null
+    this._pavingSlope=null
+    this._agedRelief=null
 
     if(finish==='rubberFloor'||finish==='ribbed'){
       const at=vec3(positionWorld.x.add(5.99),positionWorld.y,positionWorld.z.sub(nose)).toVar()
@@ -774,7 +784,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     }
     if(finish==='cloth')roughVar.assign(clamp(roughVar.mul(.18).add(.81),.86,1))
     if(legacyFinishes.has(finish)){
-      this.agedRelief=weatherLegacy(finish,roughVar,metalVar,moving)
+      this._agedRelief=weatherLegacy(finish,roughVar,metalVar,moving)
     }else if(finish==='pier'){
       // The recess under the soffit, wash marks near the plinth and the
       // reflected strip of sky each have a different spatial scale.
@@ -841,7 +851,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         const grain=grit(own)
         diffuseColor.rgb.mulAssign(grain.sand.mul(.34).add(1))
       }
-      this.pavingSlope=vec3(sign(g.x).mul(bevel.x),0,sign(g.y).mul(bevel.y)).add(plain?vec3(t.sub(.5),0,fract(t.mul(7.3)).sub(.5)).mul(.017):vec3(0)).toVar()
+      this._pavingSlope=vec3(sign(g.x).mul(bevel.x),0,sign(g.y).mul(bevel.y)).add(plain?vec3(t.sub(.5),0,fract(t.mul(7.3)).sub(.5)).mul(.017):vec3(0)).toVar()
     }else if(aged){
       const clean=diffuseColor.rgb.add(0).toVar()
       const cleanRough=roughVar.add(0).toVar()
@@ -877,7 +887,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         diffuseColor.rgb.assign(mix(diffuseColor.rgb,oxide.rgb,clamp(cracks.oneMinus().mul(.2).mul(smoothstep(.09,.2,stains)).add(leak.mul(.112)).add(baseGrime.mul(.15)),0,.72)))
         roughVar.assign(clamp(roughVar.sub(.5).mul(1.35).add(.47).add(scale.a.sub(.5).mul(.16)).add(leak.mul(.12)),.14,.92))
         metalVar.mulAssign(float(.75).sub(leak.mul(.34)))
-        this.agedRelief=scale.g.mul(.0019).add(dirt.g.mul(.0012))
+        this._agedRelief=scale.g.mul(.0019).add(dirt.g.mul(.0012))
         if(!moving){
           // Hands, trolleys and boots: grey rub marks up to shoulder height, and
           // paint knocked off down to the primer in small clusters.
@@ -983,7 +993,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     }
 
     if(weather && !organic){
-      this.agedRelief=agedSurfaceTSL(
+      this._agedRelief=agedSurfaceTSL(
         positionWorld,diffuseColor.rgb,roughVar,metalVar,
         weather,aggregate,isFloor,finish==='enamel'
       ).toVar()
@@ -996,12 +1006,12 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
 
   setupNormal(){
     let n:any=super.setupNormal()
-    if(this.pavingSlope){
+    if(this._pavingSlope){
       const viewRot:any=mat3(cameraViewMatrix)
-      n=normalize(n.add(viewRot.mul(this.pavingSlope).mul(.184)))
+      n=normalize(n.add(viewRot.mul(this._pavingSlope).mul(.184)))
     }
-    if(this.agedRelief && !this.opts.reflection){
-      n=applyReliefNormalTSL(n,this.agedRelief)
+    if(this._agedRelief && !this.opts.reflection){
+      n=applyReliefNormalTSL(n,this._agedRelief)
     }
     return n
   }

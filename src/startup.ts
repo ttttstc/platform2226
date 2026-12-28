@@ -1,6 +1,8 @@
-import { CanvasTexture, CompressedTexture, Mesh, type Object3D, type Texture } from 'three'
+import { CanvasTexture, Mesh, type Object3D, type Texture } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
-import { transposeProbes } from './probeLayout'
+import { ZSTDDecoder } from 'three/addons/libs/zstddec.module.js'
+import { kitsByEra, probesByEra } from './assets'
+import { unpackField, unpackKit } from './pack'
 
 const uploaded=new WeakSet<Texture>()
 
@@ -9,6 +11,8 @@ const uploaded=new WeakSet<Texture>()
 // would still hold the picture for seconds. Work instead within a slice of
 // each frame, and take a larger slice when somebody is waiting for the result.
 let slice:(()=>number)|null=null,sliceStart=0
+// Until then there is only the ticket to keep moving: three would rest a frame after every 8 ms.
+Object.assign(globalThis,{compileSlice:()=>40})
 export function paceBackground(budget:()=>number){
   slice=budget
   // Read by the shader compiler of three, see vite.config.ts.
@@ -40,7 +44,7 @@ export async function uploadCanvases(renderer:WebGPURenderer,root:Object3D) {
   root.traverse(o=>{
     if(!(o instanceof Mesh))return
     const map=o.material.map
-    if(map instanceof CanvasTexture || map instanceof CompressedTexture)maps.add(map)
+    if(map instanceof CanvasTexture)maps.add(map)
   })
   let pixels=0
   for(const map of maps){
@@ -48,8 +52,8 @@ export async function uploadCanvases(renderer:WebGPURenderer,root:Object3D) {
     uploaded.add(map)
     renderer.initTexture(map)
     const img=map.image as {width?:number,height?:number}|undefined
-    const w=img?.width??map.mipmaps?.[0]?.width??0
-    const h=img?.height??map.mipmaps?.[0]?.height??0
+    const w=img?.width??0
+    const h=img?.height??0
     pixels+=w*h
     if(pixels>=4*1024*1024){
       pixels=0
@@ -66,11 +70,21 @@ export async function gpuReady(renderer:WebGPURenderer) {
   if(backend.device?.queue) await backend.device.queue.onSubmittedWorkDone()
 }
 
-// Pages does not consistently transfer arbitrary binary assets with gzip.
-export const kitsByEra=['hangzhou','orbital','summer','legacy']
-export const probesByEra=['daylight','orbital','afterlight','legacy']
-const queued=new Map<string,Promise<ArrayBuffer>>()
+// index.html may already have asked for the files of the first era (scripts/pack-start.mjs).
+const early:Map<string,Promise<Response>>=(globalThis as any).early??new Map()
+export function grab(url:string,priority:RequestPriority='high'){
+  const job=early.get(url)
+  early.delete(url)
+  return job??fetch(url,{priority})
+}
+const decoder=new ZSTDDecoder()
+// The full length comes first, see scripts/squeeze.mjs.
+export async function unzip(data:ArrayBuffer){
+  await decoder.init()
+  return decoder.decode(new Uint8Array(data,4),new DataView(data).getUint32(0,true))
+}
 
+const queued=new Map<string,Promise<ArrayBuffer>>()
 export function prefetchStation(era:number){
   for(const file of [kitsByEra[era]+'.glb',probesByEra[era]+'.bin']){
     const job=fetchStation(file,'low')
@@ -79,22 +93,17 @@ export function prefetchStation(era:number){
     void job.catch(()=>{})
   }
 }
-export function stationBytes(file:string){
+export async function stationBytes(file:string){
   const job=queued.get(file)
   queued.delete(file)
-  return job??fetchStation(file,'high')
+  const bytes=await (job??fetchStation(file,'high'))
+  if(!import.meta.env.PROD)return bytes
+  const flat=await unzip(bytes)
+  return file.endsWith('.bin')?unpackField(flat,192*12,4).buffer:unpackKit(flat)
 }
 async function fetchStation(file:string,priority:RequestPriority){
-  const base=import.meta.env.BASE_URL
-  if(import.meta.env.PROD&&globalThis.DecompressionStream){
-    const probe=file.endsWith('.bin')
-    const r=await fetch(base+'textures/start/'+(probe?'planes-':'')+file,{priority})
-    if(r.ok&&r.body){
-      const bytes=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-      return probe?transposeProbes(new Uint8Array(bytes),bytes.byteLength/8).buffer:bytes
-    }
-  }
-  const raw=await fetch(base+file,{priority})
-  if(!raw.ok)throw Error('Missing station asset '+file)
-  return raw.arrayBuffer()
+  const path=import.meta.env.PROD?'packed/'+file.replace('.glb','.kit').replace('.bin','.light'):file
+  const r=await grab(import.meta.env.BASE_URL+path,priority)
+  if(!r.ok)throw Error('Missing station asset '+file)
+  return r.arrayBuffer()
 }

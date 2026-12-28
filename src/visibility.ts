@@ -137,7 +137,6 @@ function splitRun(root:T.Group,o:T.InstancedMesh){
 // Only the two fixed, world-space station models use these bounds. Moving
 // trains, fish and falling leaves retain their own transforms and visibility.
 export async function sectionStation(root:T.Group) {
-  const occluders=stationOccluders(root)
   const streams:Stream[]=[]
   const paving:T.InstancedMesh[]=[]
   const caps=[10,6,4].map(sides=>{
@@ -170,7 +169,8 @@ export async function sectionStation(root:T.Group) {
       streams.push({mesh:o,box,spans:[]})
     }
   }
-  root.add(occluders)
+  const occluders=stationOccluders(root)
+  for(const {depth} of occluders)root.add(depth)
   root.updateMatrixWorld(true)
   root.matrixWorldAutoUpdate=false
   root.traverse(o=>{if(o instanceof T.Mesh)o.matrixWorldAutoUpdate=false})
@@ -206,7 +206,6 @@ export async function sectionStation(root:T.Group) {
     // The mirror cameras need their own floor clipping. Leave those draws
     // to the reflection materials and prime depth only in the main view.
     const mainView=reflectionFloor.value<-500
-    occluders.visible=mainView
     for(const tile of paving){
       const box=tile.boundingBox!
       tile.visible=mainView && intersects(box)
@@ -225,6 +224,11 @@ export async function sectionStation(root:T.Group) {
       if(lo>hi){mesh.visible=false;continue}
       while(hi>lo&&!intersects(spans[hi].box))hi--
       ranged.setDrawRange(spans[lo].start,spans[hi].end-spans[lo].start)
+    }
+    // A simplified copy would be hidden behind the depth of its own full shape.
+    for(const {depth,source} of occluders){
+      const lod=source?.userData.lod as {full:T.BufferGeometry}|undefined
+      depth.visible=mainView && (!source || source.visible && (!lod || source.geometry===lod.full))
     }
   }
 }

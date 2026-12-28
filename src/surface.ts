@@ -1,15 +1,12 @@
 import * as T from 'three'
 import { random } from './parts'
+import { coatings, surfacesOf } from './assets'
 
 const sources = new Map<string,T.Texture>()
 export async function loadSurfaces(load:(name:string)=>Promise<T.Texture>,era=-1) {
-  const pbr=era>=0?['metal032','concrete_floor_worn_001','ballast',...(era===1||era===2?['concrete_floor']:[])]:['metal032','asphalt_02','concrete_floor','concrete_floor_worn_001','corrugated_iron','ballast']
-  const names=[...pbr,...pbr.map(key=>key+'-normal'),...(era>=0?['asphalt_02']:[]),
-    ...(era===2||era===-1?['concrete_moss','forest_floor']:[]),...(era===0||era===3?[]:['rusty_metal_04'])]
-  await Promise.all(names.map(async name=>sources.set(name,await load(name))))
+  await Promise.all(surfacesOf(era).map(async name=>sources.set(name,await load(name))))
 }
 
-export const coatings=['pressure','traction','console','armature','coupler','fairing','switchgear','cabinet','intake','vessel','dock','porcelain','upholstery','veneer','granite','enamel']
 export async function loadCoatings(load:(name:string)=>Promise<T.Texture>,names=coatings){
   await Promise.all(names.flatMap(name=>[name,name+'-normal']).map(async key=>sources.set(key,await load(key))))
 }

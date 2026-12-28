@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 source = Path('texture-sources')
-output = Path('public/textures')
+output = Path('sources/textures')
 # Decode RGBE with the exact same exposure and half-float rounding as Three.
 hdr_reader = """
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'

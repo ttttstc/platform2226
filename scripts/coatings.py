@@ -19,7 +19,7 @@ def write(name,pixels,normal):
   Image.fromarray(pixels[::-1]).save(root/(name+suffix+'.png'))
   if '--both' not in __import__('sys').argv:return
   pixels=preview
- root=Path('public/textures')
+ root=Path('sources/textures')
  size=pixels.shape[0]
  count=size.bit_length()
  template='concrete_floor' if size==2048 else 'asphalt_02'

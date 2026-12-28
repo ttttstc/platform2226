@@ -465,3 +465,75 @@ export function coachLettering(coach:T.Group,face:Face,stencil:(w:number,h:numbe
     face(coach,smoking,0,2.97,z-d*.002,.3,.12,ry)
   }
 }
+
+// The roof of a green coach is round to its very ends: take back the corners of the
+// end sheets that stood out of the arch, and close the arch with a plate.
+const archTop=(x:number)=>3.205+.594*Math.sqrt(Math.max(0,1-(x/1.588)**2))
+export function roundRoof(coach:T.Group){
+  let green:T.Material|undefined
+  coach.traverse(o=>{
+    if(!(o instanceof T.Mesh))return
+    if(o.material.name==='oldgreen')green=o.material
+    if(o.material.name!=='oldroof'||o.geometry.userData.round)return
+    const p=o.geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i),top=archTop(x)-.02
+      if(Math.abs(z)>12.42&&Math.abs(z)<12.5561&&p.getY(i)>top)p.setY(i,top)
+    }
+    p.needsUpdate=true
+    o.geometry.userData.round=true
+  })
+  const arch=new T.Shape([[-1.57,3.19],[1.57,3.19],...Array.from({length:33},(_,i)=>{const x=1.587*Math.cos(i*Math.PI/32);return [x,archTop(x)]})].map(([x,y])=>new T.Vector2(x,y)))
+  const plate=new T.ShapeGeometry(arch)
+  for(const d of [-1,1]){
+    const m=new T.Mesh(plate,green??paint(0x24533a,.6,.1))
+    m.position.z=d*12.558;if(d<0)m.rotation.y=Math.PI
+    coach.add(m)
+  }
+}
+
+/** What only the last coach shows: folded gangway, locked end door, lamps, ladder and coupler. */
+export function rearEnd(){
+  const g=new T.Group()
+  const green=paint(0x2c5a40,.58,.1),leaf=paint(0x3f6a50,.55,.1),rubber=paint(0x17191a,.86,.02),fold=paint(0x26292a,.8,.02),iron=paint(0x3a3532,.72,.45),rail=paint(0xb9bab4,.5,.3)
+  const pane=paint(0x11181a,.14,.1),red=paint(0xff1a10,.3,.05,2.6),white=paint(0xd9d6c8,.6,.05)
+  // Concertina of the gangway: a rounded frame in folds, pressed out by its springs.
+  for(let k=0;k<7;k++){
+    const m=k%2?fold:rubber,w=k%2?.745:.79,t=k%2?.1:.15,z=-12.775-k*.043
+    for(const a of [-1,1])box(g,m,a*(w-t/2),1.9,z,t,2.2,.042)
+    box(g,m,0,3.0+(k%2?-.02:0),z,2*w-.16,t,.042)
+    for(const a of [-1,1])box(g,m,a*(w-.115),2.985-(k%2?.02:0),z,.2,t*.8,.04,0,0,-a*.75)
+  }
+  for(const a of [-1,1])box(g,iron,a*.7,1.9,-13.07,.07,2.16,.03)
+  box(g,iron,0,2.97,-13.07,1.36,.07,.03)
+  box(g,iron,0,.83,-12.95,1.4,.05,.34)
+  // The end door behind it, shut, with a bar across.
+  box(g,leaf,0,1.88,-12.775,1.2,2.08,.03)
+  for(const a of [-1,1])box(g,rubber,a*.006,1.88,-12.792,.006,2.06,.006)
+  box(g,rubber,0,2.24,-12.793,.6,.84,.012);box(g,pane,0,2.24,-12.801,.52,.76,.01)
+  box(g,rail,.46,1.7,-12.81,.04,.17,.03)
+  rod(g,rail,-.62,1.52,-12.9,.62,1.52,-12.9,.014)
+  // Ribs of the end wall, rain strip over the gangway.
+  for(const a of [-1,1])for(const x of [.95,1.45])box(g,green,a*x,1.93,-12.57,.035,2.4,.03)
+  box(g,green,0,3.17,-12.6,1.9,.03,.09)
+  // Red tail lamps high on both sides, in their housings.
+  for(const a of [-1,1]){
+    rod(g,iron,a*1.2,2.93,-12.55,a*1.2,2.93,-12.655,.092,24)
+    rod(g,red,a*1.2,2.93,-12.655,a*1.2,2.93,-12.668,.072,24)
+    box(g,iron,a*1.2,3.03,-12.63,.19,.018,.13)
+  }
+  // Ladder to the roof on one side, handrails on the other.
+  for(const x of [1.03,1.37])rod(g,rail,x,.95,-12.65,x,2.72,-12.65,.013)
+  for(let k=0;k<6;k++)rod(g,rail,1.03,1.1+k*.3,-12.65,1.37,1.1+k*.3,-12.65,.011)
+  for(const x of [1.03,1.37])for(const y of [1,2.68])rod(g,rail,x,y,-12.55,x,y,-12.65,.011)
+  rod(g,rail,-1.2,1.05,-12.64,-1.2,2.1,-12.64,.014)
+  for(const y of [1.07,2.08])rod(g,rail,-1.2,y,-12.55,-1.2,y,-12.64,.012)
+  // Automatic coupler, its lifting rod, and the brake hose hung up.
+  box(g,iron,0,.3,-12.75,.17,.2,.5);box(g,iron,.03,.3,-13.05,.3,.3,.2)
+  box(g,iron,-.12,.3,-13.19,.1,.27,.16);box(g,iron,.14,.3,-13.2,.09,.24,.14,0,.45)
+  rod(g,iron,.05,.52,-13.0,1.3,.52,-12.66,.016);rod(g,iron,1.3,.52,-12.66,1.3,.28,-12.7,.016)
+  box(g,iron,0,.56,-12.58,2.9,.16,.08)
+  for(const [x0,y0,x1,y1] of [[.36,.45,.4,.1],[.4,.1,.52,-.02],[.52,-.02,.62,.12]])rod(g,rubber,x0,y0,-12.8,x1,y1,-12.86,.026)
+  rod(g,white,.62,.1,-12.86,.62,.17,-12.86,.034)
+  return g
+}

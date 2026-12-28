@@ -1,4 +1,4 @@
-import { coachLettering, locoLettering, trainNumbers } from './platform2006'
+import { coachLettering, locoLettering, rearEnd, roundRoof, trainNumbers } from './platform2006'
 import * as T from 'three'
 import {SpriteNodeMaterial} from 'three/webgpu'
 import {attribute} from 'three/tsl'
@@ -313,6 +313,7 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   }
   if(orbital)cabinMarkings(near)
   const fittings=orbital?await cabinDetail(scene,train,near,far,spots,field):undefined
+  const lamps=orbital?undefined:headLamps(end)
   const car=await batchScene(raw),cab=await batchScene(end)
   lightMaterials(car,field,true)
   lightMaterials(cab,field,true)
@@ -386,6 +387,11 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
   cab.position.z=-7.39
   tail.position.z=-247.11
   tail.rotation.y=Math.PI
+  if(lamps)for(const [side,to] of [[lamps.front,cab],[lamps.back,tail]] as const){
+    const part=await batchScene(side)
+    lightMaterials(part,field,true)
+    to.add(part)
+  }
   train.add(cab,tail)
   // Prepare the same sight lines used by the destination's first frame.
   train.position.set(-5.99,0,schedule(0).z)
@@ -489,6 +495,7 @@ function steam(){
 export function heritageConsist(count=10){
   const coach=new T.Group(),loco=new T.Group(),door=new T.Group()
   place(coach,'Old_Coach',0,0,0)
+  roundRoof(coach)
   place(loco,'Old_Diesel',0,0,-10)
   place(door,'Old_Door',0,0,.507)
   coachLettering(coach,face,stencil)
@@ -515,11 +522,34 @@ export function heritageConsist(count=10){
   }
   return {coach,loco,door,assemble,hinges}
 }
+// The lamp units of the 2026 train: white ahead, and red in the upper lens of the end that leaves.
+function headLamps(end:T.Group){
+  const front=new T.Group(),back=new T.Group(),found:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>[]=[]
+  const at=new T.Vector3(),red=paint(0xff1608,.3,.05,3),off=paint(0x8f9698,.16,.5)
+  end.updateMatrixWorld(true)
+  end.traverse(o=>{if(o instanceof T.Mesh&&o.parent?.name==='CabEnd'&&o.material.emissiveIntensity>3)found.push(o)})
+  for(const o of found){
+    const index=o.geometry.index!,p=o.geometry.attributes.position,parts:[number[],number[]]=[[],[]]
+    for(let i=0;i<index.count;i+=3)for(let k=0;k<3;k++)parts[at.fromBufferAttribute(p,index.getX(i)).applyMatrix4(o.matrixWorld).z>5.57?1:0].push(index.getX(i+k))
+    const world=o.matrixWorld.clone()
+    o.removeFromParent();front.add(o)
+    world.decompose(o.position,o.quaternion,o.scale)
+    parts.forEach((list,i)=>{
+      const own=new T.BufferGeometry();own.attributes=o.geometry.attributes;own.setIndex(list)
+      const lens=new T.Mesh(own,i?off:red);world.decompose(lens.position,lens.quaternion,lens.scale);back.add(lens)
+    })
+  }
+  return {front,back}
+}
 async function heritageTraffic(scene:T.Scene,field:T.Data3DTexture){
   const {coach,loco,door,assemble,hinges}=heritageConsist()
   const parts=await Promise.all([coach,loco,door].map(x=>batchScene(x)))
   for(const part of parts)lightMaterials(part,field,true)
   const train=assemble(parts[0],parts[1],parts[2])
+  const rear=await batchScene(rearEnd())
+  lightMaterials(rear,field,true)
+  rear.position.z=-32.75-25.5*9
+  train.add(rear)
   train.position.set(-5.99,0,-160)
   scene.add(train)
   return (_t:number,_eye:T.Vector3,front=transit.position)=>{

@@ -7,9 +7,9 @@ import { puddleLevel } from './waterline'
 
 // Largest departure from the full shape, in metres. The mirror in the floor is drawn at
 // half resolution and then blurred, so it never needs the finest ones.
-const errors=[.01,.035,.1]
+const errors=[.01,.035,.1,.3]
 let mirrored=2
-export const plainMirrors=()=>{mirrored=3}
+export const plainMirrors=()=>{mirrored=4}
 type Item={mesh:T.Mesh,full:T.BufferGeometry,levels:T.BufferGeometry[],sphere:T.Sphere}
 const items=new WeakMap<T.Scene,Item[]>()
 const v=new T.Vector3()
@@ -20,6 +20,8 @@ export function suitable(o:T.Object3D):o is T.Mesh<T.BufferGeometry,T.MeshStanda
   const {organic,sway,swim,finish,core}=m.userData
   // The bells of the piers stand a finger's width in front of a dark core.
   if(finish==='pier'||core)return false
+  // Panes and lamps lie a finger's width on the shell of the 2026 nose, which must not move through them.
+  if((finish==='carbody'||finish==='darkGlass')&&!o.userData.fleet)return false
   if(m.transparent||m.alphaTest||m.alphaMap||m.positionNode||organic||sway||swim||o.userData.studs||o.userData.underwater)return false
   if(o.geometry instanceof T.InstancedBufferGeometry)return false
   return o.geometry.index.count*(o.userData.fleet??(o instanceof T.InstancedMesh?o.count:1))>=1800

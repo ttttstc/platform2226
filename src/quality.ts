@@ -6,12 +6,12 @@ import type { WebGPURenderer } from 'three/webgpu'
 // together from successive frames, see the temporal pass in optics.ts. The
 // finished picture always keeps its full size.
 const steps=[
-  {inner:1,detail:.8},{inner:.83,detail:1},{inner:.71,detail:1.3},{inner:.6,detail:1.7}
+  {inner:1,detail:.8},{inner:.83,detail:1},{inner:.71,detail:1.3},{inner:.6,detail:1.7},{inner:.6,detail:3}
 ]
 // Milliseconds on the graphics unit, for 60 pictures a second.
 const goal=14.5,limit=16.5
-// Share of a frame that goes into shapes, into the pixels of the scene and into the finished picture.
-const cost=(l:number)=>.5+.5*steps[l].inner**2
+// Share of a frame that goes into shapes (fewer of them far away in the last step), into the pixels of the scene and into the finished picture.
+const cost=(l:number)=>(.5+.5*steps[l].inner**2)*(steps[l].detail>2?.93:1)
 
 type Pool={timestamps:Map<string,number>}
 type Backend={trackTimestamp?:boolean,hasFeature(name:string):boolean,timestampQueryPool?:{render?:Pool},device?:{adapterInfo?:GPUInfo}}

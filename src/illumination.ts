@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { CubeRenderTarget, NodeMaterial, PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
 import {
-  Fn, cameraProjectionMatrix, cameraViewMatrix, distance, exp, float, mat3, max,
+  Fn, cameraProjectionMatrix, cameraViewMatrix, distance, dot, exp, float, mat3, max,
   min, mix, normalize, positionGeometry, shadow as createShadowNode, smoothstep, texture, uniform, varying, vec2, vec3, vec4
 } from 'three/tsl'
 import { grunge } from './weathering'
-import { overcastSun, solarPower, skyRadianceTSL, sunDir, summerSun, summerPower } from './daylight'
+import { winterSun, solarPower, skyRadianceTSL, sunDir, summerSun, summerPower } from './daylight'
 import { createEclipseSky, turbulence } from './singularity'
 import { transit } from './transit'
 import { gpuReady, uploadCanvases, yieldPage } from './startup'
@@ -30,7 +30,7 @@ function depthOnlyShadowNode(light:T.DirectionalLight, lightShadow:T.Directional
   return node
 }
 
-function skyDome(panorama:T.Texture,future:boolean,overcast=false) {
+function skyDome(panorama:T.Texture,future:boolean,orbital=false,legacy=false) {
   const sunVec=future?summerSun:sunDir
   const sunNode=uniform(sunVec)
   const transitNode=uniform(future?new T.Vector4(-1,0,0,0):transit.field.value)
@@ -48,39 +48,50 @@ function skyDome(panorama:T.Texture,future:boolean,overcast=false) {
   material.fragmentNode=Fn(()=>{
     const ray=normalize(dir)
     const d=distance(ray,sunNode)
-    const hdr=max(skyRadianceTSL(panorama,sunVec,ray,future),vec3(0))
+    const hdr=max(skyRadianceTSL(panorama,sunVec,ray,future,orbital),vec3(0))
+    const disc=vec3(1,.94,.82).mul(float(.006).div(d.mul(d).add(.002)).add(smoothstep(.005,.008,d).oneMinus().mul(35)))
     if(future){
       // Separate the neutral scattering in cumulus clouds from blue sky.
       const clouds=smoothstep(.46,.93,hdr.r.div(max(.001,hdr.b)))
       const clear=mix(vec3(.097,.41,1.04),vec3(.012,.146,.69),smoothstep(.02,.75,ray.y))
       const blue=clear.mul(float(.67).add(min(2,hdr.b).mul(1.34)))
-      const sky=mix(blue,hdr.mul(vec3(1.83,2.02,2.26)),clouds).add(
-        vec3(1,.94,.82).mul(float(.006).div(d.mul(d).add(.002)).add(smoothstep(.005,.008,d).oneMinus().mul(35)))
-      )
-      return vec4(min(sky,vec3(42)),1)
+      return vec4(min(mix(blue,hdr.mul(vec3(1.83,2.02,2.26)),clouds).add(disc),vec3(42)),1)
     }
-    if(overcast){
-      // An unbroken layer of stratus. Haze hides its texture at the horizon,
-      // while the thinner parts of the deck admit a little warmer sunlight.
-      const flat=ray.xz.div(max(.12,ray.y.add(.16)))
-      const stratus=(uv:any,lod:number)=>texture(grunge(),uv).level(float(lod)).r
-      const roll=stratus(flat.mul(vec2(.034,.046)),2.5).mul(.62)
-        .add(stratus(flat.mul(vec2(.11,.15)).add(.4),2).mul(.27))
-        .add(stratus(flat.mul(.38),1.5).mul(.11))
-      const thickness=smoothstep(.3,.8,roll)
-      const zenith=mix(vec3(.132,.156,.193),vec3(.49,.51,.537),thickness)
-      const veil=vec3(1,.944,.87).mul(exp(d.mul(-2.8)).mul(.225))
-      const cloud=mix(vec3(.56,.58,.602),zenith,smoothstep(-.03,.1,ray.y)).add(veil)
-      return vec4(eclipseSky!(ray,cloud),1)
+    // Rolls of cloud seen from below, closing up towards the horizon.
+    const flat=ray.xz.div(max(.09,ray.y.add(.11)))
+    const stratus=(uv:any,lod:number)=>texture(grunge(),uv).level(float(lod)).r
+    if(legacy){
+      // An unbroken but high layer of stratus, its rolls and gaps to be seen right down to the roofs.
+      const roll=stratus(flat.mul(vec2(.034,.046)),2).mul(.52)
+        .add(stratus(flat.mul(vec2(.11,.15)).add(.4),1.5).mul(.3))
+        .add(stratus(flat.mul(.38),1).mul(.18))
+      const thickness=smoothstep(.34,.72,roll)
+      const cloud=mix(vec3(.255,.285,.33),vec3(.64,.66,.685),thickness)
+      const veil=vec3(1,.944,.87).mul(exp(d.mul(-2.8)).mul(.16))
+      return vec4(eclipseSky!(ray,mix(vec3(.47,.5,.54),cloud,smoothstep(-.04,.05,ray.y)).add(veil)),1)
     }
-    const zenith=vec3(.19,.4,.78)
-    const high=mix(zenith,hdr.mul(vec3(.38,.46,.65)),.71)
-    const horizon=mix(vec3(.48,.612,.786),vec3(.21,.44,.79),smoothstep(.015,.52,ray.y))
-    const base=mix(horizon,high,smoothstep(.02,.3,ray.y))
-    const sunHalo=vec3(1,.851,.678).mul(float(.047).div(d.mul(d).add(.014)).add(smoothstep(.007,.009,d).oneMinus().mul(38)))
-    const glow=vec3(1,.78,.61).mul(min(vec3(.53),hdr.mul(.049))).mul(exp(d.mul(-2.9)))
-    const sky=base.add(sunHalo).add(glow)
-    return vec4(eclipseSky!(ray,sky),1)
+    if(!orbital){
+      // Morning light on thin cloud, photographed. Only a trace of haze is left at the horizon.
+      const high=mix(vec3(.19,.4,.78),hdr.mul(vec3(.38,.46,.65)),.82)
+      const air=mix(vec3(.36,.47,.62),high,smoothstep(-.02,.2,ray.y))
+      // Thin, pale banks of cloud, without which the low sky is one flat tint.
+      const bank=stratus(flat.mul(vec2(.05,.075)).add(.17),1.5).mul(.55).add(stratus(flat.mul(vec2(.16,.23)).add(.6),1).mul(.3)).add(stratus(flat.mul(.47),1).mul(.15))
+      const thin=smoothstep(.38,.7,bank)
+      const base=mix(air.mul(vec3(.66,.86,.93)),vec3(.62,.71,.78),thin.mul(.66))
+      const halo=vec3(1,.851,.678).mul(float(.034).div(d.mul(d).add(.014)).add(smoothstep(.007,.009,d).oneMinus().mul(38)))
+      const glow=vec3(1,.78,.61).mul(min(vec3(.53),hdr.mul(.049))).mul(exp(d.mul(-2.9)))
+      return vec4(eclipseSky!(ray,base.add(halo).add(glow)),1)
+    }
+    // An even, clean blue behind the photographed clouds, whose own light and shade is drawn out.
+    const clouds=smoothstep(.46,.93,hdr.r.div(max(.001,hdr.b)))
+    const clear=mix(vec3(.28,.45,.69),vec3(.115,.25,.51),smoothstep(.0,.6,ray.y))
+    const blue=clear.mul(float(.72).add(min(1.2,hdr.b).mul(1.2)))
+    const lit=dot(hdr,vec3(.21,.72,.07))
+    const cumulus=hdr.mul(vec3(1.83,2.02,2.26)).mul(mix(.62,1.08,smoothstep(.25,1.1,lit)))
+    const sky=min(mix(blue,cumulus,clouds).add(disc),vec3(42))
+    // Low clouds lie behind more air and are darker than the bright ones overhead.
+    const low=mix(vec3(.6,.7,.84),vec3(1),smoothstep(.0,.24,ray.y))
+    return vec4(eclipseSky!(ray,sky.mul(low)),1)
   })()
   const sky=new T.Mesh(new T.SphereGeometry(1,48,24),material)
   sky.frustumCulled=false
@@ -150,9 +161,9 @@ export async function lightCoach(scene:T.Scene,renderer:WebGPURenderer,filter:PM
 export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panorama:T.Texture,
                            select:(camera:T.Camera,target:T.RenderTarget|null)=>void,
                            filter:PMREMGenerator,progress:(step:number)=>void,future=false,orbital=false,legacy=false) {
-  const dusk=new T.Color(.359,.423,.507), night=new T.Color(.037,.082,.106)
+  const dusk=new T.Color(.27,.36,.49), night=new T.Color(.037,.082,.106)
   if(future)dusk.setRGB(.255,.529,.83)
-  if(legacy)dusk.setRGB(.595,.635,.681)
+  if(legacy)dusk.setRGB(.42,.46,.51)
   const fog=scene.fog=new T.FogExp2(dusk,.0076)
   let captured=false
   scene.onBeforeRender=(_renderer,_scene,camera)=>{
@@ -160,9 +171,9 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
     if(captured)select(camera,renderer.getRenderTarget())
     const fade=future?0:transit.field.value.y
     fog.color.lerpColors(dusk,night,fade)
-    fog.density=future?.0079:(orbital?.0063:legacy?.0041:.0046)+.002*fade
+    fog.density=future?.0079:(orbital?.0036:.0021)+.002*fade
   }
-  const sun=new T.DirectionalLight(future?summerPower:solarPower,legacy?overcastSun:1)
+  const sun=new T.DirectionalLight(future?summerPower:solarPower,legacy?winterSun:1)
   sun.position.copy(future?summerSun:sunDir).multiplyScalar(128)
   sun.castShadow=true
   const {shadow}=sun
@@ -181,7 +192,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
   ;(shadow as unknown as {shadowNode?:unknown}).shadowNode=depthOnlyShadowNode(sun,shadow)
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
-  scene.add(sun,sun.target,skyDome(panorama,future,legacy))
+  scene.add(sun,sun.target,skyDome(panorama,future,orbital,legacy))
 
   // Pre-filter the sunlit station itself, including emission and baked bounce,
   // for the view-dependent reflections in glass and brushed metal.

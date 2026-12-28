@@ -11,5 +11,5 @@ export function surfacesOf(era:number){
     ...(era===2||era===-1?['concrete_moss','forest_floor']:[]),...(era===0||era===3?[]:['rusty_metal_04'])]
 }
 export const texturesOf=(era:number)=>[...surfacesOf(era),...coatingsOf(era).flatMap(n=>[n,n+'-normal']),...(era===3?['leaves','leaves-form']:[])]
-export const skyOf=(era:number)=>era===2?'summer':'sunrise'
+export const skyOf=(era:number)=>era===0||era===3?'sunrise':'summer'
 export const packedOf=(era:number)=>[`packed/${kitsByEra[era]}.kit`,`packed/${probesByEra[era]}.light`]

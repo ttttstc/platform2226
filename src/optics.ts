@@ -48,14 +48,14 @@ const HALTON:readonly [number,number][]=[
   [.5-1/32, .5-16/27],
 ]
 
-// 2026 and 2126 have clean halls with the sky or a city beyond, and 2006 a grey winter
-// sky without any sun to throw a shaft. 2226 has its own haze in the water pass; the others
-// have that of their materials, and a second one here only washed out the sky.
+// 2026 and 2126 have clean halls with the sky or a city beyond, 2006 a pale winter sky.
+// 2226 has its own haze in the water pass; the others have that of their materials, and
+// more of it here only washed out the sky. For the sky: brightness, middle, contrast.
 export const moods:{sky:[number,number,number],shafts:[number,number,number]}[]=[
-  {sky:[.6,.62,1.5],shafts:[2.3,1.95,1.5]},
-  {sky:[.5,.75,1.3],shafts:[2,1.2,.48]},
+  {sky:[.6,.62,1.6],shafts:[1.3,1.12,.9]},
+  {sky:[.86,1,1.2],shafts:[1.05,.68,.32]},
   {sky:[0,1,1],shafts:[.94,.98,.89]},
-  {sky:[.62,.5,1.35],shafts:[1,.557,.187]}
+  {sky:[.66,.5,1.6],shafts:[.12,.11,.09]}
 ]
 
 export type World={era:number,scene:T.Scene,sun:T.DirectionalLight}
@@ -109,12 +109,16 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const fade=player && avatarFade(renderer,camera,player)
   const abandoned=uniform(0)
   const granite=uniform(0)
-  // 1 under the flat winter sky of 2006: a small camera, little colour, no visible sun.
+  // 1 where the steel deck of 2126 keeps its gloss but shows no picture of the hall.
+  const satin=uniform(0)
+  let satinDeck=false
+  // How far 2006 leans to the picture of a small old camera: softer colour, lifted shadows.
   const overcast=uniform(0)
-  let adapted=0,glare=0
+  let adapted=0,glare=0,rested=0
+  let stale=false
+  const stood=new T.Vector3(),heading=new T.Quaternion()
   const toSRGB=uniform(1)
 
-  // The sky of each era: how bright its middle appears, which value that is, how much contrast.
   const skyTone=uniform(new T.Vector3())
   const shafts=uniform(new T.Vector3())
   // Reciprocal of the distance in focus, held in a single pixel and followed over time.
@@ -268,8 +272,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     // a photographer's graduated filter does; only the sun itself stays white.
     If(dist.greaterThan(400).and(skyTone.x.greaterThan(0)),()=>{
       const l=max(dot(color,vec3(.24,.68,.08)),.0001)
-      const vivid=max(mix(vec3(l),color,overcast.oneMinus().mul(.55).add(1)),vec3(0))
-      const held=vivid.mul(skyTone.x.mul(pow(l.div(skyTone.y),skyTone.z)).div(l))
+      const held=color.mul(skyTone.x.mul(pow(l.div(skyTone.y),skyTone.z)).div(l))
       color.assign(mix(held,color,max(smoothstep(4,14,l),transitU.y)))
     })
     return color
@@ -328,10 +331,11 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         const uvG=u.add(vec2(fleck.mul(.001),fleck.mul(.005).add(face.mul(.0045))).mul(select(steelFloor,2.7,1)))
         // Polished stone is slightly wavy, so a lamp becomes one long soft streak.
         const lobe=face.mul(.5).add(1).mul(smoothstep(2,14,p.z.negate()).mul(.7).add(.5))
-        const mirror=(offset:number)=>min(reflected.puddleMirror.sample(uvG.add(vec2(0,float(offset).mul(lobe)))).level(lod0).rgb,vec3(2.6))
-        const shine=mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055))
         const f=pow(clamp(float(1).sub(abs(cameraWorld.mul(vec4(normalize(p),0)).y)),0,1),4)
-        const amount=f.mul(.175).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus())
+        const amount=f.mul(.175).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus()).toVar()
+        const mirror=(offset:number)=>min(reflected.puddleMirror.sample(uvG.add(vec2(0,float(offset).mul(lobe)))).level(lod0).rgb,vec3(2.6))
+        const shine=vec3(.62,.65,.69).toVar()
+        If(satin.lessThan(.5),()=>{shine.assign(mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055)))})
         // The planar mirror contains only station geometry. Occlude part of
         // its bright sky strip where the walker's body blocks that light.
         const cover=mix(float(.57),float(1),avatarVisibility(at))
@@ -339,8 +343,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       })
     })
     // The shafts are sampled with noise that only settles when frames are put together.
-    // Seen against the open sky they all but disappear.
-    const beam=sampleBilateralVolume(u,p.z.negate()).mul(overcast.mul(.93).oneMinus()).mul(select(p.z.lessThan(-400),.25,1))
+    // Against the open sky they do not show.
+    const beam=sampleBilateralVolume(u,p.z.negate()).mul(overcast.mul(.93).oneMinus()).mul(step(-400,p.z))
     return vec4(pixel.add(beam.mul(mix(vec3(1),vec3(.42,.17,.074).mul(transitU.z),transitU.y))),1)
   })())
 
@@ -566,7 +570,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const out=center.toVar()
     If(lensU.greaterThan(0),()=>{
       const f=heldFocus.sample(vec2(.5)).level(lod0).r.toVar()
-      const open=smoothstep(.28,.62,f).mul(lensU).toVar()
+      const open=smoothstep(.8,1.2,f).mul(lensU).toVar()
       If(open.greaterThan(0),()=>{
         const spread=(d:any)=>{
           const off=f.sub(float(1).div(max(d,.05)))
@@ -718,6 +722,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     shafts.value.set(...mood.shafts)
     abandoned.value=after?1:0
     granite.value=world.era===0?1:world.era===1?2:0
+    satin.value=satinDeck&&world.era===1?1:0
     overcast.value=world.era===3?1:0
     if(world.era!==3||avatar)drawAvatarShadow?.(after)
     // During a fade, leave the VRM in its shadow scene until the
@@ -772,7 +777,12 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     renderer.render(world.scene,camera)
     pe[8]=0; pe[9]=0
     // Only polished floors and water look into the mirror. The concrete of 2006 does not.
-    if(world.era!==3)reflected.draw(renderer,world.scene,camera,timeU.value,!after)
+    // A blurred floor may be a frame old on graphics that fall behind, except in a turn.
+    const turned=heading.angleTo(camera.quaternion)
+    heading.copy(camera.quaternion)
+    const keep=!after&&singleEra&&!resetTAA&&grown.value>1.6&&turned<.0015&&!stale
+    stale=keep
+    if(world.era!==3&&!satin.value&&!keep)reflected.draw(renderer,world.scene,camera,timeU.value,!after)
     if(fading){
       // Finish the unobstructed background before the VRM changes depth,
       // so even AO, water and shafts fade with the character.
@@ -790,7 +800,12 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   function finish(after:boolean,output:T.RenderTarget|null,resetTAA=false){
     renderer.setRenderTarget(linearZ)
     resolveZ.render(renderer)
-    lensU.value=output===null&&!after?1:0
+    // The lens opens for someone who has stopped to look at a thing within reach, never in passing:
+    // a view that blurs with every step is short sight, not cinema.
+    const pace=camera.position.distanceTo(stood)/Math.max(.001,deltaU.value)
+    stood.copy(camera.position)
+    rested=resetTAA||pace>.15?0:rested+deltaU.value
+    lensU.value=output===null&&!after?rested>.9?Math.min(1,lensU.value+deltaU.value*1.4):Math.max(0,lensU.value-deltaU.value*5):0
     if(lensU.value){
       pull.value=resetTAA?1:1-Math.exp(-5*Math.max(0,deltaU.value))
       priorFocus.value=focus[focusAt].texture
@@ -833,6 +848,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   return {
     // Of the scene's size: the reflection in a polished floor.
     set mirror(share:number){soft=share},
+    // Drawing the hall of 2126 a second time costs shared graphics a tenth of the frame.
+    set satin(on:boolean){satinDeck=on},
     resize(w:number,h:number,scale:number,inner=1) {
       const outW=Math.ceil(w*scale), outH=Math.ceil(h*scale)
       renderer.setSize(outW,outH,false)
@@ -860,6 +877,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       raysMaxCoord.value.set(raysW-1,raysH-1)
       rays.setSize(raysW,raysH)
       blur.forEach((rt,i)=>rt.setSize(Math.max(1,outW>>(i+1)),Math.max(1,outH>>(i+1))))
+      // Another era may be compiling for these pictures in the background. It asks for their
+      // formats, which are unknown from here to the next frame unless they are made at once.
+      if(renderer.hasInitialized())for(const rt of [frame,reflected.track,reflected.puddle])if(rt instanceof T.RenderTarget)renderer.initRenderTarget(rt)
     },
     loadShadow:proxy?.load,
     pose:proxy?.pose,
@@ -877,7 +897,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       renderer.setRenderTarget(null)
       await compiled
       progress(1)
-      const mirrors=world.era===3?undefined:reflected.draw(renderer,world.scene,camera,0,world.era!==2,true)
+      const mirrors=world.era===3||satinDeck&&world.era===1?undefined:reflected.draw(renderer,world.scene,camera,0,world.era!==2,true)
       renderer.setRenderTarget(null)
       await mirrors
       if(player)player.visible=!!visible

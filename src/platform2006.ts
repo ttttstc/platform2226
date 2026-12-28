@@ -35,7 +35,7 @@ export function weatheredMaterial(source:T.MeshStandardMaterial){
     if(source.name==='locoblue')m.color.setHex(0x175490)
     // Grab handles of the benches: plain steel tube.
     if(source.name==='wornrail')m.color.setHex(0x9b9d9a)
-    if(finish==='dirtyGlass'){m.transparent=true;m.depthWrite=false;m.side=T.DoubleSide}
+    if(finish==='dirtyGlass'){m.transparent=true;m.depthWrite=false;m.userData.clear=.94}
     if(finish==='curtain')m.side=T.DoubleSide
     weathered.set(source.name,m)
   }

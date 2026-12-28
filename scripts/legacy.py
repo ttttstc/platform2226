@@ -285,10 +285,17 @@ for d in [-1,1]:
  box('oldgreen',0,1.953,d*12.505,3.077,2.633,.111,.032)
  box('dustiron',0,1.932,d*12.431,1.102,2.169,.057,.029)
  box('cabinwall',0,1.907,d*12.391,.985,2.036,.051,.022)
- box('dirtyglass',0,2.167,d*12.352,.68,.972,.037)
+ box('nylonblack',0,2.167,d*12.364,.68,.972,.008)
+ box('dirtyglass',0,2.167,d*12.352,.68,.972,.008)
+ for q in [-1,1]:
+  box('gasket',q*.35,2.167,d*12.355,.035,1.04,.03,.008)
+  box('gasket',0,2.167+q*.5,d*12.355,.72,.035,.03,.008)
+ box('wornrail',.41,1.72,d*12.35,.03,.16,.03,.008)
  box('oldroof',0,3.388,d*12.502,2.84,.534,.102,.154)
  for q in [-1,1]:
   box('dustiron',q*.853,.472,d*12.503,.261,.238,.301,.041)
+  box('cabinwall',q*.99,1.92,d*12.436,.86,2.24,.03,.006)
+  box('sashmetal',q*.985,.93,d*12.417,.81,.2,.006)
   # Saloon bulkhead: painted boarding with a kicking plate, both sides of the doorway.
   box('cabinwall',q*.974,1.992,d*10.616,.9,2.44,.07,.012)
   box('sashmetal',q*.974,.93,d*10.578,.88,.2,.006)
@@ -316,9 +323,13 @@ for a in [-1,1]:
  for j in range(14):
   z=(j-6.5)*1.642
   box('oldgreen',a*1.503,2.187,z,.146,1.241,.457)
-  box('cabinwall',a*1.408,2.209,z,.043,1.272,.506,.006)
-  box('batten',a*1.383,2.209,z,.006,1.27,.016)
-  for q in [-1,1]:
+  # The last piers end at the saloon bulkhead.
+  last_pier=j in (0,13)
+  if last_pier:box('cabinwall',a*1.408,2.209,math.copysign(10.502,z),.043,1.272,.164,.006)
+  else:
+   box('cabinwall',a*1.408,2.209,z,.043,1.272,.506,.006)
+   box('batten',a*1.383,2.209,z,.006,1.27,.016)
+  for q in [] if last_pier else [-1,1]:
    # A pair of round-based coat hooks on every pier, one lower down.
    for h in [2.42]+([1.98] if (j+q)%3==0 else []):
     pipe('sashmetal',(a*1.388,h,z+q*.12),(a*1.379,h,z+q*.12),.024,14)
@@ -418,7 +429,13 @@ for a in [-1,1]:
   for u in [-1,1]:box('dustiron',a*1.585,.496,z+u*.471,.208,.593,.024,.006)
   box('nylonblack',a*1.4,.834,z,.3,.018,.92,.006)
   # Vestibule linings.
-  box('cabinwall',a*1.43,2.9,z,.02,.56,1.6)
+  # Vestibule: boarded on both sides of the door, up to the ceiling and over it.
+  e=1 if z>0 else -1
+  box('cabinwall',a*1.411,2.2,e*10.775,.028,1.25,.25,.004)
+  box('cabinwall',a*1.411,1.9,e*12.175,.03,2.2,.52,.004)
+  box('cabinwall',a*1.411,2.914,e*11.54,.03,.24,1.78,.004)
+  for zz in [10.908,11.906]:box('sashmetal',a*1.402,1.81,e*zz,.03,1.99,.022,.005)
+  box('sashmetal',a*1.402,2.802,e*11.407,.03,.022,1.02,.005)
  for z,l in [(-4.6,1.7),(1.7,2.3),(4.9,1.4)]:
   box('dustiron',a*.985,.3,z,.72,.5,l,.03)
   for k in range(max(2,int(l/.55))):
@@ -476,13 +493,13 @@ finish()
 
 start('Old_Door')
 flange('oldgreen',0,1.803,0,.066,(1.014,2.419,.019,0),(.726,1.139,.071,.341))
-flange('gasket',.032,2.144,0,.02,(.744,1.151,.067,0),(.682,1.067,.052,0))
-flange('gasket',-.032,2.144,0,.02,(.744,1.151,.067,0),(.682,1.067,.052,0))
+flange('gasket',.032,2.144,0,.03,(.744,1.151,.067,0),(.682,1.067,.052,0))
+flange('gasket',-.032,2.144,0,.03,(.744,1.151,.067,0),(.682,1.067,.052,0))
 box('dirtyglass',0,2.138,0,.01,1.117,.742)
 for d in [-1,1]:
  box('sashmetal',d*.045,1.366,.36,.02,.177,.073,.008)
  tube('wornrail',bend([(d*.05,1.393,.36),(d*.1,1.393,.36),(d*.1,1.393,.24)],.02),.011,8)
- box('oldstripe',d*.036,1.545,0,.012,.142,.98,.004)
+ if d>0:box('oldstripe',.034,1.545,0,.012,.142,.98,.004)
  for h in [1.335,1.1]:tube('oldgreen',[(d*.034,h,-.44),(d*.034,h,.44)],.011,6)
  box('sashmetal',d*.036,.72,0,.006,.18,.92,.003)
  tube('sashmetal',[(d*.05,1.72,-.33),(d*.05,1.72,.33)],.008,7)

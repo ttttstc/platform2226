@@ -65,6 +65,15 @@ export function paint(color: T.ColorRepresentation, roughness=.65, metalness=.1,
   return finishes.get(k)!
 }
 
+// Panes reflect by their angle and let the rest through; see StationLightingModel.finish.
+// clear: share of light that passes at right angles, film: dust and tint that catch light.
+export function glazing(m:T.MeshStandardMaterial,clear:number,film=.015) {
+  m.transparent=true;m.depthWrite=false;m.side=T.FrontSide
+  m.opacity=film;m.roughness=.03;m.metalness=0
+  m.userData.finish='glazing';m.userData.clear=clear
+  return m
+}
+
 export function label(width: number, height: number, draw: (ctx: CanvasRenderingContext2D)=>void, glow=0) {
   const canvas = document.createElement('canvas')
   canvas.width=width
@@ -76,6 +85,25 @@ export function label(width: number, height: number, draw: (ctx: CanvasRendering
   return new T.MeshStandardMaterial({
     map, emissiveMap: glow ? map : null, emissive:0xffffff, emissiveIntensity:glow, roughness:.53
   })
+}
+
+// Characters of a lamp matrix: the 16-dot Song face burnt into every such panel,
+// one round lamp for each lit dot. Centred on x,y; pitch is the distance between lamps.
+export function ledText(c:CanvasRenderingContext2D,s:string,x:number,y:number,pitch:number,color:string,rows=16) {
+  const small=document.createElement('canvas').getContext('2d',{willReadFrequently:true})!
+  const font=rows+'px SimSun,"Songti SC","Noto Sans Mono CJK SC",monospace'
+  small.font=font
+  const w=Math.ceil(small.measureText(s).width)+2,h=rows+4
+  small.canvas.width=w;small.canvas.height=h
+  small.font=font;small.textBaseline='middle';small.fillStyle='#fff';small.fillText(s,1,h/2)
+  const d=small.getImageData(0,0,w,h).data
+  const left=x-(w-1)*pitch/2,top=y-(h-1)*pitch/2
+  c.save()
+  c.fillStyle='#ffffff0d'
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){c.beginPath();c.arc(left+i*pitch,top+j*pitch,pitch*.3,0,7);c.fill()}
+  c.fillStyle=color;c.shadowColor=color;c.shadowBlur=pitch*.7
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(d[(j*w+i)*4+3]>100){c.beginPath();c.arc(left+i*pitch,top+j*pitch,pitch*.42,0,7);c.fill()}
+  c.restore()
 }
 
 export const obstacles: {x: number,z: number,w: number,d: number,height:number}[] = []

@@ -6,7 +6,7 @@ import { isMobile } from './device'
 import { sectionStation } from './visibility'
 import { ageMaps, breeze } from './patina'
 import { stationUI, StartupError } from './ui'
-import { illuminate } from './illumination'
+import { coachPicture, illuminate, lightCoach } from './illumination'
 import { nose,trainSpeed } from './daylight'
 import { checkTextureSupport, readTexture, refineTextures } from './ktx'
 import { coatings,loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
@@ -24,7 +24,7 @@ import { pondPlants } from './pond'
 import { riverGrass } from './rivergrass'
 import { preloadPlants } from './plantAtlas'
 import { shoals } from './fish'
-import { transit,years } from './transit'
+import { coachCenters,oldCenters,stopZ,transit,years } from './transit'
 
 import { nextFrame, paceBackground, prefetchStation, yieldPage } from './startup'
 
@@ -83,7 +83,7 @@ async function boot() {
     const [sky,probes,weather]=await Promise.all([
       texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,Promise.all([preloadKit(era),era===3?preloadPlants('leaves'):undefined]),
       loadSurfaces(texture,era),
-      loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?[]:['porcelain','upholstery','veneer','granite']),adapterReady
+      loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?[]:['veneer','granite']),adapterReady
     ])
     if(initial){
       // First-year transfers have completed. Overlap the other kits with shader compilation.
@@ -118,6 +118,11 @@ async function boot() {
     probes.userData.orbital=orbital
     probes.userData.legacy=era===3
     probes.userData.ruin=future
+    const coach=future?undefined:coachPicture()
+    if(coach){
+      renderer.initRenderTarget(coach)
+      probes.userData.cabin=coach.texture
+    }
     lightMaterials(model,probes,false,future?weather:undefined)
     scene.add(model)
     const view=await sectionStation(model)
@@ -128,7 +133,7 @@ async function boot() {
     const traffic=future?undefined:await operations(scene,probes,era)
     const particles=orbital?undefined:dust(scene,sun)
     progress(79)
-    return {era,scene,sun,sky,probes,traffic,nature,particles}
+    return {era,scene,sun,sky,probes,traffic,nature,particles,coach}
   }
 
   type Stage=Awaited<ReturnType<typeof construct>>
@@ -180,14 +185,40 @@ async function boot() {
   await prepare(current)
   initial=false
   paceBackground(()=>gate.waiting?48:transit.pending>=0?34:12)
-  let warming=false
+  let warming=false,unlit=true
+  // The inside of the coach is photographed once the platform can be walked.
+  async function lightInterior(world:Stage){
+    const {coach,era}=world
+    if(!coach)return
+    const middle=era===3?oldCenters[2]:coachCenters[2],eye=new T.Vector3(-5.99,era===3?2.27:1.5,middle)
+    await lightCoach(world.scene,renderer,filter,eye,coach,()=>{
+      // Another era may be on screen: put its train back after every face.
+      const front=nose.value
+      nose.value=stopZ
+      world.traffic?.(transit.railSeconds,eye,stopZ)
+      return ()=>{
+        nose.value=front
+        world.traffic?.(transit.railSeconds,camera.position)
+      }
+    })
+  }
   async function warm(){
-    if(warming||lost||!queue.length)return
+    if(warming||lost)return
+    if(unlit){
+      unlit=false;warming=true
+      try{await lightInterior(current)}catch(error){console.warn(error)}
+      if(!queue.length)filter.dispose()
+      warming=false
+      return
+    }
+    if(!queue.length)return
     const requested=queue.indexOf(transit.pending>=0?transit.pending:transit.next)
     const [era]=queue.splice(Math.max(0,requested),1)
     warming=true
     try{
-      await prepare(await construct(era))
+      const world=await construct(era)
+      await lightInterior(world)
+      await prepare(world)
       void refineTextures(renderer)
       if(!queue.length){
         filter.dispose()
@@ -217,7 +248,7 @@ async function boot() {
     // Nobody sees the station behind the ticket. Draw it a few times so that the
     // first real frame is ready, then leave the machine to the other eras.
     if(gate.waiting&&++primed>8){
-      if(queue.length&&!warming)void warm()
+      if((unlit||queue.length)&&!warming)void warm()
       requestAnimationFrame(frame)
       return
     }
@@ -249,7 +280,7 @@ async function boot() {
     perf.end(now)
     quality.frame(now,!queue.length&&!warming&&transit.blend.value===0)
     // Compile one world at a time, prioritising a requested destination.
-    if(queue.length&&!warming&&transit.seconds<0&&elapsed>.5)void warm()
+    if((unlit||queue.length)&&!warming&&transit.seconds<0&&elapsed>.5)void warm()
     requestAnimationFrame(frame)
   }
   frame(prev)

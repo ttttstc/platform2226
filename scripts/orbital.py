@@ -43,13 +43,26 @@ def bar(m,p,q,w,t,r=0):
  p,q=Vector(p),Vector(q);d=q-p
  e=d.normalized();s=Vector((0,-e.z,e.y))
  tbox(m,lambda u,v,n:tuple(p+Vector((u,0,0))+e*v+s*n),(0,d.length/2,0),(w,d.length,t),r)
-def cush(m,w,h,thick,radius,at,puff=.012,edge=.022,n=3,taper=0,shape=None):
+def cush(m,w,h,thick,radius,at,puff=.012,edge=.022,n=3,taper=0,shape=None,fine=0):
  # Upholstery: rolled edge and a slightly domed face, about 200 triangles.
  bm=be(m,0);last=None;ends=[]
  k0=min(w,h)*.5
- for inset,z,dome in [(k0*.62,-.5,-puff*.4),(edge,-.42,0),(0,-.12,0),(0,.16,0),(edge*.55,.42,0),(edge*1.5,.5,puff*.45),(k0*.66,.5,puff)]:
-  ring=[]
-  for u,v in outline(w,h,[radius]*4,min(inset,k0*.8),n):
+ rows=[(k0*.62,-.5,-puff*.4),(edge,-.42,0),(0,-.12,0),(0,.16,0),(edge*.55,.42,0),(edge*1.5,.5,puff*.45),(k0*.66,.5,puff)]
+ if fine:
+  # Near the eye: a properly rounded roll and points along the straight edges too.
+  roll=[(edge*(1-cos(t*pi/12)),.02+.48*sin(t*pi/12)) for t in range(7)]
+  rows=[(k0*.62,-.5,-puff*.4),(edge,-.42,0),(edge*.3,-.3,0),(0,-.12,0)]+[(i,z,puff*.25*(i/edge)**2) for i,z in roll]+[(edge+(k0*.92-edge)*q/4,.5,puff*(.25+.75*(1-(1-q/4)**2))) for q in range(1,5)]
+ for inset,z,dome in rows:
+  ring=[];line=list(outline(w,h,[radius]*4,min(inset,k0*(.93 if fine else .8)),n))
+  if fine:
+   # Every corner ends where a straight edge begins.
+   more=line;line=[]
+   for i,p in enumerate(more):
+    line.append(p)
+    if (i+1)%(n+1)==0:
+     q=more[(i+1)%len(more)]
+     line+=[(p[0]+(q[0]-p[0])*s/fine,p[1]+(q[1]-p[1])*s/fine) for s in range(1,fine)]
+  for u,v in line:
    s=1+taper*(v/h)
    p=(u*s,v,z*thick+dome)
    ring.append(bm.verts.new(xyz(*at(*(shape(*p) if shape else p)))))
@@ -116,7 +129,8 @@ def cradle(x,z,y0):
   pipe('framedark',(c[0]+a*.014,c[1],c[2]),(c[0]+a*.018,c[1],c[2]),.027,16)
   tbox('signalorange',B,(a*.206,.57,.022),(.028,.05,.01),.003)
   # Headrest wings hinge forward around the ears.
-  tbox('seatdark',B,(a*.118,.805,.058),(.052,.15,.056),.02,-a*.49)
+  q=a*.49
+  cush('seatdark',.056,.152,.056,.02,lambda u,v,n,a=a,q=q:B(a*.118+u*cos(q)-n*sin(q),.805+v,.058+n*cos(q)+u*sin(q)),.004,.016,4,0,None,4)
   pipe('barealloy',B(a*.06,.6,-.022),B(a*.06,.76,.012),.0085,8)
   # Armrest: pale beam on an open loop, controls at the fingertips.
   tbox('palepanel',F,(a*.233,.636,-.02),(.038,.04,.3),.01)
@@ -138,7 +152,7 @@ def cradle(x,z,y0):
  prism('spinegrey',B,[(-.075,.2),(.075,.2),(.066,.5),(-.066,.5)],-.03,.006)
  for v in [.25,.315,.38,.445]:tbox('framedark',B,(0,v,.005),(.09,.035,.006))
  tbox('palepanel',B,(.038,.47,.007),(.04,.022,.004))
- cush('seatdark',.19,.17,.072,.036,lambda u,v,n:B(u,.8+v,.036+n+1.1*u*u),.012,.022,6)
+ cush('seatdark',.19,.17,.072,.036,lambda u,v,n:B(u,.8+v,.036+n+1.1*u*u),.012,.022,5,0,None,6)
  # Moulded headrest shell on a hinge bar.
  cush('framedark',.185,.16,.022,.03,lambda u,v,n:B(u,.8+v,-.014-n+1.1*u*u),.008,.012,3)
  pipe('barealloy',B(-.07,.742,-.022),B(.07,.742,-.022),.0085,10)

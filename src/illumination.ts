@@ -105,6 +105,47 @@ function reflectionTarget() {
   return target
 }
 
+// Photograph the surroundings of one point and filter them for every roughness.
+async function photograph(scene:T.Scene,renderer:WebGPURenderer,filter:PMREMGenerator,at:T.Vector3,into:CubeRenderTarget,pose?:()=>()=>void){
+  const cube=new CubeRenderTarget(384,{type:T.HalfFloatType})
+  const capture=new T.CubeCamera(.05,385,cube)
+  capture.position.copy(at)
+  capture.updateMatrixWorld()
+  const undo=pose?.()
+  renderer.setRenderTarget(cube)
+  const compiled=renderer.compileAsync(scene,capture.children[0] as T.Camera)
+  renderer.setRenderTarget(null)
+  undo?.()
+  await Promise.all([compiled,uploadCanvases(renderer,scene)])
+  return async()=>{
+    // One face at a time: the first also draws the shadow map, and all six in a
+    // single submission would freeze an era that is already on screen.
+    capture.coordinateSystem=renderer.coordinateSystem
+    capture.updateCoordinateSystem()
+    for(let i=0;i<6;i++){
+      const back=pose?.()
+      renderer.setRenderTarget(cube,i)
+      renderer.render(scene,capture.children[i] as T.Camera)
+      renderer.setRenderTarget(null)
+      back?.()
+      await gpuReady(renderer)
+      await yieldPage()
+    }
+    return async()=>{
+      filter.fromCubemap(cube.texture,into)
+      await gpuReady(renderer)
+      cube.dispose()
+    }
+  }
+}
+
+// What the windows and fittings of a coach reflect while one sits inside it.
+export function coachPicture(){return reflectionTarget()}
+export async function lightCoach(scene:T.Scene,renderer:WebGPURenderer,filter:PMREMGenerator,at:T.Vector3,into:CubeRenderTarget,pose:()=>()=>void){
+  await filter.compileCubemapShader()
+  await(await(await photograph(scene,renderer,filter,at,into,pose))())()
+}
+
 export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panorama:T.Texture,
                            select:(camera:T.Camera,target:T.RenderTarget|null)=>void,
                            filter:PMREMGenerator,progress:(step:number)=>void,future=false,orbital=false,legacy=false) {
@@ -142,38 +183,20 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
 
   // Pre-filter the sunlit station itself, including emission and baked bounce,
   // for the view-dependent reflections in glass and brushed metal.
-  const cube=new CubeRenderTarget(384,{type:T.HalfFloatType})
-  const capture=new T.CubeCamera(.05,385,cube)
-  capture.position.set(2,1.57,8.4)
   const radiance=reflectionTarget()
   renderer.initRenderTarget(radiance)
   scene.environment=radiance.texture
   scene.environmentIntensity=0
   progress(0)
   await filter.compileCubemapShader()
-  renderer.setRenderTarget(cube)
-  const compiled=renderer.compileAsync(scene,capture.children[0] as T.Camera)
-  renderer.setRenderTarget(null)
-  await Promise.all([compiled,uploadCanvases(renderer,scene)])
+  const shoot=await photograph(scene,renderer,filter,new T.Vector3(2,1.57,8.4),radiance)
   progress(1)
-  // One face at a time: the first also draws the shadow map, and all six in a
-  // single submission would freeze an era that is already on screen.
-  capture.updateMatrixWorld()
-  capture.coordinateSystem=renderer.coordinateSystem
-  capture.updateCoordinateSystem()
-  for(let i=0;i<6;i++){
-    renderer.setRenderTarget(cube,i)
-    renderer.render(scene,capture.children[i] as T.Camera)
-    renderer.setRenderTarget(null)
-    await gpuReady(renderer)
-    await yieldPage()
-  }
+  const develop=await shoot()
   captured=true
   await gpuReady(renderer)
   progress(2)
-  filter.fromCubemap(cube.texture,radiance)
+  await develop()
   scene.environmentIntensity=future?.88:1.09
   await gpuReady(renderer)
-  cube.dispose()
   return sun
 }

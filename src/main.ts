@@ -160,6 +160,7 @@ async function boot() {
     ui.setReflections(true)
     plainMirrors()
     film.mirror=.42
+    film.satin=true
   }
   const walk=walker(canvas,camera,ui)
   const {gate}=ui

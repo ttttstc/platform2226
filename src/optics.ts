@@ -109,6 +109,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   const fade=player && avatarFade(renderer,camera,player)
   const abandoned=uniform(0)
   const granite=uniform(0)
+  // 1 where the steel deck of 2126 keeps its gloss but shows no picture of the hall.
+  const satin=uniform(0)
+  let satinDeck=false
   // How far 2006 leans to the picture of a small old camera: softer colour, lifted shadows.
   const overcast=uniform(0)
   let adapted=0,glare=0,rested=0
@@ -328,10 +331,11 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         const uvG=u.add(vec2(fleck.mul(.001),fleck.mul(.005).add(face.mul(.0045))).mul(select(steelFloor,2.7,1)))
         // Polished stone is slightly wavy, so a lamp becomes one long soft streak.
         const lobe=face.mul(.5).add(1).mul(smoothstep(2,14,p.z.negate()).mul(.7).add(.5))
-        const mirror=(offset:number)=>min(reflected.puddleMirror.sample(uvG.add(vec2(0,float(offset).mul(lobe)))).level(lod0).rgb,vec3(2.6))
-        const shine=mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055))
         const f=pow(clamp(float(1).sub(abs(cameraWorld.mul(vec4(normalize(p),0)).y)),0,1),4)
-        const amount=f.mul(.175).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus())
+        const amount=f.mul(.175).add(.027).add(fleck.mul(.016)).add(face.mul(.017)).mul(smoothstep(.048,.12,abs(at.y)).oneMinus()).toVar()
+        const mirror=(offset:number)=>min(reflected.puddleMirror.sample(uvG.add(vec2(0,float(offset).mul(lobe)))).level(lod0).rgb,vec3(2.6))
+        const shine=vec3(.62,.65,.69).toVar()
+        If(satin.lessThan(.5),()=>{shine.assign(mirror(0).mul(.17).add(mirror(.008).add(mirror(-.008)).mul(.15)).add(mirror(.017).add(mirror(-.017)).mul(.12)).add(mirror(.027).add(mirror(-.027)).mul(.09)).add(mirror(.039).add(mirror(-.039)).mul(.055)))})
         // The planar mirror contains only station geometry. Occlude part of
         // its bright sky strip where the walker's body blocks that light.
         const cover=mix(float(.57),float(1),avatarVisibility(at))
@@ -718,6 +722,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     shafts.value.set(...mood.shafts)
     abandoned.value=after?1:0
     granite.value=world.era===0?1:world.era===1?2:0
+    satin.value=satinDeck&&world.era===1?1:0
     overcast.value=world.era===3?1:0
     if(world.era!==3||avatar)drawAvatarShadow?.(after)
     // During a fade, leave the VRM in its shadow scene until the
@@ -777,7 +782,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     heading.copy(camera.quaternion)
     const keep=!after&&singleEra&&!resetTAA&&grown.value>1.6&&turned<.0015&&!stale
     stale=keep
-    if(world.era!==3&&!keep)reflected.draw(renderer,world.scene,camera,timeU.value,!after)
+    if(world.era!==3&&!satin.value&&!keep)reflected.draw(renderer,world.scene,camera,timeU.value,!after)
     if(fading){
       // Finish the unobstructed background before the VRM changes depth,
       // so even AO, water and shafts fade with the character.
@@ -843,6 +848,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   return {
     // Of the scene's size: the reflection in a polished floor.
     set mirror(share:number){soft=share},
+    // Drawing the hall of 2126 a second time costs shared graphics a tenth of the frame.
+    set satin(on:boolean){satinDeck=on},
     resize(w:number,h:number,scale:number,inner=1) {
       const outW=Math.ceil(w*scale), outH=Math.ceil(h*scale)
       renderer.setSize(outW,outH,false)
@@ -890,7 +897,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       renderer.setRenderTarget(null)
       await compiled
       progress(1)
-      const mirrors=world.era===3?undefined:reflected.draw(renderer,world.scene,camera,0,world.era!==2,true)
+      const mirrors=world.era===3||satinDeck&&world.era===1?undefined:reflected.draw(renderer,world.scene,camera,0,world.era!==2,true)
       renderer.setRenderTarget(null)
       await mirrors
       if(player)player.visible=!!visible

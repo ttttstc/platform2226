@@ -3,13 +3,6 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <script>
-    const year = new URLSearchParams(location.search).get('year')
-    const kit = ({2026:'hangzhou',2126:'orbital',2226:'summer'})[year] || 'legacy'
-    const preload = document.createElement('link')
-    Object.assign(preload, {rel:'preload',as:'fetch',href:('%MODE%'==='production'&&window.DecompressionStream?'./textures/start/':'./')+kit+'.glb',crossOrigin:'anonymous'})
-    document.head.appendChild(preload)
-  </script>
   <title>站台</title>
   <link rel="icon" href="data:,">
   <style>

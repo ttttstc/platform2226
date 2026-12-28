@@ -18,7 +18,8 @@ import { transit, reveal, collapse } from './transit'
 import { avatarVisibility, footVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
 
-import { probesByEra, stationBytes } from './startup'
+import { stationBytes } from './startup'
+import { probesByEra } from './assets'
 
 export async function loadProbes(future=false,orbital=false,legacy=false) {
   const data=new Uint16Array(await stationBytes(probesByEra[legacy?3:future?2:orbital?1:0]+'.bin'))

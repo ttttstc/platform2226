@@ -8,8 +8,9 @@ import { ageMaps, breeze } from './patina'
 import { stationUI, StartupError } from './ui'
 import { coachPicture, illuminate, lightCoach } from './illumination'
 import { nose,trainSpeed } from './daylight'
-import { checkTextureSupport, readTexture, refineTextures } from './ktx'
-import { coatings,loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
+import { checkTextureSupport, readTexture, refineTextures } from './pictures'
+import { coatingsOf, skyOf, texturesOf } from './assets'
+import { loadCoatings, loadSurfaces, scuffMap, setScuffMap } from './surface'
 import { compressCanvases, prewarmCompression, releaseCompression, releaseUploadedCpuMemory } from './compress'
 import { perfMonitor } from './perf'
 import { chooseLevels, simplify } from './lod'
@@ -55,7 +56,7 @@ async function boot() {
   const textures=new Map<string,Promise<T.Texture>>()
   let loaded=0,initial=true
   function texture(name:string){
-    if(!textures.has(name))textures.set(name,readTexture(name,adapterReady,true).then(map=>{
+    if(!textures.has(name))textures.set(name,readTexture(name).then(map=>{
       if(initial)ui.progress(2+Math.min(32,++loaded*1.4))
       return map
     }))
@@ -81,9 +82,9 @@ async function boot() {
   async function construct(era:number){
     const future=era===2,orbital=era===1
     const [sky,probes,weather]=await Promise.all([
-      texture(future?'summer':'sunrise'),loadProbes(future,orbital,era===3),shared,Promise.all([preloadKit(era),era===3?preloadPlants('leaves'):undefined]),
+      texture(skyOf(era)),loadProbes(future,orbital,era===3),shared,Promise.all([preloadKit(era),era===3?preloadPlants(texture,'leaves'):undefined]),
       loadSurfaces(texture,era),
-      loadCoatings(texture,future?[]:orbital?coatings.filter(n=>!['granite','enamel','veneer'].includes(n)):era===3?[]:['veneer','granite']),adapterReady
+      loadCoatings(texture,coatingsOf(era)),adapterReady
     ])
     if(initial){
       // First-year transfers have completed. Overlap the other kits with shader compilation.
@@ -202,6 +203,12 @@ async function boot() {
       }
     })
   }
+  // Full pictures: of the era on screen, then of the one coming, then the rest. The GPU
+  // encoders go when every era has all of its own.
+  async function refine(){
+    await refineTextures(()=>[...texturesOf(transit.mode),...texturesOf(transit.pending>=0?transit.pending:transit.next)])
+    if(!queue.length&&!warming)await releaseCompression()
+  }
   async function warm(){
     if(warming||lost)return
     if(unlit){
@@ -219,11 +226,8 @@ async function boot() {
       const world=await construct(era)
       await lightInterior(world)
       await prepare(world)
-      void refineTextures(renderer)
-      if(!queue.length){
-        filter.dispose()
-        await releaseCompression()
-      }
+      if(!queue.length)filter.dispose()
+      else void refine()
     }catch(error){
       console.error(error)
       // A failed optional world must not hide an already usable station or
@@ -231,6 +235,7 @@ async function boot() {
       transit.failed.add(era)
     }finally{
       warming=false
+      if(!queue.length)void refine()
     }
   }
   if(lost)return
@@ -287,7 +292,7 @@ async function boot() {
   ui.progress(100)
   ui.ready()
   void film.loadShadow?.()
-  void refineTextures(renderer)
+  void refine()
 }
 boot().catch(error=>{
   void releaseCompression()

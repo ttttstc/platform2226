@@ -4,7 +4,7 @@ import {
   generateGpuMipChain, selectFormat,
   type EncoderConstructor, type TextureHint
 } from 'gputex/three'
-import { yieldPage } from './startup'
+import { nextFrame, yieldPage } from './startup'
 
 type MaterialSlot = 'map' | 'emissiveMap' | 'roughnessMap' | 'metalnessMap' | 'aoMap' | 'alphaMap'
 const SLOTS: readonly MaterialSlot[] = ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap']
@@ -123,6 +123,7 @@ export function prewarmCompression(renderer: WebGPURenderer) {
   const hints: { hint: TextureHint, colorSpace: 'srgb' | 'linear' }[] = [
     { hint: 'color', colorSpace: 'srgb' },
     { hint: 'colorWithAlpha', colorSpace: 'srgb' },
+    { hint: 'normal', colorSpace: 'linear' },
     { hint: 'singleChannel', colorSpace: 'linear' }
   ]
   for (const { hint, colorSpace } of hints) {
@@ -173,19 +174,42 @@ function ensureScratchBuffer(device: any, current: any, size: number, label: str
   })
 }
 
-async function encodeCanvasToGpuTexture(
+// One picture at a time: the scratch buffers are shared.
+let busy:Promise<unknown>=Promise.resolve()
+function encodeCanvasToGpuTexture(...a: Parameters<typeof encodePicture>){
+  const job=busy.then(()=>encodePicture(...a))
+  busy=job.catch(()=>{})
+  return job
+}
+
+// Native blocks for a ready chain of rgba8 levels, which is used up. `into` receives them in
+// place of a new texture; a calm run leaves a frame between the parts of a large picture.
+export async function encodeChain(device:any, chain:any, hint:TextureHint, srgb:boolean, into?:any, calm=false){
+  const colorSpace=srgb?'srgb':'linear'
+  const sel=selectFormat(device,hint,{colorSpace,quality:'high'})
+  if(!sel.format||!sel.encoderClass)throw Error('No block format for '+hint)
+  const encoder=getOrCreateEncoder(device,sel.encoderClass)
+  const {gpuTexture}=await encodeCanvasToGpuTexture(device,encoder,chain,encoder.gpuTextureFormat({colorSpace}),false,false,hint==='color',into,calm)
+  return gpuTexture
+}
+
+async function encodePicture(
   device: any,
   encoder: EncoderInternal,
-  canvas: HTMLCanvasElement,
+  canvas: HTMLCanvasElement | {width:number,height:number,mipLevelCount:number},
   gpuFormat: string,
   flipY: boolean,
   generateMips: boolean,
-  opaque: boolean
+  opaque: boolean,
+  into?: any,
+  calm = false
 ): Promise<{ gpuTexture: any, bytes: number }> {
   const width = canvas.width
   const height = canvas.height
   let srcTex: any
-  if (generateMips) {
+  if ('mipLevelCount' in canvas) {
+    srcTex = canvas
+  } else if (generateMips) {
     srcTex = await generateGpuMipChain(device, canvas, { flipY })
   } else {
     srcTex = device.createTexture({
@@ -314,7 +338,7 @@ async function encodeCanvasToGpuTexture(
       }))
     }
 
-    const outTex = device.createTexture({
+    const outTex = into ?? device.createTexture({
       label: `gputex-${gpuFormat}-${width}x${height}`,
       size: [width, height, 1],
       mipLevelCount: geoms.length,
@@ -327,6 +351,7 @@ async function encodeCanvasToGpuTexture(
     for (let b = 0; b < bands.length; b++) {
       const first = b === 0
       const last = b === bands.length - 1
+      if (calm && !first) await nextFrame()
       const enc = device.createCommandEncoder({ label: `gputex-gpu-chain-${b}` })
       if (first && prepPipeline && prepBindGroups) {
         const prepPass = enc.beginComputePass()

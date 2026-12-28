@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { asin, atan, clamp, float, renderGroup, smoothstep, texture, uniform, vec2 } from 'three/tsl'
+import { asin, atan, clamp, exp, exp2, float, max, renderGroup, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
 
 export const sunDir = new T.Vector3(.47,.59,-.81).normalize()
 export const solarPower = new T.Color(9.78,9.24,8.32)
@@ -37,16 +37,22 @@ export const skyGLSL=/*glsl*/`
   }
 `
 
+// The smooth light of the sky times its detail, in stops (scripts/webp.mjs, src/pictures.ts).
+function skyTexel(panorama:T.Texture,uv:any,lod0:any){
+  const t:any=texture(panorama,uv).level(lod0).rgb.mul(255).sub(128).div(127).mul(Math.asinh(10))
+  const stops=exp(t).sub(exp(t.negate())).mul(.25)
+  return max(texture(panorama.userData.glow,uv).level(lod0).rgb.add(.002).mul(exp2(stops)).sub(.002),vec3(0))
+}
 export function skyRadianceTSL(panorama:T.Texture, sun:T.Vector3, ray:any, summer:boolean) {
   const elev=asin(clamp(ray.y,-1,1))
   const azi=atan(ray.z,ray.x).sub(Math.atan2(sun.z,sun.x))
   const lod0=float(0)
   if(summer) {
     const uv=vec2(azi.mul(.15915494).add(.595),elev.mul(.31830989).add(.5))
-    return texture(panorama,uv).level(lod0).rgb
+    return skyTexel(panorama,uv,lod0)
   }
   const sunHeight=Math.asin(sun.y)
   const tilt=float(sunHeight-.0399).mul(smoothstep(sunHeight,1.55,elev).oneMinus())
   const uv=vec2(azi.mul(.15915494).add(.60034),elev.sub(tilt).mul(.31830989).add(.5))
-  return texture(panorama,uv).level(lod0).rgb
+  return skyTexel(panorama,uv,lod0)
 }

@@ -70,7 +70,7 @@ function skyDome(panorama:T.Texture,future:boolean,overcast=false) {
       const thickness=smoothstep(.3,.8,roll)
       const zenith=mix(vec3(.132,.156,.193),vec3(.49,.51,.537),thickness)
       const veil=vec3(1,.944,.87).mul(exp(d.mul(-2.8)).mul(.225))
-      const cloud=mix(vec3(.56,.58,.602),zenith,smoothstep(-.03,.17,ray.y)).add(veil)
+      const cloud=mix(vec3(.56,.58,.602),zenith,smoothstep(-.03,.1,ray.y)).add(veil)
       return vec4(eclipseSky!(ray,cloud),1)
     }
     const zenith=vec3(.19,.4,.78)

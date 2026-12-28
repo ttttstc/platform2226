@@ -49,12 +49,13 @@ const HALTON:readonly [number,number][]=[
 ]
 
 // 2026 and 2126 have clean halls with the sky or a city beyond, and 2006 a grey winter
-// sky without any sun to throw a shaft. 2226 has its own haze in the water pass.
-export const moods:{air:[number,number,number,number],sky:[number,number,number],color:[number,number,number],shafts:[number,number,number]}[]=[
-  {air:[45,.006,.42,.45],sky:[.6,.62,1.5],color:[.27,.33,.42],shafts:[2.3,1.95,1.5]},
-  {air:[40,.012,.7,.75],sky:[.5,.75,1.3],color:[.2,.29,.45],shafts:[2,1.2,.48]},
-  {air:[0,0,0,0],sky:[0,1,1],color:[0,0,0],shafts:[.94,.98,.89]},
-  {air:[28,.0055,.42,.5],sky:[.72,.5,1.25],color:[.29,.32,.35],shafts:[1,.557,.187]}
+// sky without any sun to throw a shaft. 2226 has its own haze in the water pass; the others
+// have that of their materials, and a second one here only washed out the sky.
+export const moods:{sky:[number,number,number],shafts:[number,number,number]}[]=[
+  {sky:[.6,.62,1.5],shafts:[2.3,1.95,1.5]},
+  {sky:[.5,.75,1.3],shafts:[2,1.2,.48]},
+  {sky:[0,1,1],shafts:[.94,.98,.89]},
+  {sky:[.62,.5,1.35],shafts:[1,.557,.187]}
 ]
 
 export type World={era:number,scene:T.Scene,sun:T.DirectionalLight}
@@ -113,9 +114,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   let adapted=0,glare=0
   const toSRGB=uniform(1)
 
-  // The air of each era: where it starts to show, how fast it closes in, how much of a
-  // distant wall it can hide and how much colour it takes; then its own colour.
-  const air=uniform(new T.Vector4()),airColor=uniform(new T.Vector3()),skyTone=uniform(new T.Vector3())
+  // The sky of each era: how bright its middle appears, which value that is, how much contrast.
+  const skyTone=uniform(new T.Vector3())
   const shafts=uniform(new T.Vector3())
   // Reciprocal of the distance in focus, held in a single pixel and followed over time.
   const focus=[0,1].map(()=>new T.RenderTarget(1,1,{depthBuffer:false,samples:0,format:T.RedFormat,type:T.FloatType,
@@ -261,11 +261,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     return vec4(ao,p.z.negate(),0,1)
   })())
 
-  // Distance takes contrast and colour out of things and lays the blue of the air over
-  // them, warmer towards the sun. It thins out with height. The sky has it already.
-  const aerial=Fn(([given,p]:[any,any])=>{
+  const heldSky=Fn(([given,p]:[any,any])=>{
     const color=vec3(given).toVar()
-    const dist=length(p),ray=p.div(max(dist,.0001))
+    const dist=length(p)
     // Exposed for the shade of the roofs, a bright sky would lose every cloud. Hold it back as
     // a photographer's graduated filter does; only the sun itself stays white.
     If(dist.greaterThan(400).and(skyTone.x.greaterThan(0)),()=>{
@@ -274,12 +272,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       const held=vivid.mul(skyTone.x.mul(pow(l.div(skyTone.y),skyTone.z)).div(l))
       color.assign(mix(held,color,max(smoothstep(4,14,l),transitU.y)))
     })
-    const height=(cameraWorld.mul(vec4(p.mul(.5),1)) as any).y
-    const veil=exp(max(0,dist.sub(air.x)).mul(air.y).mul(exp(max(0,height).mul(-.021))).negate()).oneMinus().mul(step(dist,400))
-    const grey=dot(color,vec3(.24,.68,.08))
-    const glow=pow(max(0,dot(ray,sunDirViewU)),5).mul(.2).mul(overcast.oneMinus())
-    const tint=mix(airColor,vec3(1.3,1.17,.98).mul(airColor.y),glow)
-    return mix(mix(color,vec3(grey),veil.mul(air.w)),tint,veil.mul(air.z))
+    return color
   })
 
   // The lens settles on whatever lies in the middle of the picture.
@@ -321,7 +314,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const u=stNode()
     const c=clamp(floor(vec2(u.x,u.y.oneMinus()).mul(res)),vec2(0),maxCoord)
     const p=point(u).toVar()
-    const pixel=vec3(aerial(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,p),p)).toVar()
+    const pixel=vec3(heldSky(contact(textureLoad(frame.texture,ivec2(c)).rgb,u,p),p)).toVar()
     // Polished stone shares the puddle camera, with a broader reflection lobe. It is laid on
     // before the frames are put together: afterwards the depth of each frame, a fraction of a
     // pixel off, would make the floor sparkle.
@@ -722,8 +715,6 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     shadowTex.value=world.sun.shadow.map!.depthTexture!
     worldToSun.value.copy(world.sun.shadow.matrix)
     const mood=moods[world.era]
-    air.value.set(...mood.air)
-    airColor.value.set(...mood.color)
     shafts.value.set(...mood.shafts)
     abandoned.value=after?1:0
     granite.value=world.era===0?1:world.era===1?2:0

@@ -16,6 +16,7 @@ import { perfMonitor } from './perf'
 import { chooseLevels, simplify } from './lod'
 import { adaptiveQuality } from './quality'
 import { nearestFirst } from './order'
+import { showWhole } from './fleet'
 import { lightMaterials, loadProbes } from './materials'
 import { moods,optics } from './optics'
 import { walker } from './walk'
@@ -154,6 +155,8 @@ async function boot() {
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(perf.visible)
   const quality=adaptiveQuality(renderer,()=>layout())
+  // F or the buttons still choose the drawn reflection.
+  if(quality.shared)ui.setReflections(true)
   const walk=walker(canvas,camera,ui)
   const {gate}=ui
   gate.onEnter(()=>{
@@ -206,6 +209,7 @@ async function boot() {
       const front=nose.value
       nose.value=stopZ
       world.traffic?.(transit.railSeconds,eye,stopZ)
+      showWhole(world.scene)
       return ()=>{
         nose.value=front
         world.traffic?.(transit.railSeconds,camera.position)

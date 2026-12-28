@@ -31,6 +31,8 @@ export function adaptiveQuality(renderer:WebGPURenderer,changed:()=>void){
     return to
   }
   return {
+    // Without memory of its own: every extra picture of the scene is dear.
+    shared,
     get inner(){return steps[level].inner},
     get detail(){return steps[level].detail},
     get level(){return level},

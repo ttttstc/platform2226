@@ -6,6 +6,7 @@ import {bays,displays,face,lakeAdvert,place,screen,seatScale} from './hangzhou'
 import {box,paint,rod,ledText,label as stencil} from './parts'
 import { belongings } from './belongings'
 import {batchScene} from './batch'
+import {addPart,member,type Member} from './fleet'
 import {lightMaterials} from './materials'
 import {craftAt,craftStep} from './daylight'
 import {oldDoors,doorOffsets,doorPositions,schedule,stopZ,transit} from './transit'
@@ -311,28 +312,33 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     }
   }
   if(orbital)cabinMarkings(near)
-  const fittings=orbital?await cabinDetail(train,near,far,spots,field):undefined
+  const fittings=orbital?await cabinDetail(scene,train,near,far,spots,field):undefined
   const car=await batchScene(raw),cab=await batchScene(end)
   lightMaterials(car,field,true)
   lightMaterials(cab,field,true)
   const ranges=carriageRanges(car),rowRanges=carriageRanges(row)
-  const interiors:{seats:T.InstancedMesh,z:number}[]=[]
-  const slices:{g:T.BufferGeometry,z:number,counts:Window,span?:number}[]=[]
+  const interiors:{seats:Member,z:number}[]=[]
+  const slices:{part:Member,z:number,counts:Window,span?:number}[]=[]
+  const panes:{seats:T.InstancedMesh,z:number}[]=[]
+  // Glass stays with its coach: it has to be drawn from the far end to the near one.
+  const solidParts=new Map<T.Mesh,Member[]>(),shared=(o:T.Object3D):o is T.Mesh=>o instanceof T.Mesh&&!(o instanceof T.InstancedMesh)&&!(o.material as T.Material).transparent
+  car.updateMatrixWorld(true)
+  const add=(src:T.Mesh,matrices:T.Matrix4[])=>{
+    const m=member(src,matrices)
+    solidParts.set(src,[...solidParts.get(src)??[],m])
+    return m
+  }
   for(let j=0;j<12;j++){
     const copy=car.clone()
     copy.position.z=-17.25-20*j
-    copy.traverse(o=>{
-      if(!(o instanceof T.Mesh))return
-      const src=o.geometry,counts=ranges.get(src)
-      if(!counts)return
-      const g=new T.BufferGeometry()
-      g.attributes=src.attributes;g.setIndex(src.index)
-      if(!src.boundingSphere)src.computeBoundingSphere()
-      g.boundingSphere=src.boundingSphere
-      if(!src.boundingBox)src.computeBoundingBox()
-      g.boundingBox=src.boundingBox
-      o.geometry=g
-      slices.push({g,z:copy.position.z,counts})
+    const z=copy.position.z,along=new T.Matrix4().makeTranslation(0,0,z)
+    const extra:T.Object3D[]=[]
+    copy.traverse(o=>{if(shared(o))extra.push(o)})
+    for(const o of extra)o.removeFromParent()
+    car.traverse(o=>{
+      if(!shared(o))return
+      const part=add(o,[along.clone().multiply(o.matrixWorld)]),counts=ranges.get(o.geometry)
+      if(counts)slices.push({part,z,counts})
     })
     for(const local of doorOffsets){
       const at=copy.position.z+local
@@ -342,17 +348,18 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     }
     for(const src of row.children){
       if(!(src instanceof T.Mesh))continue
-      const seats=new T.InstancedMesh(src.geometry,src.material,count)
-      rows.forEach((z,i)=>seats.setMatrixAt(i,new T.Matrix4().makeTranslation(0,0,z)))
-      const counts=rowRanges.get(src.geometry)
-      if(counts){
-        const g=seats.geometry=new T.BufferGeometry()
-        g.attributes=src.geometry.attributes;g.setIndex(src.geometry.index)
-        slices.push({g,z:copy.position.z,counts,span:7.04})
+      if((src.material as T.Material).transparent){
+        const seats=new T.InstancedMesh(src.geometry,src.material,count)
+        rows.forEach((z,i)=>seats.setMatrixAt(i,new T.Matrix4().makeTranslation(0,0,z)))
+        seats.computeBoundingSphere()
+        copy.add(seats)
+        panes.push({seats,z})
+        continue
       }
-      seats.computeBoundingSphere()
-      interiors.push({seats,z:copy.position.z})
-      copy.add(seats)
+      src.userData.inside=true
+      const seats=add(src,rows.map(r=>new T.Matrix4().makeTranslation(0,0,z+r))),counts=rowRanges.get(src.geometry)
+      if(counts)slices.push({part:seats,z,counts,span:7.04})
+      interiors.push({seats,z})
     }
     if(names&&(j===0||j===11)){
       const mark=names.clone();mark.rotation.y=j?Math.PI:0;copy.add(mark)
@@ -363,8 +370,9 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     // In runs of two coaches, so that the far ones can be simplified.
     const runs=new Map<number,T.Matrix4[]>()
     for(const m of all){const k=group===fixed?Math.floor(m.elements[14]/40):0;runs.set(k,[...runs.get(k)??[],m])}
+    for(const src of door.children)if(group===fixed&&shared(src))addPart(scene,group,src,[...runs.values()].map(m=>member(src,m)))
     for(const matrices of runs.values())for(const src of door.children){
-      if(!(src instanceof T.Mesh))continue
+      if(!(src instanceof T.Mesh)||group===fixed&&shared(src))continue
       const instances=new T.InstancedMesh(src.geometry,src.material,matrices.length)
       matrices.forEach((mat,i)=>instances.setMatrixAt(i,mat))
       instances.computeBoundingSphere()
@@ -373,6 +381,7 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     }
     train.add(group)
   }
+  for(const [src,members] of solidParts)addPart(scene,train,src,members)
   const tail=cab.clone()
   cab.position.z=-7.39
   tail.position.z=-247.11
@@ -406,18 +415,19 @@ async function rollingStock(scene:T.Scene,field:T.Data3DTexture,orbital:boolean)
     // it hits a solid post. Use the farthest seat and include mirrored eyes.
     const threshold=10+12*(eye.x+7.55)
     for(const item of interiors){
-      item.seats.visible=!safe||Math.abs(eye.z-z-item.z)<=threshold||open>0
+      item.seats.hidden=!(!safe||Math.abs(eye.z-z-item.z)<=threshold||open>0)
     }
+    for(const item of panes)item.seats.visible=!safe||Math.abs(eye.z-z-item.z)<=threshold||open>0
     for(const item of slices){
       const d=eye.z-z-item.z
-      if(!safe||Math.abs(d)>1024){item.g.setDrawRange(0,Infinity);continue}
+      if(!safe||Math.abs(d)>1024){item.part.start=0;item.part.count=Infinity;continue}
       const span=item.span??0
       let lo=0,hi=0
       while(lo<cuts.length&&d-span>cuts[lo])lo++
       hi=lo
       while(hi<cuts.length&&d+span>cuts[hi])hi++
-      const start=item.counts.first[hi]
-      item.g.setDrawRange(start,item.counts.last[lo]-start)
+      item.part.start=item.counts.first[hi]
+      item.part.count=item.counts.last[lo]-item.part.start
     }
   }
 }
@@ -809,7 +819,7 @@ function cabinMarkings(g:T.Object3D){
 
 // Full joinery only where it can be read. A coach further off gets the coarse
 // kit, and so does every seat more than a few metres from the visitor.
-async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.Vector3[],field:T.Data3DTexture){
+async function cabinDetail(scene:T.Scene,train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.Vector3[],field:T.Data3DTexture){
   const cars=12,reach=7.5,close=64
   const make=async(raw:T.Group)=>{const b=await batchScene(raw);lightMaterials(b,field,true);return b}
   const one=(name:string)=>{const g=new T.Group();place(g,name,0,0,0);return make(g)}
@@ -822,17 +832,22 @@ async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.
   // distant shells are also warmed, with no coincident surfaces in the fade.
   for(const cabin of cabins)cabin.position.z=-640
   train.add(...cabins)
+  far.updateMatrixWorld(true)
+  const solid=far.children.filter((o):o is T.Mesh=>o instanceof T.Mesh&&!o.material.transparent)
+  const rest=coarse.children.filter((o):o is T.Mesh=>o instanceof T.Mesh)
+  const places=(z:number)=>spots.map(p=>new T.Matrix4().makeTranslation(p.x,p.y,p.z+z))
+  for(const o of rest){o.receiveShadow=true;o.userData.inside=true}
   const shells=Array.from({length:cars},(_,j)=>{
-    const z=-17.25-20*j,b=far.clone()
+    const z=-17.25-20*j,b=far.clone(),along=new T.Matrix4().makeTranslation(0,0,z)
+    for(const o of [...b.children])if(o instanceof T.Mesh&&!o.material.transparent)o.removeFromParent()
     b.position.z=z
     train.add(b)
-    const seats=coarse.children.filter((o):o is T.Mesh=>o instanceof T.Mesh).map(src=>{
-      const m=new T.InstancedMesh(src.geometry,src.material,spots.length)
-      spots.forEach((p,i)=>m.setMatrixAt(i,new T.Matrix4().makeTranslation(p.x,p.y,p.z)))
-      m.computeBoundingSphere();m.position.z=z;m.receiveShadow=true;train.add(m);return m
-    })
-    return {z,cabin:cabins[j%2],b,seats,key:''}
+    const walls=solid.map(o=>member(o,[along.clone().multiply(o.matrixWorld)]))
+    const seats=rest.map(o=>member(o,places(z)))
+    return {z,cabin:cabins[j%2],b,walls,seats,key:''}
   })
+  solid.forEach((o,i)=>addPart(scene,train,o,shells.map(s=>s.walls[i])))
+  rest.forEach((o,i)=>addPart(scene,train,o,shells.map(s=>s.seats[i])))
   const hero=fine.children.filter((o):o is T.Mesh=>o instanceof T.Mesh).map(src=>{
     const m=new T.InstancedMesh(src.geometry,src.material,close)
     m.setMatrixAt(0,new T.Matrix4().makeTranslation(0,0,-640))
@@ -859,6 +874,7 @@ async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.
     for(const car of shells){
       const dz=Math.abs(local.z-car.z)
       car.b.visible=dz>=13
+      for(const m of car.walls)m.hidden=!car.b.visible
       if(!car.b.visible){
         car.cabin.position.z=car.z
         car.cabin.visible=true
@@ -876,12 +892,8 @@ async function cabinDetail(train:T.Group,nearRaw:T.Group,farRaw:T.Group,spots:T.
       const key=chosen.join()
       if(key===car.key)continue
       car.key=key
-      const skip=new Set(chosen);let n=0
-      spots.forEach((p,i)=>{
-        if(skip.has(i))return
-        at.makeTranslation(p.x,p.y,p.z);for(const m of car.seats)m.setMatrixAt(n,at);n++
-      })
-      for(const m of car.seats){m.count=n;m.instanceMatrix.needsUpdate=true}
+      const skip=new Set(chosen),left=places(car.z).filter((_,i)=>!skip.has(i))
+      for(const m of car.seats){m.matrices=left;m.version++}
     }
     for(const m of hero){m.count=used;m.visible=used>0;m.instanceMatrix.needsUpdate=true}
   }

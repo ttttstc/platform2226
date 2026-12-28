@@ -2,6 +2,8 @@ import * as T from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { nextFrame } from './startup'
 import type { LodJob } from './lod.worker'
+import { arrange } from './fleet'
+import { puddleLevel } from './waterline'
 
 // Largest departure from the full shape, in metres. The mirror in the floor is
 // drawn at half resolution and then blurred, so it always takes the last one.
@@ -18,7 +20,7 @@ export function suitable(o:T.Object3D):o is T.Mesh<T.BufferGeometry,T.MeshStanda
   if(finish==='pier'||core)return false
   if(m.transparent||m.alphaTest||m.alphaMap||m.positionNode||organic||sway||swim||o.userData.studs||o.userData.underwater)return false
   if(o.geometry instanceof T.InstancedBufferGeometry)return false
-  return o.geometry.index.count*(o instanceof T.InstancedMesh?o.count:1)>=1800
+  return o.geometry.index.count*(o.userData.fleet??(o instanceof T.InstancedMesh?o.count:1))>=1800
 }
 
 // Runs once the era can already be entered; until it is done everything stays in full.
@@ -86,7 +88,7 @@ export async function simplify(scene:T.Scene,renderer:WebGPURenderer){
       }
       const item={mesh,full,levels,sphere}
       mesh.userData.lod=item
-      done.push(item)
+      if(!mesh.userData.fleet)done.push(item)
     }
     next()
   }
@@ -94,16 +96,21 @@ export async function simplify(scene:T.Scene,renderer:WebGPURenderer){
   next()
 }
 
+export function levelAt(distance:number,focal:number,tolerance:number){
+  let level=0
+  for(let i=0;i<errors.length;i++)if(errors[i]*focal<tolerance*distance)level=i+1
+  return level
+}
 // Take the coarsest level whose departure stays below the tolerance, in pixels, at this distance.
 export function chooseLevels(scene:T.Scene,camera:T.PerspectiveCamera,height:number,tolerance=.8){
+  const focal=camera.projectionMatrix.elements[5]*height*.5
+  arrange(scene,camera,focal,tolerance,puddleLevel)
   const list=items.get(scene)
   if(!list)return
-  const focal=camera.projectionMatrix.elements[5]*height*.5
   for(const {mesh,full,levels,sphere} of list){
     const d=v.copy(sphere.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position)-sphere.radius
-    let pick=full
-    for(let i=0;i<errors.length;i++)if(errors[i]*focal<tolerance*d)pick=levels[i]
-    mesh.geometry=pick
+    const level=levelAt(d,focal,tolerance)
+    mesh.geometry=level?levels[level-1]:full
   }
 }
 export const mirrorLevel=(mesh:T.Mesh)=>(mesh.userData.lod as Item|undefined)?.levels[errors.length-1]

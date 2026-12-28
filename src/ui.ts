@@ -148,6 +148,7 @@ export function stationUI(startInFuture:boolean){
       const on=onPerfToggle?.()
       if(typeof on==='boolean')btnPerf.setAttribute('aria-pressed',String(on))
     },
+    setReflections:setSSR,
     toggleReflections(){
       if(reflections.hidden)return
       setSSR(!waterSSR.value)

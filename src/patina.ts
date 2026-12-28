@@ -4,93 +4,29 @@ import {
   normalWorldGeometry, normalize, positionLocal, positionView, pow, renderGroup, select, sign, sin,
   smoothstep, step, texture, uniform, uv, vec2, vec3
 } from 'three/tsl'
-import { random } from './parts'
 import { surface } from './surface'
-import { bankTexture, waterMarginTSL } from './waterline'
-import { waveTexture } from './ripples'
-import { yieldPage } from './startup'
-
-// A seamless breakup field. Branching cracks and the broad lower-frequency
-// weather pattern use different scales so consecutive slabs age differently.
-export async function decayMap(){
-  const n=1024,rng=random(101027)
-  const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=n
-  const ctx=canvas.getContext('2d',{willReadFrequently:true})!
-  function fracture(x:number,y:number,a:number,d:number,w:number){
-    for(let i=0;i<d;i++){
-      a+=(rng()-.5)*1.18
-      const px=x+Math.cos(a)*(3+15*rng()),py=y+Math.sin(a)*(3+15*rng())
-      ctx.lineWidth=w*(1-i/d)+.36
-      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(px,py);ctx.stroke()
-      if(w>1.12 && rng()<.17)fracture(px,py,a+(rng()<.5?-1:1),12+rng()*8,w*.52)
-      x=px;y=py
-    }
-  }
-  for(let i=0;i<22;i++)fracture(n*rng(),n*rng(),rng()*6.28,17+33*rng(),.97+3*rng())
-  const data=ctx.getImageData(0,0,n,n).data
-  const arr=new Uint8Array(data.length)
-  const lerp=T.MathUtils.lerp
-  const sum=new Float32Array(n*n)
-  for(let j=0;j<8;j++){
-    if(j%2===0)await yieldPage()
-    const k=4<<j,step=n/k
-    const field=new Float32Array(k*k)
-    for(let i=0;i<field.length;i++)field[i]=rng()-.5
-    // The two axes share the same sample positions for every row and column.
-    const lo=new Uint16Array(n),hi=new Uint16Array(n),blend=new Float64Array(n)
-    for(let i=0;i<n;i++){
-      lo[i]=Math.floor(i/step);hi[i]=(lo[i]+1)%k
-      blend[i]=T.MathUtils.smoothstep(i/step-lo[i],0,1)
-    }
-    const weight=158*Math.pow(.694,j)
-    for(let y=0;y<n;y++){
-      const a=lo[y]*k,b=hi[y]*k,v=blend[y]
-      for(let x=0;x<n;x++){
-        const x0=lo[x],x1=hi[x],u=blend[x]
-        sum[y*n+x]+=weight*lerp(lerp(field[a+x0],field[a+x1],u),
-          lerp(field[b+x0],field[b+x1],u),v)
-      }
-    }
-  }
-  for(let i=0;i<sum.length;i++){
-    arr[4*i]=T.MathUtils.clamp(128+sum[i],0,255)
-    arr[4*i+1]=data[4*i+3]
-    arr[4*i+2]=rng()*255
-    arr[4*i+3]=255
-  }
-  const tex=new T.DataTexture(arr,n,n)
-  tex.minFilter=T.LinearMipmapLinearFilter
-  tex.magFilter=T.LinearFilter
-  tex.wrapS=tex.wrapT=T.RepeatWrapping
-  tex.generateMipmaps=true
-  tex.needsUpdate=true
-  return tex
-}
+import { waterMarginTSL } from './waterline'
+import { noise } from './noise'
+import { setGrunge } from './weathering'
 
 export const breeze=uniform(0).setGroup(renderGroup)
-// These seeded fields never change. Rebuild with node scripts/fields.mjs.
-// Keep the original generators for browsers without gzip streams.
+function repeating(data:Uint8Array<ArrayBuffer>,size:number){
+  const map=new T.DataTexture(data,size,size)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.magFilter=T.LinearFilter
+  map.generateMipmaps=true
+  map.needsUpdate=true
+  return map
+}
+// The seeded fields are worked out beside the page while the models arrive.
 async function fixedFields():Promise<[T.DataTexture,T.DataTexture,T.DataTexture]>{
-  if(import.meta.env.PROD||!globalThis.DecompressionStream)return Promise.all([decayMap(),bankTexture(),waveTexture()])
-  const res=await fetch(import.meta.env.BASE_URL+'fields.bin')
-  if(!res.ok||!res.body)return Promise.all([decayMap(),bankTexture(),waveTexture()])
-  const raw=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  const a=1024*1024*4,b=a+384*4096
-  if(raw.byteLength!==b+384*384*4)throw Error('Invalid station fields')
-  const erosion=new T.DataTexture(new Uint8Array(raw,0,a),1024,1024)
-  const bank=new T.DataTexture(new Uint8Array(raw,a,b-a),384,4096,T.RedFormat)
-  const waves=new T.DataTexture(new Uint8Array(raw,b),384,384)
-  for(const map of [erosion,waves]){
-    map.wrapS=map.wrapT=T.RepeatWrapping
-    map.minFilter=T.LinearMipmapLinearFilter
-    map.magFilter=T.LinearFilter
-    map.generateMipmaps=true
-    map.needsUpdate=true
-  }
+  const [stains,decay,pools,waves]=await Promise.all([noise('grunge'),noise('decay'),noise('bank'),noise('waves')])
+  setGrunge(stains)
+  const bank=new T.DataTexture(pools,384,4096,T.RedFormat)
   bank.magFilter=bank.minFilter=T.LinearFilter
   bank.needsUpdate=true
-  return [erosion,bank,waves]
+  return [repeating(decay,1024),bank,repeating(waves,384)]
 }
 export async function ageMaps(surfaces:Promise<void>){
   const [[erosion,bank,waves]]=await Promise.all([fixedFields(),surfaces])

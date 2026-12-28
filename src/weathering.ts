@@ -4,7 +4,6 @@ import {
   positionWorld, sin, smoothstep, step, texture, vec2, vec3
 } from 'three/tsl'
 import { nose } from './daylight'
-import { random } from './parts'
 
 // Surfaces of the 2006 station: limewash coming off the soffit, tar and drip
 // water along the platform edge, dented sheet steel and brown brake dust.
@@ -15,69 +14,17 @@ export const legacyFinishes=new Set(['oldFloor','soffit','fascia','coachPaint','
   'moulded','coated','brushed','seatFabric'])
 
 let field:T.DataTexture|undefined
-// R broad stains, G finer mottling, B distance to a crack, A grain.
-// R, G and A are histogram-equalised: a threshold of .4 covers 40% of the area.
-export function grunge(){
-  if(field)return field
-  const n=512,data=new Uint8Array(n*n*4),rng=random(77123)
-  const table=new Uint8Array(512)
-  for(let i=0;i<256;i++)table[i]=i
-  for(let i=255;i>0;i--){const j=Math.floor(rng()*(i+1)),t=table[i];table[i]=table[j];table[j]=t}
-  for(let i=0;i<256;i++)table[i+256]=table[i]
-  const gx=new Float32Array(256),gy=new Float32Array(256)
-  for(let i=0;i<256;i++){const a=rng()*Math.PI*2;gx[i]=Math.cos(a);gy[i]=Math.sin(a)}
-  const ease=(t:number)=>t*t*t*(t*(t*6-15)+10)
-  const noise=(x:number,y:number,period:number,seed:number)=>{
-    const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy
-    const at=(a:number,b:number)=>{
-      const h=table[table[((ix+a)%period+seed)&255]+((iy+b)%period&255)]
-      return gx[h]*(fx-a)+gy[h]*(fy-b)
-    }
-    const u=ease(fx),v=ease(fy)
-    const p=at(0,0),q=at(1,0),r=at(0,1),s=at(1,1)
-    return p+(q-p)*u+(r-p)*v+(p-q-r+s)*u*v
-  }
-  const equalise=(channel:number,period:number,octaves:number,seed:number,gain=.5)=>{
-    const value=new Float32Array(n*n)
-    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-      let sum=0,amp=1,f=period
-      for(let o=0;o<octaves;o++){sum+=amp*noise(x/n*f,y/n*f,f,seed+o*17);amp*=gain;f*=2}
-      value[y*n+x]=sum
-    }
-    const order=Float32Array.from(value).sort()
-    for(let i=0;i<value.length;i++){
-      let lo=0,hi=order.length-1
-      while(lo<hi){const m=(lo+hi)>>1;if(order[m]<value[i])lo=m+1;else hi=m}
-      data[i*4+channel]=Math.round(255*lo/order.length)
-    }
-    return value
-  }
-  const broad=equalise(0,4,6,3,.56)
-  equalise(1,11,5,59,.6)
-  equalise(3,96,2,101,.7)
-  // Cracks run along cell borders bent by the broad noise.
-  const cells=6,site=Array.from({length:cells*cells},()=>[rng(),rng()])
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-    const w=broad[y*n+x]
-    const px=x/n*cells+w*.62,py=y/n*cells-w*.55
-    const cx=Math.floor(px),cy=Math.floor(py)
-    let a=9,b=9
-    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
-      const s=site[((cy+j+cells*2)%cells)*cells+(cx+i+cells*2)%cells]
-      const d=Math.hypot(cx+i+s[0]-px,cy+j+s[1]-py)
-      if(d<a){b=a;a=d}else if(d<b)b=d
-    }
-    data[(y*n+x)*4+2]=Math.round(255*Math.min(1,(b-a)*3.4))
-  }
-  field=new T.DataTexture(data,n,n,T.RGBAFormat,T.UnsignedByteType)
+// R broad stains, G finer mottling, B distance to a crack, A grain (noise.worker.ts).
+export function setGrunge(data:Uint8Array<ArrayBuffer>){
+  field=new T.DataTexture(data,512,512,T.RGBAFormat,T.UnsignedByteType)
   field.wrapS=field.wrapT=T.RepeatWrapping
   field.minFilter=T.LinearMipmapLinearFilter
   field.magFilter=T.LinearFilter
   field.generateMipmaps=true
   field.anisotropy=8
   field.needsUpdate=true
-  return field
 }
+export const grunge=()=>field!
 const at=(p:any)=>texture(grunge(),p).toVar()
 const hash=(p:any)=>fract(sin(p.mul(12.9898).add(4.1)).mul(43758.5453))
 const rgb=(hex:number)=>{const c=new T.Color(hex);return vec3(c.r,c.g,c.b)}

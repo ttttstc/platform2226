@@ -11,6 +11,8 @@ const uploaded=new WeakSet<Texture>()
 // would still hold the picture for seconds. Work instead within a slice of
 // each frame, and take a larger slice when somebody is waiting for the result.
 let slice:(()=>number)|null=null,sliceStart=0
+// Until then there is only the ticket to keep moving: three would rest a frame after every 8 ms.
+Object.assign(globalThis,{compileSlice:()=>40})
 export function paceBackground(budget:()=>number){
   slice=budget
   // Read by the shader compiler of three, see vite.config.ts.

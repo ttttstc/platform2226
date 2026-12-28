@@ -126,7 +126,7 @@ const upgrades=new Map<string,Upgrade>()
 
 // The first picture is 512 texels wide, inside a texture of the full size.
 export async function readTexture(name:string):Promise<T.Texture>{
-  if(name==='summer')return readSky(name)
+  if(name==='sunrise'||name==='summer')return readSky(name)
   const kind=kindOf(name),full=large.has(name)?2048:1024
   const [small]=await Promise.all([bitmap('start/'+name),adapter])
   // Memory is short on a machine without native blocks: it keeps half the width.

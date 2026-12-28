@@ -48,14 +48,14 @@ const HALTON:readonly [number,number][]=[
   [.5-1/32, .5-16/27],
 ]
 
-// 2026 and 2126 have clean halls with the sky or a city beyond, 2006 a clear winter day.
+// 2026 and 2126 have clean halls with the sky or a city beyond, 2006 a pale winter sky.
 // 2226 has its own haze in the water pass; the others have that of their materials, and
 // more of it here only washed out the sky. For the sky: brightness, middle, contrast.
 export const moods:{sky:[number,number,number],shafts:[number,number,number]}[]=[
-  {sky:[.86,1,1.2],shafts:[1.3,1.12,.9]},
+  {sky:[.6,.62,1.6],shafts:[1.3,1.12,.9]},
   {sky:[.86,1,1.2],shafts:[1.05,.68,.32]},
   {sky:[0,1,1],shafts:[.94,.98,.89]},
-  {sky:[.86,1,1.2],shafts:[.12,.11,.09]}
+  {sky:[.66,.5,1.6],shafts:[.12,.11,.09]}
 ]
 
 export type World={era:number,scene:T.Scene,sun:T.DirectionalLight}
@@ -718,7 +718,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     shafts.value.set(...mood.shafts)
     abandoned.value=after?1:0
     granite.value=world.era===0?1:world.era===1?2:0
-    overcast.value=world.era===3?.35:0
+    overcast.value=world.era===3?1:0
     if(world.era!==3||avatar)drawAvatarShadow?.(after)
     // During a fade, leave the VRM in its shadow scene until the
     // unobstructed station has been drawn from this same viewpoint.

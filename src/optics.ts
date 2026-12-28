@@ -415,17 +415,22 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const at=vec2(u.x,u.y.oneMinus()).mul(res).toVar()
     const c0=clamp(floor(at),vec2(0),maxCoord).toVar()
     const loadCur=(ic:any)=>taaCurTex.sample(vec2(ic).add(.5).mul(px)).level(lod0).rgb
-    const centerRaw=loadCur(c0).toVar()
+    // Read once, used twice: for the finer picture and for the range of the history.
+    const near9=[] as {x:number,y:number,c:any,t:any}[]
+    for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+      const c=clamp(c0.add(vec2(x,y)),vec2(0),maxCoord).toVar()
+      near9.push({x,y,c,t:tonemapTAA(loadCur(c)).toVar()})
+    }
+    const centerRaw=untonemapTAA(near9[4].t).toVar()
     // Fewer pixels were drawn than are shown: weigh them by how close they fell to this one.
     // Over sixteen frames their offsets fill the finer grid.
     const trust=float(1).toVar()
     If(grown.greaterThan(1.01),()=>{
       const offset=vec2(jitterNDC.x,jitterNDC.y.negate()).mul(.5).mul(res).add(.5).sub(at).toVar()
       const sum=vec3(0).toVar(),weight=float(0).toVar(),best=float(0).toVar()
-      for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
-        const c=clamp(c0.add(vec2(x,y)),vec2(0),maxCoord)
-        const d=c.add(offset),w=exp(dot(d,d).mul(-2.6))
-        sum.addAssign(tonemapTAA(loadCur(c)).mul(w));weight.addAssign(w);best.assign(max(best,w))
+      for(const {c,t} of near9){
+        const d=c.add(offset),w=exp(dot(d,d).mul(-2.6)).toVar()
+        sum.addAssign(t.mul(w));weight.addAssign(w);best.assign(max(best,w))
       }
       centerRaw.assign(untonemapTAA(sum.div(max(weight,1e-4))))
       trust.assign(pow(best,grown.mul(grown).mul(.9)))
@@ -436,18 +441,15 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       const m2=vec3(0).toVar()
       const bestD=float(1e9).toVar()
       const bestOff=vec2(0).toVar()
-      for(let oy=-1;oy<=1;oy++){
-        for(let ox=-1;ox<=1;ox++){
-          const c=clamp(c0.add(vec2(ox,oy)),vec2(0),maxCoord)
-          const d=textureLoad(linearZ.texture,ivec2(c)).r
-          If(d.lessThan(bestD),()=>{
-            bestD.assign(d)
-            bestOff.assign(vec2(ox,-oy))
-          })
-          const cYCC=toYCoCg(tonemapTAA(loadCur(c)))
-          m1.addAssign(cYCC)
-          m2.addAssign(cYCC.mul(cYCC))
-        }
+      for(const {x,y,c,t} of near9){
+        const d=textureLoad(linearZ.texture,ivec2(c)).r.toVar()
+        If(d.lessThan(bestD),()=>{
+          bestD.assign(d)
+          bestOff.assign(vec2(x,-y))
+        })
+        const cYCC=toYCoCg(t).toVar()
+        m1.addAssign(cYCC)
+        m2.addAssign(cYCC.mul(cYCC))
       }
       const mean=m1.div(9)
       const sigma=pow(max(m2.div(9).sub(mean.mul(mean)),vec3(0)),vec3(.5))
@@ -688,7 +690,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     select(transit.blend.lessThan(.5),texture(present.texture,u).a,texture(ruins.texture,u).a),readLinearZ(rtUV(u))))
   let turn=-1
 
-  let lastSize=[0,0]
+  let lastSize=[0,0],soft=.54
   let taaIndex=0, taaFrame=0, taaLastEra=-1
 
   function renderWorld(world:World,output:T.RenderTarget|null) {
@@ -815,6 +817,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   }
 
   return {
+    // Of the scene's size: the reflection in a polished floor.
+    set mirror(share:number){soft=share},
     resize(w:number,h:number,scale:number,inner=1) {
       const outW=Math.ceil(w*scale), outH=Math.ceil(h*scale)
       renderer.setSize(outW,outH,false)
@@ -836,7 +840,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       if(outW!==lastSize[0]||outH!==lastSize[1])taaLastEra=-1
       lastSize=[outW,outH]
       reflected.track.setSize(Math.ceil(width*.75),Math.ceil(height*.75))
-      reflected.puddle.setSize(Math.ceil(width*.54),Math.ceil(height*.54))
+      reflected.puddle.setSize(Math.ceil(width*soft),Math.ceil(height*soft))
       const raysW=Math.ceil(width/4), raysH=Math.ceil(height/4)
       raysRes.value.set(raysW,raysH)
       raysMaxCoord.value.set(raysW-1,raysH-1)

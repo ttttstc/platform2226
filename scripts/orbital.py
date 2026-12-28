@@ -454,3 +454,38 @@ for a in [-1,1]:
   bm=None
   pipe('spinegrey',(a*.68,2.06,z),(a*.74,2.29,z),.011,8)
 done()
+
+# Travelling service arm: carriage, two links, wrist tool.
+start('ArmBase')
+tbox('palepanel',flat(0,0,0),(0,0,0),(.34,.07,.26),.016)
+tbox('framedark',flat(0,0,0),(0,.045,0),(.36,.03,.2),.006)
+for a in [-1,1]:
+ for q in [-1,1]:pipe('barealloy',(a*.15,.03,q*.09),(a*.172,.03,q*.09),.022,14)
+ tbox('signalorange',flat(0,0,0),(a*.171,-.005,0),(.004,.02,.16))
+pipe('framedark',(0,-.03,0),(0,-.07,0),.06,24);pipe('signalorange',(0,-.07,0),(0,-.078,0),.058,24)
+pipe('palepanel',(0,-.078,0),(0,-.13,0),.055,24)
+done()
+for name,l,r in [('ArmUpper',.36,.034),('ArmFore',.34,.028)]:
+ start(name)
+ pipe('palepanel',(-.05,0,0),(.05,0,0),r*1.65,24)
+ for a in [-1,1]:
+  pipe('framedark',(a*.05,0,0),(a*.058,0,0),r*1.3,20);pipe('signalorange',(a*.042,0,0),(a*.046,0,0),r*1.68,24)
+ pipe('rubberblack',(0,0,.03),(0,0,.09),r*1.05,16,r*.86)
+ pipe('palepanel',(0,0,.08),(0,0,l-.06),r,20,r*.86)
+ pipe('rubberblack',(0,0,l-.07),(0,0,l-.02),r*.8,16)
+ tube('framedark',bend([(.03,r*1.5,0),(.012,r*1.6,.1),(.012,r*1.5,l-.1),(.03,r*1.4,l)],.05,3),.008,6)
+ for k in range(3):tbox('spinegrey',flat(0,0,0),(.012,r*1.1,.11+k*.07),(.024,.02,.014))
+ done()
+start('ArmTool')
+pipe('spinegrey',(-.045,0,0),(.045,0,0),.038,20)
+pipe('palepanel',(0,0,.02),(0,0,.09),.036,20)
+pipe('signalorange',(0,0,.09),(0,0,.096),.037,20)
+pipe('framedark',(0,0,.096),(0,0,.115),.044,24)
+tube('coldled',[(.033*cos(i*pi/8),.033*sin(i*pi/8),.117) for i in range(16)],.004,5,True)
+pipe('glass',(0,0,.115),(0,0,.121),.015,16)
+for i in range(3):
+ t=i*2*pi/3
+ c,s=cos(t),sin(t)
+ tube('barealloy',bend([(c*.04,s*.04,.11),(c*.062,s*.062,.15),(c*.032,s*.032,.195)],.03,3),.007,6)
+ tube('rubberblack',[(c*.036,s*.036,.188),(c*.026,s*.026,.205)],.009,6)
+done()

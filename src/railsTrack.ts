@@ -1,5 +1,5 @@
 import {
-  Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, OctahedronGeometry, PlaneGeometry,
+  Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, OctahedronGeometry, PlaneGeometry,
   Vector2,
 } from 'three'
 import { box, paint, random, rod } from './parts'
@@ -23,7 +23,7 @@ function trackBed() {
 }
 
 function bed(group: Group, mat: MeshStandardMaterial, x: number, z: number, w: number, d: number,
-  y: number, seed: number) {
+  y: number, seed: number, span = 3) {
   const rand = random(seed)
   const geo = new PlaneGeometry(w, d, 9, Math.ceil(d * 1.6))
   const { position, uv } = geo.attributes
@@ -32,7 +32,7 @@ function bed(group: Group, mat: MeshStandardMaterial, x: number, z: number, w: n
     const relY = position.getY(i)
     const slope = Math.min(0, w / 2 - .68 - Math.abs(relX))
     position.setZ(i, slope * .3 + (rand() - .5) * .04)
-    uv.setXY(i, (x + relX) / 3, (relY - z) / 3)
+    uv.setXY(i, (x + relX) / span, (relY - z) / span)
   }
   geo.computeVertexNormals()
   const track = new Mesh(geo, mat)
@@ -42,16 +42,16 @@ function bed(group: Group, mat: MeshStandardMaterial, x: number, z: number, w: n
 }
 
 // Rails are rolled in several profiles. The wear band alone is reflective.
-function rails(group: Group, x: number) {
+function rails(group: Group, x: number, scale = rust) {
   const gauge = 1.435
   for (const direction of [-1, 1]) {
     const center = x + direction * (gauge / 2 + .034)
     box(group, steel, center, -1.109, 0, .069, .018, 360)
     box(group, head, center, -1.099, 0, .063, .004, 360)
-    box(group, rust, center, -1.131, 0, .064, .026, 360)
-    box(group, rust, center, -1.194, 0, .018, .104, 360)
+    box(group, scale, center, -1.131, 0, .064, .026, 360)
+    box(group, scale, center, -1.194, 0, .018, .104, 360)
     box(group, oil, center, -1.247, 0, .095, .019, 360)
-    box(group, rust, center, -1.258, 0, .144, .016, 360)
+    box(group, scale, center, -1.258, 0, .144, .016, 360)
     for (let i = -5; i <= 5; i++) {
       const z = 12.5 * i + 4.5
       box(group, steel, center, -1.194, z, .047, .079, .67)
@@ -83,28 +83,31 @@ function sleepers(group: Group, x: number) {
 
 // Irregular loose ballast above the scanned surface. One geometry per tint
 // keeps the number of scene nodes bounded even at close-up density.
-function ballast(group: Group, x: number) {
+function ballast(group: Group, x: number, count = 1050, lift = 0, crushed = false) {
   const dice = random(52642)
-  const palette = [0x6c6256, 0x494242, 0x88817a]
-  const rock = new OctahedronGeometry()
+  const palette = crushed ? [0x5e5447, 0x4f463d, 0x6e6457] : [0x6c6256, 0x494242, 0x88817a]
+  const rock = crushed ? new IcosahedronGeometry() : new OctahedronGeometry()
   const index = rock.attributes.position
   for (const tone of palette) {
     const geo = rock.clone()
     const points: number[] = []
     const uv: number[] = []
-    for (let i = 0; i < 1050; i++) {
+    for (let i = 0; i < count; i++) {
       const cx = x + (dice() - .5) * 2.86
       const cz = (dice() - .5) * 112
-      if (Math.abs(cz - Math.round(cz / .625) * .625) > .21 && Math.abs(cx - x) < 1.06) continue
+      if (Math.abs(cz - Math.round(cz / .625) * .625) > .21 && Math.abs(cx - x) < (crushed ? 1.33 : 1.06)) continue
       const angle = dice() * 6.283
       const rx = .017 + dice() * .037, rz = .02 + dice() * .042
       const ry = .014 + dice() * .035, slope = (dice() - .5) * .025
-      const floor = -1.372 + dice() * .022
+      const seed = dice() * 9
+      const floor = lift - (crushed ? 1.384 : 1.372) + dice() * .022
       for (let j = 0; j < index.count; j++) {
-        const px = rx * index.getX(j) + slope * index.getY(j), pz = rz * index.getZ(j)
+        // Broken faces: every corner is knocked in or out, the same for all triangles that meet there.
+        const chip = crushed ? .82 + .3 * Math.sin(index.getX(j) * 7.1 + index.getY(j) * 5.3 + index.getZ(j) * 9.7 + seed) : 1
+        const px = chip * (rx * index.getX(j) + slope * index.getY(j)), pz = chip * rz * index.getZ(j)
         points.push(
           cx + px * Math.cos(angle) - pz * Math.sin(angle),
-          floor + ry * index.getY(j),
+          floor + chip * ry * index.getY(j),
           cz + pz * Math.cos(angle) + px * Math.sin(angle),
         )
         uv.push(px, pz)
@@ -210,11 +213,13 @@ export function lowTracks(root: Group){
   const gravel=trackBed()
   // Oil, brake dust and lavatory water have browned the stone by 2006.
   gravel.color.setHex(0xa3937f)
+  const brown=paint(0x4c3a2d,.88,.12)
   for(const d of [-1,1])for(const v of [5.99,10.99,23.04]){
     const x=v*d
-    bed(g,gravel,x,0,4.97,344,-1.351,Math.round(v*100+d))
-    rails(g,x)
-    if(v===5.99){sleepers(g,x);ballast(g,x)}
+    // Tamped up to the shoulders of the sleepers.
+    bed(g,gravel,x,0,4.97,344,-1.316,Math.round(v*100+d),4.1)
+    rails(g,x,brown)
+    if(v===5.99){sleepers(g,x);ballast(g,x,1250,.036,true)}
     else for(let k=-140;k<=140;k++)box(g,aged,x,-1.363,k*.626,2.55,.154,.245)
   }
   root.add(g)

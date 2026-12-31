@@ -4,6 +4,7 @@ import {
   positionWorld, sin, smoothstep, step, texture, vec2, vec3
 } from 'three/tsl'
 import { nose } from './daylight'
+import { pebbles } from './detail'
 
 // Surfaces of the 2006 station: limewash coming off the soffit, tar and drip
 // water along the platform edge, dented sheet steel and brown brake dust.
@@ -126,7 +127,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     // Cast kerb face: soot, lime runs and knocked arrises.
     const wall=step(abs(up.y),.5)
     const face=at(vec2(w.z.add(w.x).mul(.31),w.y.mul(.7))),streak=at(vec2(w.z.add(w.x).mul(.9),w.y.mul(.08)))
-    base.assign(mix(base,mix(rgb(0x3f3a33),rgb(0x6c665b),face.g).mul(mix(float(.8),float(1.05),streak.g)),wall))
+    base.assign(mix(base,mix(rgb(0x57524a),rgb(0x746f65),face.g).mul(mix(float(.8),float(1.05),streak.g)),wall))
     diffuseColor.rgb.assign(base)
     const rough=mix(float(.86),float(.6),tread.mul(mid.r)).add(fine.g.sub(.5).mul(.12)).sub(patch.mul(.08))
     roughVar.assign(clamp(mix(mix(rough,float(.72),oil),float(.47),wet.mul(.65)),.28,.95))
@@ -206,7 +207,7 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const grain=grit(vec2(w.x.add(w.z),w.y))
     diffuseColor.rgb.mulAssign(grain.sand.mul(.5).add(1).mul(float(1).sub(grain.pit.mul(.3))))
     const patch=smoothstep(.02,-.01,big.g.mul(.7).add(mid.g.mul(.3)).sub(.3))
-    diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.3,.275,.24),patch.mul(.2)))
+    diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.3,.275,.24),patch.mul(.06)))
     roughVar.assign(.95);metalVar.assign(0)
     return null
   }
@@ -215,11 +216,18 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     const run=at(vec2(w.z.mul(.83),w.y.mul(.06)))
     const mid=at(vec2(w.z.mul(.11),w.y.mul(.31)))
     const drip=smoothstep(.63,.95,run.g).mul(mid.r.mul(.7).add(.3))
-    diffuseColor.rgb.mulAssign(mix(float(.86),float(1.1),mid.g))
+    // Rolled steel sheet: flat pans between narrow ribs, a dark lap every ninth rib.
+    const pitch=12/88,rib=abs(fract(w.z.div(pitch)).sub(.5))
+    const near=float(1).sub(smoothstep(.25,.7,fwidth(w.z).div(pitch)))
+    const sheet=step(abs(up.y),.5)
+    const crest=smoothstep(.36,.26,rib).mul(near).mul(sheet)
+    const lap=smoothstep(.006,.001,abs(fract(w.z.div(pitch*8)).sub(.5)).mul(pitch*8).sub(.003))
+    diffuseColor.rgb.mulAssign(float(1).sub(lap.mul(.35).mul(near).mul(sheet)))
+    diffuseColor.rgb.mulAssign(mix(float(.94),float(1.05),mid.g))
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.44,.52,.57),mid.r.mul(.16)))
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.17,.13,.095),drip.mul(.2)))
-    roughVar.assign(float(.5).add(drip.mul(.3)));metalVar.assign(.06)
-    return null
+    roughVar.assign(float(.52).add(drip.mul(.3)));metalVar.assign(.02)
+    return crest.mul(.011)
   }
 
   if(finish==='glaze'){
@@ -361,8 +369,15 @@ export function weatherLegacy(finish:string,roughVar:any,metalVar:any,moving:boo
     diffuseColor.rgb.mulAssign(mix(float(.95),float(1.05),mid.r).mul(mix(float(.98),float(1.02),fine.g)))
     const polish=smoothstep(.3,.95,at(p.mul(.33)).r)
     diffuseColor.rgb.assign(mix(diffuseColor.rgb,vec3(.23,.27,.22),polish.mul(.05)))
-    roughVar.assign(clamp(float(.58).sub(polish.mul(.05)).add(skin.sand.mul(.08)),.45,.9));metalVar.assign(0)
-    return fold.r.mul(.0003).add(at(p.mul(.9)).r.mul(.0004)).add(skin.sand.mul(.00016)).add(fine.g.mul(.00008).mul(detail)).mul(detail)
+    // Grain pressed into the skin: dull in the creases, worn shiny on the pebbles.
+    const grain=pebbles(vec2(along.add(w.y.mul(.8)),w.x.add(w.y.mul(.6))),.0042)
+    const crease=grain.height.oneMinus().mul(grain.near)
+    // Years of sitting: the cover has stretched into long shallow wrinkles that catch the window.
+    const pull=at(vec2(along.mul(.16),w.x.add(w.y).mul(.3)).add(mid.g.mul(.012))),slack=smoothstep(.45,.85,mid.r)
+    const wrinkle=smoothstep(.0,.09,abs(pull.r.sub(.5))).oneMinus().mul(slack).toVar()
+    diffuseColor.rgb.mulAssign(float(1).sub(crease.mul(.2)))
+    roughVar.assign(clamp(float(.58).sub(polish.mul(.05)).add(skin.sand.mul(.08)).add(crease.mul(.1)).sub(slack.mul(.07)).add(wrinkle.mul(.06)),.38,.9));metalVar.assign(0)
+    return grain.height.mul(grain.near).mul(.00018).sub(wrinkle.mul(.0004)).add(pull.g.mul(.003)).add(fold.r.mul(.0003)).add(at(p.mul(.9)).r.mul(.0004)).add(skin.sand.mul(.00016)).add(fine.g.mul(.00008).mul(detail)).mul(detail)
   }
   if(finish==='cabinPaint'){
     const ceiling=smoothstep(2.74,2.98,w.y)

@@ -33,6 +33,8 @@ export function weatheredMaterial(source:T.MeshStandardMaterial){
     m.userData.finish=finish
     // DF11-0302 has a medium blue waist and a cream band above it.
     if(source.name==='locoblue')m.color.setHex(0x175490)
+    // Colour-coated sheet, chalky after years of sun.
+    if(source.name==='skyblue')m.color.setHex(0x4b7ea6)
     // Grab handles of the benches: plain steel tube.
     if(source.name==='wornrail')m.color.setHex(0x9b9d9a)
     if(finish==='dirtyGlass'){m.transparent=true;m.depthWrite=false;m.userData.clear=.94}
@@ -321,7 +323,7 @@ export function oldPlatform(g:T.Group,place:Place,face:Face){
     const s=r()<.5?-1:1
     const x=s*(4.45+r()**1.6*2.9),z=(r()-.5)*112
     const w=.03+r()*.09
-    box(g,papers[Math.floor(r()*5)],x,-.585+r()*.025,z,w,.004+r()*.012,w*(.5+r()),(r()-.5)*.7,r()*6,(r()-.5)*.7)
+    box(g,papers[Math.floor(r()*5)],x,-.552+r()*.025,z,w,.004+r()*.012,w*(.5+r()),(r()-.5)*.7,r()*6,(r()-.5)*.7)
   }
   const butt=paint(0xc9b48c,.95,0)
   for(let i=0;i<40;i++){

@@ -217,6 +217,14 @@ async function loadKit(era:number){
     uv[2*i+1]=p.getZ(i)<-.274?(592+T.MathUtils.clamp((1.357-h)/.247,0,1)*400)/992:T.MathUtils.clamp((h-1.085)/.218,0,1)*592/992
    }
    g.setAttribute('uv',new T.BufferAttribute(uv,2))
+   // The shoulders of the seat are fuller than the cloth was cut for: lay its sides over them.
+   const n=g.attributes.normal
+   if(!g.userData.laid)for(let i=0;i<p.count;i++){
+    const x=p.getX(i),centre=[-1.221,-.726,-.231,.703,1.196].reduce((a,b)=>Math.abs(x-b)<Math.abs(x-a)?b:a)
+    const side=((x-centre)/.134)**4,out=.002+.013*side
+    p.setXYZ(i,x+n.getX(i)*out,p.getY(i)+n.getY(i)*out,p.getZ(i)+n.getZ(i)*out)
+   }
+   g.userData.laid=p.needsUpdate=true
    o.material=linen
   }
   if(mat.name==='signplate'||mat.name==='signface'){

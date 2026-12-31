@@ -9,18 +9,19 @@ export const coachCenters=Array.from({length:5},(_,i)=>stopZ-17.25-20*(i+2))
 export const doorPositions=coachCenters.flatMap(z=>doorOffsets.map(t=>z+t))
 export const doorHalf=.42
 const {smoothstep}=MathUtils
-const hold=14,close=36,exit=38,period=84
+const hold=14,close=36,exit=38,period=66
 // Half way between two calls the consist is out of sight at one end and joins the other.
 const turn=(exit+period+hold)/2
 // Every era is entered with an empty platform, its train still far down the line.
-export const arrival=period-12
+export const arrival=period-6
 // Position and opening are functions of one clock, including the bridge.
 export function schedule(t:number){
   const brake=9
   const before=t>turn?hold+period-t:Math.max(0,hold-t),after=t>turn?0:Math.max(0,t-exit)
   const dt=Math.max(before,after)
-  const distance=trainSpeed*(dt>brake?dt-brake/2:dt*dt/(2*brake))
-  return {z:stopZ+(before?-distance:distance),speed:trainSpeed*Math.min(1,dt/brake),
+  // Steady acceleration all the way, so the far stretch out of sight is over quickly.
+  const distance=trainSpeed*dt*dt/(2*brake)
+  return {z:stopZ+(before?-distance:distance),speed:trainSpeed*dt/brake,
     open:smoothstep(t,hold+.45,hold+1.95)*(1-smoothstep(t,close,close+1.5))}
 }
 export const years=[2026,2126,2226,2006]
@@ -133,11 +134,12 @@ export const transit={
       }
       return
     }
-    this.clock=this.seconds>=0?Math.min(period-.001,this.clock+dt):(this.clock+dt)%period
+    // The next train waits out of sight while the black hole is open.
+    this.clock=this.seconds>=0?Math.min(turn,this.clock+dt):(this.clock+dt)%period
     this.sync()
     if(this.pending>=0||!this.ready(this.next))return
     if(this.seconds<0&&this.strolled){
-      if(this.clock<clearFrom||this.clock>period-26){
+      if(this.clock<clearFrom||this.clock>turn){
         this.pending=this.next
         this.pendingManual=true
         return

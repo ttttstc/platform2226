@@ -5,7 +5,7 @@ import {
   exp, float, floor, fract, fwidth, mat3, materialEmissive, materialEnvIntensity,
   materialMetalness, materialReference, materialRoughness, normalMap, max, min, mix, mod, normalView, normalWorld,
   normalWorldGeometry, normalize, pmremTexture, positionLocal, positionView, positionViewDirection, positionWorld,
-  pow4, roughness, cos, select, sign, sin, smoothstep, step, texture, texture3D, uv, vec2, vec3, vec4
+  pow4, roughness, cos, select, sign, sin, smoothstep, sqrt, step, texture, texture3D, uv, vec2, vec3, vec4
 } from 'three/tsl'
 import { cells, origin, pitch, trainLength, nose, sunDir, summerSun } from './daylight'
 import { reflectionFloor } from './waterline'
@@ -14,6 +14,7 @@ import { currentTSL } from './rivergrass'
 import { leafDirectScatterTSL, leafOpticalTSL, leafThicknessTSL } from './foliage'
 import { scuffMap, surface } from './surface'
 import { grit, grunge, legacyFinishes, weatherLegacy } from './weathering'
+import { bubbles } from './detail'
 import { transit, reveal, collapse } from './transit'
 import { avatarVisibility, footVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
@@ -83,6 +84,7 @@ class RadianceOnlyEnvironmentNode extends EnvironmentNode {
 }
 
 const lod0=float(0)
+const fibrous=new Set(['cloth','ribbed','seatFabric','curtain'])
 const matRef=(name:string,type:string):any=>materialReference(name,type)
 
 function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boolean){
@@ -275,6 +277,13 @@ class StationLightingModel extends PhysicalLightingModel {
       reflectedLight.directDiffuse.mulAssign(cover)
       reflectedLight.directSpecular.mulAssign(cover)
     }
+    if(this.opts.field.userData.legacy&&!this.opts.moving){
+      // The beams under a shelter never see the sky: the coarse shadow map would streak them.
+      const across=abs(positionWorld.x.sub(floor(positionWorld.x.div(17.04).add(.5)).mul(17.04)))
+      const under=smoothstep(3.7,4,positionWorld.y).mul(smoothstep(4.72,4.66,positionWorld.y)).mul(smoothstep(4.26,4.2,across)).oneMinus()
+      reflectedLight.directDiffuse.mulAssign(under)
+      reflectedLight.directSpecular.mulAssign(under)
+    }
     if(!this.opts.weather&&!this.opts.moving&&!this.opts.field.userData.legacy){
       // Sun that reaches the trough grazes ballast and rail feet between the trains.
       const sunk=smoothstep(-.3,-.55,positionWorld.y).mul(step(4.2,abs(positionWorld.x))).mul(.72).oneMinus().mul(this.opts.field.userData.orbital?.62:1)
@@ -290,7 +299,7 @@ class StationLightingModel extends PhysicalLightingModel {
       const lo=min(a,b),hi=max(a,b)
       const enter=max(0,max(lo.x,max(lo.y,lo.z)))
       const leave=min(hi.x,min(hi.y,hi.z))
-      const shadeTrain=smoothstep(0,.138,leave.sub(enter)).oneMinus()
+      const shadeTrain=smoothstep(0,this.opts.field.userData.legacy?1.5:.138,leave.sub(enter)).oneMinus()
       reflectedLight.directDiffuse.mulAssign(shadeTrain)
       reflectedLight.directSpecular.mulAssign(shadeTrain)
     }
@@ -474,6 +483,19 @@ class StationLightingModel extends PhysicalLightingModel {
       const open=smoothstep(.55,1.15,abs(positionWorld.x.add(5.99))).mul(.7).add(.3)
       builder.context.iblIrradiance.addAssign(vec3(.23,.215,.195).mul(low).mul(open).mul(normalWorld.y.mul(-.22).add(abs(normalWorld.x).mul(.55)).add(.55)))
     }
+    if(field.userData.legacy&&!this.opts.moving){
+      // The bulbs under the shelters burn all day: a warm strip on the ground below each row,
+      // stronger on whatever stands nearer to them. They hang every four metres.
+      const x=abs(positionWorld.x.sub(floor(positionWorld.x.div(17.04).add(.5)).mul(17.04))),z=positionWorld.z
+      const row=float(2.45).sub(x),drop=float(4.4).sub(positionWorld.y).toVar(),along=z.sub(floor(z.div(4).add(.5)).mul(4)).toVar()
+      const lamp=(dz:any)=>{
+        const to=vec3(row.mul(sign(positionWorld.x.sub(floor(positionWorld.x.div(17.04).add(.5)).mul(17.04)))),drop,dz)
+        const d2=dot(to,to),l=to.div(sqrt(d2.max(.01)))
+        return max(0,dot(normalWorld,l)).mul(max(0,l.y)).div(d2.add(.6))
+      }
+      const pools=lamp(along.negate()).add(lamp(float(4).sub(along))).add(lamp(float(-4).sub(along)))
+      builder.context.iblIrradiance.addAssign(vec3(1,.7,.4).mul(pools).mul(smoothstep(0,.1,drop)).mul(smoothstep(4.6,4.2,x)).mul(smoothstep(102,98,abs(z))).mul(4.6))
+    }
     // The canopy blocks most of the key. Retain the walking silhouette in the
     // softer directional skylight on horizontal paving, including covered bays.
     if(this.opts.floor||this.opts.finish==='oldFloor'){
@@ -578,6 +600,12 @@ class StationLightingModel extends PhysicalLightingModel {
         builder.context.reflectedLight.indirectSpecular.addAssign(sky.mul(open).mul(lustre).mul(room).mul(crosswise).mul(.6).mul(step(wall,30)))
       }else if(!field.userData.cabin)builder.context.reflectedLight.indirectSpecular.addAssign(vec3(.835,.789,.714).mul(highlight).mul(float(1).sub(tread.mul(.753))))
     }
+    if(fibrous.has(this.opts.finish)){
+      // Loose fibres stand up from cloth and catch the light around every edge.
+      const edge=clamp(abs(dot(normalView,positionViewDirection)),0,1).oneMinus()
+      builder.context.reflectedLight.indirectDiffuse.addAssign(
+        builder.context.iblIrradiance.mul(diffuseColor.rgb.mul(.6).add(.035)).mul(edge.mul(edge).mul(edge)).mul(.85/Math.PI))
+    }
     if(this.leafOpt && backside){
       builder.context.reflectedLight.indirectDiffuse.addAssign(
         backside.mul(this.leafOpt.transmission).mul(.46/Math.PI)
@@ -636,6 +664,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
   private _reflClipped:StationNodeMaterial|null=null
   private _sampledMap:any=null
   private _pavingSlope:any=null
+  private _crownShade:any=null
   private _agedRelief:any=null
 
   constructor(source:T.MeshStandardMaterial, opts:StationMaterialOptions){
@@ -661,13 +690,21 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.alphaTest=source.alphaTest
     this.alphaMap=source.alphaMap
     if(source.userData.blades&&source.alphaMap){
-      const form=texture(source.alphaMap,uv())
+      // A finer level than usual: small levels melt single leaves into one blunt outline.
+      const form=texture(source.alphaMap,uv()).bias(float(-1))
       const nx=form.g.mul(2).sub(1),ny=form.b.mul(2).sub(1)
       const nz=max(.12,float(1).sub(nx.mul(nx)).sub(ny.mul(ny))).sqrt()
       this.normalNode=normalMap(vec3(nx,ny,nz).mul(.5).add(.5),vec2(.85,.85))
       // A spray seen along its own plane would smear into streaks. Thin it out.
       if(source.userData.finish==='crown')
-        this.opacityNode=form.r.mul(smoothstep(.06,.3,abs(dot(normalize(cross(dFdx(positionView),dFdy(positionView))),normalize(positionView)))))
+      {
+        // Thirty metres off, single leaves are smaller than a texel of the level in use, and
+        // the spray turns into a cut-out. The same leaves, larger, give its edge and face back.
+        const leaf=texture(source.alphaMap,fract(uv().mul(2)).mul(.23).add(vec2(.14,.58))).bias(float(-1))
+        const lie=leaf.g.add(leaf.b).sub(1).toVar()
+        this._crownShade=clamp(lie.mul(1.5).add(1),.45,1.7)
+        this.opacityNode=form.r.add(lie.mul(.95).sub(.1)).mul(step(.08,form.r)).mul(smoothstep(.06,.3,abs(dot(normalize(cross(dFdx(positionView),dFdy(positionView))),normalize(positionView)))))
+      }
     }
     this.alphaToCoverage=source.alphaToCoverage
     this.transparent=source.transparent
@@ -770,6 +807,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       }
     }
     super.setupDiffuseColor(builder)
+    if(this._crownShade)diffuseColor.rgb.mulAssign(this._crownShade)
     this.colorNode=prevColor
   }
 
@@ -824,6 +862,13 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       diffuseColor.rgb.mulAssign(vec3(1,.991,.973).mul(shade.add(mottling.sub(.1).mul(.21))))
       diffuseColor.rgb.mulAssign(mix(vec3(1),vec3(.986,.978,.952),band))
       roughVar.assign(clamp(roughVar.add(stain.mul(.22)).add(foot.mul(.1)),.48,.94))
+      // Cast in smooth forms: cloudy where the paste settled, with a few open bubbles.
+      const cloud=texture(grunge(),vec2(a.mul(.61),y.mul(.43)).add(.23)).toVar()
+      const hole=bubbles().toVar()
+      const sand=grit(vec2(positionWorld.x.add(positionWorld.z),y)).sand
+      diffuseColor.rgb.mulAssign(cloud.r.sub(.5).mul(.1).add(cloud.g.sub(.5).mul(.05)).add(sand.mul(.07)).add(1).mul(hole.mul(.3).oneMinus()))
+      roughVar.addAssign(cloud.g.sub(.5).mul(.1).add(hole.mul(.15)))
+      this._agedRelief=hole.mul(-.0006)
     }else if(isFloor){
       const st=positionWorld.xz
       const tiles=st.div(finish==='edge'?vec2(.32,.45):finish==='machineDeck'?vec2(1,1.5):vec2(.8,.8))

@@ -114,6 +114,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
   let satinDeck=false
   // How far 2006 leans to the picture of a small old camera: softer colour, lifted shadows.
   const overcast=uniform(0)
+  // Shade as wide as a bench or a coach. Not in 2226, nor among the thin racks and fans of the green coach.
+  const wide=uniform(0)
   let adapted=0,glare=0,rested=0
   let stale=false
   const stood=new T.Vector3(),heading=new T.Quaternion()
@@ -187,8 +189,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
       // The dither moves with the temporal samples, so it averages out instead of showing as cloth.
       const angle=noise(fragCoord().add(ditherU.mul(5.588238))).mul(6.283)
       const dir=vec2(cos(angle),sin(angle)).toVar()
-      const occ=float(0).toVar()
-      const rScaled=min(128,float(.38).div(pz.mul(px.y))).mul(1/324).toVar()
+      const occ=float(0).toVar(),room=float(0).toVar()
+      const rScaled=min(wide.mul(42).add(128),wide.mul(.36).add(.38).div(pz.mul(px.y))).mul(1/324).toVar()
       const turn=mat2(-.73737,.67549,-.67549,-.73737)
       Loop(18,({i})=>{
         const t=float(i).add(.5)
@@ -197,9 +199,11 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
         const dist2=dot(v,v)
         const horizon=max(0,dot(normal,v).mul(inverseSqrt(max(dist2,1e-8))).sub(.075))
         occ.addAssign(horizon.mul(max(0,float(1).sub(dist2.mul(3)))))
+        // The same samples further out: the shade below a bench, a cart or a coach.
+        room.addAssign(min(horizon,.6).mul(max(0,float(1).sub(dist2.mul(.62)))))
         dir.assign(turn.mul(dir))
       })
-      const ao=clamp(float(1).sub(occ.mul(select(granite.greaterThan(1.5),.216,select(overcast.greaterThan(.5),.2,.155)))),select(granite.greaterThan(1.5),.19,.34),1)
+      const ao=clamp(float(1).sub(occ.mul(select(granite.greaterThan(1.5),.216,select(overcast.greaterThan(.5),.2,.155))).mul(wide.mul(.3).add(1))).sub(room.mul(select(overcast.greaterThan(.5),.06,.045)).mul(wide)),select(granite.greaterThan(1.5),.19,.34),1)
       const world=cameraWorld.mul(vec4(p,1)).xyz
       out.assign(avatar?mix(ao,1,avatar.softenOcclusion(world,.85,.78)):ao)
     })
@@ -235,7 +239,10 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     If(luma.lessThan(1).and(pz.lessThanEqual(40)),()=>{
       const ao=sampleBilateralAO(u,pz)
       // Overcast light leaves its only shadows where things touch.
-      out.assign(pixel.mul(mix(pow(max(ao,.001),overcast.mul(openU.mul(.6).add(.05)).add(1.05)),1,smoothstep(.35,1,luma))))
+      // Light bounced within a corner keeps the colour of its walls: green stays green in the shade.
+      const tint=pixel.div(max(max(pixel.r,max(pixel.g,pixel.b)),.0001))
+      const depth=overcast.mul(openU.mul(.6).add(.05)).add(1.05)
+      out.assign(pixel.mul(mix(pow(vec3(max(ao,.001)),tint.oneMinus().mul(wide.mul(.16)).add(1).mul(depth)),vec3(1),smoothstep(.35,1,luma))))
     })
     return out
   })
@@ -734,6 +741,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, firs
     const indoors=world.era===3&&transit.occupied&&transit.mode===3?1:0
     adapted=resetTAA?indoors:adapted+(indoors-adapted)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
     openU.value=1-adapted
+    // White panels an arm's length away would show the wide shade as dirt.
+    const aboard=transit.occupied&&transit.mode===world.era?0:1
+    wide.value=after?0:resetTAA?aboard:wide.value+(aboard-wide.value)*(1-Math.exp(-2.6*Math.max(0,deltaU.value)))
     // Beyond the hall the 2026 platform lies in daylight, about a stop brighter.
     const eyeZ=camera.position.z,bright=world.era===0&&!(transit.occupied&&transit.mode===0)
       ?Math.max(T.MathUtils.smoothstep(-eyeZ,24,46),T.MathUtils.smoothstep(eyeZ,40,50)):0

@@ -11,7 +11,10 @@ export function streetTrees(group: Group, tint = 0xffffff, fine = true) {
   const rand = random(62631)
   const barkMaterial = bark(), leafMaterial = plantMaterial('leaves', 'crown')
   leafMaterial.color.setHex(tint)
-  const shapes = Array.from({length: 8}, (_, i) => fan(i % 4, i >= 4, .5))
+  // The light falls from above: sprays on top of a crown are paler than those beneath.
+  const shapes = Array.from({length: fine ? 12 : 8}, (_, i) => fan(i % 4, i >= 4 && i < 8, i < 8 ? .5 : .82))
+  const shaded = fine ? Array.from({length: 4}, (_, i) => fan(i, false, .5)) : shapes
+  for (const g of fine ? shaded : []) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * .62, c.getY(i) * .62, c.getZ(i) * .62) }
   const axis = new Vector3(0, 1, 0)
   const direction = new Vector3()
   const range = (a: number, b: number) => a + rand() * (b - a)
@@ -27,7 +30,8 @@ export function streetTrees(group: Group, tint = 0xffffff, fine = true) {
       const angle = range(.14, 1.65) + drop
       const width = range(.69, 1.2) * size
       // Wide cards use the fine-leaved half of the atlas, so a leaf stays leaf-sized.
-      const g = shapes[(near ? 4 : 0) + Math.floor(rand() * 2) + (width > .8 ? 2 : 0)]
+      const pick = Math.floor(rand() * 2) + (width > .8 ? 2 : 0)
+      const g = fine && !near ? Math.cos(angle) > .55 ? shapes[8 + pick] : Math.cos(angle) < .15 ? shaded[pick] : shapes[pick] : shapes[(near ? 4 : 0) + pick]
       const m = new Mesh(g, leafMaterial)
       direction.set(Math.sin(angle) * Math.cos(az), Math.cos(angle), Math.sin(angle) * Math.sin(az))
       m.quaternion.setFromUnitVectors(axis, direction)
@@ -64,7 +68,13 @@ export function streetTrees(group: Group, tint = 0xffffff, fine = true) {
       const kink = bend.clone().lerp(end, .5)
       kink.x += r * range(-.17, .17); kink.z += r * range(-.17, .17)
       limb(sparse ? [start, bend, end] : [start, bend, kink, end], radius * (.42 - t * .2), radius * .03, sparse ? 4 : 5)
-      cluster(end, height * range(.19, .29) * (sparse && fine ? .66 : openBank && t < .5 ? .46 : 1), false, sparse ? fine ? 10 : 6 : 7)
+      cluster(end, height * range(.19, .29) * (sparse && fine ? .5 : openBank && t < .5 ? .46 : 1), false, sparse ? fine ? 14 : 6 : 7)
+      // Lesser sprays fill the crown between the tips, so it closes into one mass.
+      if (fine && sparse) for (let k = 0; k < 9; k++) {
+        const p = bend.clone().lerp(end, range(.25, 1.1))
+        p.x += r * range(-.6, .6); p.y += height * range(-.07, .13); p.z += r * range(-.6, .6)
+        cluster(p, height * range(.05, .095), false, 7)
+      }
       cluster(bend, height * (openBank ? .085 : sparse && fine ? .13 : .17), false, sparse ? fine ? 6 : 3 : i % 2 ? 3 : 4)
     }
     cluster(stem[6], height * (sparse && fine ? .17 : .257), false, sparse && fine ? 11 : 7)

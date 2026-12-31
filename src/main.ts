@@ -280,7 +280,7 @@ async function boot() {
     if(prevMode!==transit.mode)boundaries(prevMode=transit.mode)
     breeze.value=elapsed
     ui.display(elapsed,transit.age.value,transit.future)
-    dustTime+=dt*(transit.running?transit.velocity.value/trainSpeed:1)
+    dustTime+=dt*(transit.running?Math.min(1,transit.velocity.value/trainSpeed):1)
     const world=worlds[transit.mode],next=worlds[transit.next]
     world.particles?.(transit.future?elapsed:dustTime)
     world.nature(elapsed)

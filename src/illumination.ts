@@ -180,13 +180,15 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
   const backend=renderer.backend as unknown as {device?:{limits:{maxTextureDimension2D:number}}}
   const max=backend.device?.limits.maxTextureDimension2D??8192
   const w=Math.min(isMobile?4096:8192,max)
-  shadow.mapSize.set(w,w/2)
+  // An overcast sky has no edge to its shade: a coarse map, read a metre wide.
+  if(legacy)shadow.mapSize.set(768,384)
+  else shadow.mapSize.set(w,w/2)
   Object.assign(shadow.camera,{left:-46,right:46,bottom:-22,top:24,near:2,far:223})
   if(future)Object.assign(shadow.camera,{left:-54,right:54,bottom:-38,top:38})
   shadow.camera.updateProjectionMatrix()
-  shadow.normalBias=.008
-  shadow.bias=-.000013
-  shadow.radius=1.58
+  shadow.normalBias=legacy?.4:.008
+  shadow.bias=legacy?-.0022:-.000013
+  shadow.radius=legacy?3.6:1.58
   shadow.autoUpdate=false
   shadow.needsUpdate=true
   ;(shadow as unknown as {shadowNode?:unknown}).shadowNode=depthOnlyShadowNode(sun,shadow)
